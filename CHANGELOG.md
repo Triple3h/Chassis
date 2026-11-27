@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.18] - 2026-11-27
+
+### Changed
+
+- 密码库插件解锁页支持原生文件选择框（底座新增 dialog.pick 能力：壳原语 + 内核校验/审计 + SDK）
+
 ## [0.1.17] - 2026-11-27
 
 ### Added
