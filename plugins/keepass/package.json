@@ -3,7 +3,7 @@
   "title": "密码库",
   "author": "triple3h",
   "description": "读写本地 KeePass 密码库（KDBX 4.x）：解锁、搜索、复制与编辑条目，写盘自动备份",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "apiVersion": "2",
@@ -19,7 +19,8 @@
     "clipboard.read",
     "clipboard.write",
     "shell.open",
-    "dialog.pick"
+    "dialog.pick",
+    "dialog.save"
   ],
   "commands": [
     {
@@ -53,7 +54,7 @@
     "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
     "build:scripts": "cargo build --release -p launcher-plugin-keepass && node ../../scripts/build-plugin.mjs keepass --copy-scripts --keep-dist",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test": "node ../../scripts/run-ts.mjs test/core.test.ts",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts && node ../../scripts/run-ts.mjs test/vault.test.ts",
     "preview": "vite preview",
     "test:scripts": "cargo test -p launcher-plugin-keepass"
   },

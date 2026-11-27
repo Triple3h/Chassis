@@ -32,11 +32,46 @@ export function ensureCrypto(): void {
   })
 }
 
-export async function openVault(bytes: Uint8Array, password: string): Promise<Kdbx> {
+/** kdbxweb 会在算完键哈希后把密钥文件缓冲区清零：所有入口都先复制一份，调用方可以安全复用。 */
+function copyKeyFile(keyFile: Uint8Array | null | undefined): ArrayBuffer | null {
+  if (!keyFile) return null
+  return keyFile.buffer.slice(keyFile.byteOffset, keyFile.byteOffset + keyFile.byteLength) as ArrayBuffer
+}
+
+export async function openVault(bytes: Uint8Array, password: string, keyFile?: Uint8Array | null): Promise<Kdbx> {
   ensureCrypto()
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-  const credentials = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(password))
+  const credentials = new kdbxweb.Credentials(
+    password ? kdbxweb.ProtectedValue.fromString(password) : null,
+    copyKeyFile(keyFile),
+  )
   return kdbxweb.Kdbx.load(buffer, credentials)
+}
+
+/** 新建 KDBX4 密码库：密码 / 密钥文件至少给一个；KDF 选 Argon2d（库默认）或 AES-KDF（兼容 KDBX 3.x 工具）。 */
+export async function createVault(options: {
+  name: string
+  password: string
+  keyFile?: Uint8Array | null
+  kdf: 'argon2' | 'aes'
+}): Promise<Kdbx> {
+  ensureCrypto()
+  if (!options.password && !options.keyFile) {
+    throw new Error('主密码和密钥文件至少要有一样')
+  }
+  const credentials = new kdbxweb.Credentials(
+    options.password ? kdbxweb.ProtectedValue.fromString(options.password) : null,
+    copyKeyFile(options.keyFile),
+  )
+  const db = kdbxweb.Kdbx.create(credentials, options.name || '密码库')
+  db.setKdf(options.kdf === 'aes' ? kdbxweb.Consts.KdfId.Aes : kdbxweb.Consts.KdfId.Argon2)
+  return db
+}
+
+/** 生成一份随机密钥文件（KeePass XML v2），返回值可直接写盘。 */
+export async function newKeyFileBytes(version = 2): Promise<Uint8Array> {
+  const xml = await kdbxweb.Credentials.createRandomKeyFile(version)
+  return xml as Uint8Array
 }
 
 export async function saveVault(db: Kdbx): Promise<Uint8Array> {

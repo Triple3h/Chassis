@@ -6,9 +6,13 @@
 
 use base64::Engine as _;
 use launcher_plugin_keepass::{
-    read_chunk, stat_vault, write_abort, write_begin, write_chunk, write_commit, OpError,
+    read_chunk, stat_vault, write_abort, write_begin, write_chunk, write_commit, Kind, OpError,
 };
 use launcher_plugin_sdk::{json, Context, Level, Result, Value};
+
+fn kind_of(args: &Value) -> std::result::Result<Kind, OpError> {
+    Kind::parse(args.get("kind").and_then(Value::as_str).unwrap_or(""))
+}
 
 fn main() {
     launcher_plugin_sdk::run(dispatch);
@@ -40,9 +44,13 @@ fn dispatch(ctx: &Context) -> Result<()> {
         "read" => {
             let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0);
             let length = args.get("length").and_then(Value::as_u64).unwrap_or(0);
+            let kind = match kind_of(&args) {
+                Ok(kind) => kind,
+                Err(err) => return reply(ctx, Err(err)),
+            };
             reply(
                 ctx,
-                read_chunk(&path, offset, length).map(|(meta, bytes)| {
+                read_chunk(&path, offset, length, kind).map(|(meta, bytes)| {
                     json!({
                         "ok": true,
                         "path": meta.path,
@@ -57,9 +65,15 @@ fn dispatch(ctx: &Context) -> Result<()> {
         }
         "write-begin" => {
             let expected = args.get("expectedSha256").and_then(Value::as_str).unwrap_or("");
+            let create = args.get("create").and_then(Value::as_bool).unwrap_or(false);
+            let overwrite = args.get("overwrite").and_then(Value::as_bool).unwrap_or(false);
+            let kind = match kind_of(&args) {
+                Ok(kind) => kind,
+                Err(err) => return reply(ctx, Err(err)),
+            };
             reply(
                 ctx,
-                write_begin(&path, expected).map(|(upload_id, current)| {
+                write_begin(&path, expected, create, overwrite, kind).map(|(upload_id, current)| {
                     json!({ "ok": true, "uploadId": upload_id, "currentSha256": current })
                 }),
             )
@@ -88,9 +102,13 @@ fn dispatch(ctx: &Context) -> Result<()> {
             let Some(size) = args.get("size").and_then(Value::as_u64) else {
                 return reply(ctx, Err(OpError::new("BAD_ARGS", "缺少 size")));
             };
+            let kind = match kind_of(&args) {
+                Ok(kind) => kind,
+                Err(err) => return reply(ctx, Err(err)),
+            };
             reply(
                 ctx,
-                write_commit(&path, upload_id, size).map(|saved| {
+                write_commit(&path, upload_id, size, kind).map(|saved| {
                     json!({
                         "ok": true,
                         "path": saved.path,

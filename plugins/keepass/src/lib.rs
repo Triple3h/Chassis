@@ -20,6 +20,30 @@ pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 pub const READ_MAX_CHUNK: u64 = 512 * 1024;
 pub const KDBX_MAGIC: [u8; 8] = [0x03, 0xD9, 0xA2, 0x9A, 0x67, 0xFB, 0x4B, 0xB5];
 
+/// 文件类型：`Kdbx` 走魔数校验（密码库读写）；`Any` 不做魔数检查（密钥文件 / CSV / XML 导出）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Kdbx,
+    Any,
+}
+
+impl Kind {
+    pub fn parse(value: &str) -> Result<Kind, OpError> {
+        match value {
+            "" | "kdbx" => Ok(Kind::Kdbx),
+            "any" => Ok(Kind::Any),
+            other => Err(OpError::new("BAD_ARGS", format!("未知文件类型：{other}（kdbx / any）"))),
+        }
+    }
+
+    fn check(self, bytes: &[u8]) -> Result<(), OpError> {
+        match self {
+            Kind::Kdbx => ensure_magic(bytes),
+            Kind::Any => Ok(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct OpError {
     pub code: &'static str,
@@ -112,6 +136,10 @@ fn ensure_magic(bytes: &[u8]) -> Result<(), OpError> {
 }
 
 fn vault_metadata(path: &Path) -> Result<VaultMeta, OpError> {
+    file_metadata(path, false)
+}
+
+fn file_metadata(path: &Path, allow_empty: bool) -> Result<VaultMeta, OpError> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|err| OpError::new("NOT_FOUND", format!("读不到密码库文件：{err}")))?;
     if metadata.file_type().is_symlink() {
@@ -120,7 +148,7 @@ fn vault_metadata(path: &Path) -> Result<VaultMeta, OpError> {
     if !metadata.is_file() {
         return Err(OpError::new("BAD_ARGS", "这个路径不是文件"));
     }
-    if metadata.len() == 0 {
+    if metadata.len() == 0 && !allow_empty {
         return Err(OpError::new("NOT_KDBX", "文件是空的"));
     }
     if metadata.len() > MAX_BYTES {
@@ -142,9 +170,9 @@ pub fn stat_vault(path: &str) -> Result<VaultMeta, OpError> {
 }
 
 /// 读取第 `offset` 字节起的一段。offset = 0 时整块读入并计算全程 sha256（大文件仍只交回前一段）。
-pub fn read_chunk(path: &str, offset: u64, length: u64) -> Result<(VaultMeta, Vec<u8>), OpError> {
+pub fn read_chunk(path: &str, offset: u64, length: u64, kind: Kind) -> Result<(VaultMeta, Vec<u8>), OpError> {
     let path = resolve(path)?;
-    let mut meta = vault_metadata(&path)?;
+    let mut meta = file_metadata(&path, kind == Kind::Any)?;
     if offset >= meta.size {
         return Err(OpError::new("BAD_ARGS", "读取偏移超出文件长度"));
     }
@@ -152,7 +180,7 @@ pub fn read_chunk(path: &str, offset: u64, length: u64) -> Result<(VaultMeta, Ve
 
     if offset == 0 {
         let bytes = fs::read(&path).map_err(io_err)?;
-        ensure_magic(&bytes)?;
+        kind.check(&bytes)?;
         meta.sha256 = sha256_hex(&bytes);
         let end = (want as usize).min(bytes.len());
         return Ok((meta, bytes[..end].to_vec()));
@@ -196,19 +224,42 @@ fn new_upload_id() -> String {
     format!("{:016x}{:08x}", nanos as u64, std::process::id())
 }
 
-/// 开始一次写入：核对现有文件未被外部修改，并创建同目录临时文件。
-pub fn write_begin(path: &str, expected_sha256: &str) -> Result<(String, String), OpError> {
+/// 开始一次写入。
+///
+/// - `create = false`：覆盖已有密码库 —— 必须存在、魔数正确、sha 未变（外部改过就拒绝）。
+/// - `create = true`：新建 / 导出 —— 目标不存在直接写；已存在则必须 `overwrite`，并按 sha 防并发覆盖。
+pub fn write_begin(
+    path: &str,
+    expected_sha256: &str,
+    create: bool,
+    overwrite: bool,
+    kind: Kind,
+) -> Result<(String, String), OpError> {
     let path = resolve(path)?;
-    vault_metadata(&path)?;
-    let bytes = fs::read(&path).map_err(io_err)?;
-    ensure_magic(&bytes)?;
-    let current = sha256_hex(&bytes);
+    let exists = match fs::symlink_metadata(&path) {
+        Ok(_) => true,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+        Err(err) => return Err(io_err(err)),
+    };
 
-    if !expected_sha256.is_empty() && expected_sha256 != current {
-        return Err(OpError::new(
-            "STALE",
-            "密码库在打开后被其它程序修改过。为免覆盖别人的改动，本次保存已停止。",
-        ));
+    let mut current = String::new();
+    if exists {
+        if create && !overwrite {
+            return Err(OpError::new("EXISTS", "目标文件已存在"));
+        }
+        file_metadata(&path, kind == Kind::Any)?;
+        let bytes = fs::read(&path).map_err(io_err)?;
+        kind.check(&bytes)?;
+        current = sha256_hex(&bytes);
+
+        if !expected_sha256.is_empty() && expected_sha256 != current {
+            return Err(OpError::new(
+                "STALE",
+                "密码库在打开后被其它程序修改过。为免覆盖别人的改动，本次保存已停止。",
+            ));
+        }
+    } else if !create {
+        return Err(OpError::new("NOT_FOUND", "读不到密码库文件"));
     }
 
     let upload_id = new_upload_id();
@@ -237,19 +288,19 @@ pub fn write_chunk(path: &str, upload_id: &str, data: &[u8]) -> Result<u64, OpEr
     Ok(existing + data.len() as u64)
 }
 
-/// 提交：校验大小 / 魔数 / 内容完整，备份原文件，再原子替换。
-pub fn write_commit(path: &str, upload_id: &str, size: u64) -> Result<SavedVault, OpError> {
+/// 提交：校验大小 / 内容完整（KDBX 还要魔数），备份已有文件，再原子替换。
+pub fn write_commit(path: &str, upload_id: &str, size: u64, kind: Kind) -> Result<SavedVault, OpError> {
     let path = resolve(path)?;
     check_upload_id(upload_id)?;
     let temp = temp_path(&path, upload_id)?;
-    let result = commit_inner(&path, &temp, size);
+    let result = commit_inner(&path, &temp, size, kind);
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
     result
 }
 
-fn commit_inner(path: &Path, temp: &Path, size: u64) -> Result<SavedVault, OpError> {
+fn commit_inner(path: &Path, temp: &Path, size: u64, kind: Kind) -> Result<SavedVault, OpError> {
     let metadata = fs::symlink_metadata(temp).map_err(|_| OpError::new("BAD_ARGS", "上传会话不存在或已过期"))?;
     if !metadata.is_file() {
         return Err(OpError::new("BAD_ARGS", "临时文件异常"));
@@ -259,15 +310,24 @@ fn commit_inner(path: &Path, temp: &Path, size: u64) -> Result<SavedVault, OpErr
     }
 
     let bytes = fs::read(temp).map_err(io_err)?;
-    ensure_magic(&bytes)?;
+    kind.check(&bytes)?;
     let sha = sha256_hex(&bytes);
 
-    // 原文件必须还在（write-begin 已核对内容）；备份失败就放弃，宁可这次不保存。
-    vault_metadata(path)?;
-    let backup = backup_path(path);
-    fs::copy(path, &backup).map_err(|err| {
-        OpError::new("IO", format!("原文件备份失败，已放弃写入：{err}"))
-    })?;
+    // 目标已存在才备份；新建文件没有「上一版」可备份。
+    let backup = match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if !metadata.is_file() {
+                return Err(OpError::new("BAD_ARGS", "目标路径不是文件"));
+            }
+            let backup = backup_path(path);
+            fs::copy(path, &backup).map_err(|err| {
+                OpError::new("IO", format!("原文件备份失败，已放弃写入：{err}"))
+            })?;
+            Some(backup)
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => return Err(io_err(err)),
+    };
 
     {
         let file = File::open(temp).map_err(io_err)?;
@@ -285,7 +345,7 @@ fn commit_inner(path: &Path, temp: &Path, size: u64) -> Result<SavedVault, OpErr
         size,
         mtime_ms: mtime_ms(path),
         sha256: sha,
-        backup_path: Some(backup.to_string_lossy().to_string()),
+        backup_path: backup.map(|path| path.to_string_lossy().to_string()),
     })
 }
 
@@ -324,13 +384,13 @@ mod tests {
         let bytes = sample(100);
         fs::write(&file, &bytes).unwrap();
 
-        let (meta, chunk) = read_chunk(&file.to_string_lossy(), 0, READ_MAX_CHUNK).unwrap();
+        let (meta, chunk) = read_chunk(&file.to_string_lossy(), 0, READ_MAX_CHUNK, Kind::Kdbx).unwrap();
         assert_eq!(meta.size, bytes.len() as u64);
         assert_eq!(meta.sha256, sha256_hex(&bytes));
         assert_eq!(chunk, bytes);
 
         // 第二段只交回请求的字节
-        let (_, tail) = read_chunk(&file.to_string_lossy(), 8, 16).unwrap();
+        let (_, tail) = read_chunk(&file.to_string_lossy(), 8, 16, Kind::Kdbx).unwrap();
         assert_eq!(tail, bytes[8..24].to_vec());
 
         let _ = fs::remove_dir_all(&dir);
@@ -341,25 +401,25 @@ mod tests {
         let dir = tmp("read-bad");
         let text = dir.join("notes.txt");
         fs::write(&text, b"hello world").unwrap();
-        assert_eq!(read_chunk(&text.to_string_lossy(), 0, 16).unwrap_err().code, "NOT_KDBX");
+        assert_eq!(read_chunk(&text.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "NOT_KDBX");
 
         let empty = dir.join("empty.kdbx");
         fs::write(&empty, b"").unwrap();
-        assert_eq!(read_chunk(&empty.to_string_lossy(), 0, 16).unwrap_err().code, "NOT_KDBX");
+        assert_eq!(read_chunk(&empty.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "NOT_KDBX");
 
-        assert_eq!(read_chunk(&dir.join("missing.kdbx").to_string_lossy(), 0, 16).unwrap_err().code, "NOT_FOUND");
-        assert_eq!(read_chunk("relative.kdbx", 0, 16).unwrap_err().code, "BAD_ARGS");
-        assert_eq!(read_chunk(&dir.to_string_lossy(), 0, 16).unwrap_err().code, "BAD_ARGS");
+        assert_eq!(read_chunk(&dir.join("missing.kdbx").to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "NOT_FOUND");
+        assert_eq!(read_chunk("relative.kdbx", 0, 16, Kind::Kdbx).unwrap_err().code, "BAD_ARGS");
+        assert_eq!(read_chunk(&dir.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "BAD_ARGS");
 
         let file = dir.join("v.kdbx");
         fs::write(&file, sample(8)).unwrap();
-        assert_eq!(read_chunk(&file.to_string_lossy(), 99, 1).unwrap_err().code, "BAD_ARGS");
+        assert_eq!(read_chunk(&file.to_string_lossy(), 99, 1, Kind::Kdbx).unwrap_err().code, "BAD_ARGS");
 
         #[cfg(unix)]
         {
             let link = dir.join("link.kdbx");
             std::os::unix::fs::symlink(&file, &link).unwrap();
-            assert_eq!(read_chunk(&link.to_string_lossy(), 0, 16).unwrap_err().code, "BAD_ARGS");
+            assert_eq!(read_chunk(&link.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "BAD_ARGS");
         }
         let _ = fs::remove_dir_all(&dir);
     }
@@ -372,7 +432,7 @@ mod tests {
         fs::write(&file, &original).unwrap();
 
         let original_sha = sha256_hex(&original);
-        let (upload_id, current) = write_begin(&file.to_string_lossy(), &original_sha).unwrap();
+        let (upload_id, current) = write_begin(&file.to_string_lossy(), &original_sha, false, false, Kind::Kdbx).unwrap();
         assert_eq!(current, original_sha);
 
         let next = sample(20_000);
@@ -380,7 +440,7 @@ mod tests {
         write_chunk(&file.to_string_lossy(), &upload_id, head).unwrap();
         write_chunk(&file.to_string_lossy(), &upload_id, tail).unwrap();
 
-        let saved = write_commit(&file.to_string_lossy(), &upload_id, next.len() as u64).unwrap();
+        let saved = write_commit(&file.to_string_lossy(), &upload_id, next.len() as u64, Kind::Kdbx).unwrap();
         assert_eq!(saved.sha256, sha256_hex(&next));
         assert_eq!(fs::read(&file).unwrap(), next);
 
@@ -400,7 +460,7 @@ mod tests {
         let original = sample(64);
         fs::write(&file, &original).unwrap();
 
-        let err = write_begin(&file.to_string_lossy(), &sha256_hex(b"other")).unwrap_err();
+        let err = write_begin(&file.to_string_lossy(), &sha256_hex(b"other"), false, false, Kind::Kdbx).unwrap_err();
         assert_eq!(err.code, "STALE");
         assert!(!dir.join("vault.kdbx.bak").exists());
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "拒绝时不应留下临时文件");
@@ -414,7 +474,7 @@ mod tests {
         let original = sample(32);
         fs::write(&file, &original).unwrap();
 
-        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original)).unwrap();
+        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original), false, false, Kind::Kdbx).unwrap();
         write_chunk(&file.to_string_lossy(), &upload_id, &sample(10)).unwrap();
         write_abort(&file.to_string_lossy(), &upload_id).unwrap();
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
@@ -429,19 +489,19 @@ mod tests {
         let original = sample(32);
         fs::write(&file, &original).unwrap();
 
-        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original)).unwrap();
+        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original), false, false, Kind::Kdbx).unwrap();
         write_chunk(&file.to_string_lossy(), &upload_id, b"not a kdbx").unwrap();
         assert_eq!(
-            write_commit(&file.to_string_lossy(), &upload_id, 10).unwrap_err().code,
+            write_commit(&file.to_string_lossy(), &upload_id, 10, Kind::Kdbx).unwrap_err().code,
             "NOT_KDBX"
         );
         assert_eq!(fs::read(&file).unwrap(), original, "失败时原文件必须原样保留");
 
         // 大小不符
-        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original)).unwrap();
+        let (upload_id, _) = write_begin(&file.to_string_lossy(), &sha256_hex(&original), false, false, Kind::Kdbx).unwrap();
         write_chunk(&file.to_string_lossy(), &upload_id, &sample(10)).unwrap();
         assert_eq!(
-            write_commit(&file.to_string_lossy(), &upload_id, 99).unwrap_err().code,
+            write_commit(&file.to_string_lossy(), &upload_id, 99, Kind::Kdbx).unwrap_err().code,
             "BAD_ARGS"
         );
         assert!(fs::read_dir(&dir).unwrap().all(|entry| !entry.unwrap().file_name().to_string_lossy().ends_with(".part")));
@@ -457,7 +517,80 @@ mod tests {
         let handle = File::create(&file).unwrap();
         handle.set_len(MAX_BYTES + 1).unwrap();
         drop(handle);
-        assert_eq!(read_chunk(&file.to_string_lossy(), 0, 16).unwrap_err().code, "TOO_LARGE");
+        assert_eq!(read_chunk(&file.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "TOO_LARGE");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn any_kind_reads_non_kdbx() {
+        let dir = tmp("read-any");
+        let csv = dir.join("entries.csv");
+        fs::write(&csv, b"Title,UserName\nGitHub,alice\n").unwrap();
+        let (meta, bytes) = read_chunk(&csv.to_string_lossy(), 0, READ_MAX_CHUNK, Kind::Any).unwrap();
+        assert_eq!(bytes, fs::read(&csv).unwrap());
+        assert_eq!(meta.sha256, sha256_hex(&bytes));
+        // 同一文件按 KDBX 读仍必须被魔数挡住
+        assert_eq!(read_chunk(&csv.to_string_lossy(), 0, 16, Kind::Kdbx).unwrap_err().code, "NOT_KDBX");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_writes_new_file_without_backup() {
+        let dir = tmp("create");
+        let file = dir.join("export.csv");
+        let payload = b"Title,UserName\nGitHub,alice\n".to_vec();
+
+        let (upload_id, current) =
+            write_begin(&file.to_string_lossy(), "", true, false, Kind::Any).unwrap();
+        assert!(current.is_empty(), "新建文件没有上一版 sha");
+        write_chunk(&file.to_string_lossy(), &upload_id, &payload).unwrap();
+        let saved = write_commit(&file.to_string_lossy(), &upload_id, payload.len() as u64, Kind::Any).unwrap();
+
+        assert_eq!(fs::read(&file).unwrap(), payload);
+        assert_eq!(saved.backup_path, None, "新文件不该凭空产生 .bak");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_refuses_existing_without_overwrite() {
+        let dir = tmp("create-exists");
+        let file = dir.join("export.csv");
+        fs::write(&file, b"old").unwrap();
+        let err = write_begin(&file.to_string_lossy(), "", true, false, Kind::Any).unwrap_err();
+        assert_eq!(err.code, "EXISTS");
+        assert_eq!(fs::read(&file).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn create_overwrite_backs_up() {
+        let dir = tmp("create-overwrite");
+        let file = dir.join("export.csv");
+        fs::write(&file, b"old").unwrap();
+        let payload = b"new".to_vec();
+
+        let (_upload_id, current) = write_begin(&file.to_string_lossy(), "", true, true, Kind::Any).unwrap();
+        assert_eq!(current, sha256_hex(b"old"));
+        write_chunk(&file.to_string_lossy(), &_upload_id, &payload).unwrap();
+        let saved = write_commit(&file.to_string_lossy(), &_upload_id, payload.len() as u64, Kind::Any).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), payload);
+        assert_eq!(fs::read(dir.join("export.csv.bak")).unwrap(), b"old");
+        assert!(saved.backup_path.is_some());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kdbx_kind_still_requires_magic_on_commit() {
+        let dir = tmp("create-magic");
+        let file = dir.join("new.kdbx");
+        let (upload_id, _) = write_begin(&file.to_string_lossy(), "", true, false, Kind::Kdbx).unwrap();
+        write_chunk(&file.to_string_lossy(), &upload_id, b"not a kdbx").unwrap();
+        assert_eq!(
+            write_commit(&file.to_string_lossy(), &upload_id, 10, Kind::Kdbx).unwrap_err().code,
+            "NOT_KDBX"
+        );
+        assert!(!file.exists(), "失败的写入不能留下半截文件");
         let _ = fs::remove_dir_all(&dir);
     }
 }

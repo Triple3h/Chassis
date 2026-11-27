@@ -2,14 +2,17 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 
-const props = defineProps<{ path: string; error: string; busy: boolean; phase: string }>()
+const props = defineProps<{ path: string; keyFilePath: string; error: string; busy: boolean; phase: string }>()
 const emit = defineEmits<{
-  (e: 'unlock', path: string, password: string): void
+  (e: 'unlock', path: string, password: string, keyFilePath: string): void
   (e: 'reveal', path: string): void
   (e: 'pick'): void
+  (e: 'pick-key'): void
+  (e: 'clear-key'): void
 }>()
 
 const pathDraft = ref(props.path)
+const keyDraft = ref(props.keyFilePath)
 const password = ref('')
 const showPassword = ref(false)
 const passwordEl = ref<HTMLInputElement | null>(null)
@@ -21,6 +24,13 @@ watch(
   },
 )
 
+watch(
+  () => props.keyFilePath,
+  (value) => {
+    keyDraft.value = value
+  },
+)
+
 onMounted(() => {
   void nextTick(() => passwordEl.value?.focus())
 })
@@ -29,7 +39,7 @@ function submit(): void {
   if (props.busy) return
   const path = pathDraft.value.trim()
   if (!path) return
-  emit('unlock', path, password.value)
+  emit('unlock', path, password.value, keyDraft.value.trim())
 }
 </script>
 
@@ -92,7 +102,36 @@ function submit(): void {
           </button>
         </div>
 
-        <button type="submit" class="launcher-btn primary mt-2 justify-center" :disabled="busy || !pathDraft.trim()">
+        <label class="mt-1 text-[11.5px] text-muted" for="key-file">密钥文件</label>
+        <div class="flex items-center gap-1.5">
+          <input
+            id="key-file"
+            v-model="keyDraft"
+            class="launcher-input min-w-0 flex-1"
+            placeholder="可选：KeePass 密钥文件（.keyx / 32 字节）"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" class="launcher-btn shrink-0" :disabled="busy" @click="emit('pick-key')">
+            选择…
+          </button>
+          <button
+            v-if="keyDraft"
+            type="button"
+            class="launcher-btn ghost shrink-0"
+            title="不使用密钥文件"
+            :disabled="busy"
+            @click="keyDraft = '' ; emit('clear-key')"
+          >
+            <UiIcon name="close" :size="13" />
+          </button>
+        </div>
+
+        <button
+          type="submit"
+          class="launcher-btn primary mt-2 justify-center"
+          :disabled="busy || !pathDraft.trim() || (!password && !keyDraft.trim())"
+        >
           <UiIcon v-if="busy" name="loader" :size="13" class="animate-spin" />
           {{ busy ? phase : '解锁' }}
         </button>

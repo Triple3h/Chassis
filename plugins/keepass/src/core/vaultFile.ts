@@ -44,6 +44,35 @@ async function call(args: Record<string, unknown>): Promise<RawResult> {
   return result
 }
 
+export type FileKind = 'kdbx' | 'any'
+
+/** 读取任意文件（密钥文件 / CSV / XML）；`maxBytes` 由调用方按用途收紧。 */
+export async function readAnyFile(path: string, maxBytes = 8 * 1024 * 1024): Promise<{ meta: VaultFileMeta; bytes: Uint8Array }> {
+  return readBytes(path, 'any', maxBytes)
+}
+
+async function readBytes(
+  path: string,
+  kind: FileKind,
+  maxBytes: number,
+): Promise<{ meta: VaultFileMeta; bytes: Uint8Array }> {
+  const first = await call({ op: 'read', path, offset: 0, length: READ_CHUNK, kind })
+  const meta = metaOf(first, path)
+  if (meta.size > maxBytes) {
+    throw new VaultFileError('TOO_LARGE', '文件太大（上限 ' + Math.round(maxBytes / 1024 / 1024) + ' MB）')
+  }
+  const parts: Uint8Array[] = [base64ToBytes(first.data ?? '')]
+  let offset = parts[0]?.length ?? 0
+  while (offset < meta.size) {
+    const next = await call({ op: 'read', path, offset, length: READ_CHUNK, kind })
+    const chunk = base64ToBytes(next.data ?? '')
+    if (chunk.length === 0) break
+    parts.push(chunk)
+    offset += chunk.length
+  }
+  return { meta, bytes: concatBytes(parts) }
+}
+
 function metaOf(raw: RawResult, fallbackPath: string): VaultFileMeta {
   return {
     path: raw.path ?? fallbackPath,
@@ -58,18 +87,37 @@ export async function statVaultFile(path: string): Promise<VaultFileMeta> {
 }
 
 export async function readVaultFile(path: string): Promise<{ meta: VaultFileMeta; bytes: Uint8Array }> {
-  const first = await call({ op: 'read', path, offset: 0, length: READ_CHUNK })
-  const meta = metaOf(first, path)
-  const parts: Uint8Array[] = [base64ToBytes(first.data ?? '')]
-  let offset = parts[0]?.length ?? 0
-  while (offset < meta.size) {
-    const next = await call({ op: 'read', path, offset, length: READ_CHUNK })
-    const chunk = base64ToBytes(next.data ?? '')
-    if (chunk.length === 0) break
-    parts.push(chunk)
-    offset += chunk.length
+  return readBytes(path, 'kdbx', 64 * 1024 * 1024)
+}
+
+async function writeBytes(
+  path: string,
+  bytes: Uint8Array,
+  options: { kind: FileKind; create: boolean; overwrite?: boolean; expectedSha256?: string },
+  onProgress?: (written: number) => void,
+): Promise<{ meta: VaultFileMeta; backupPath?: string }> {
+  if (bytes.length === 0) throw new VaultFileError('BAD_ARGS', '没有可写入的内容')
+  const begun = await call({
+    op: 'write-begin',
+    path,
+    kind: options.kind,
+    create: options.create,
+    overwrite: options.overwrite === true,
+    expectedSha256: options.expectedSha256 ?? '',
+  })
+  const uploadId = begun.uploadId ?? ''
+  try {
+    for (let offset = 0; offset < bytes.length; offset += WRITE_CHUNK) {
+      const chunk = bytes.subarray(offset, Math.min(offset + WRITE_CHUNK, bytes.length))
+      await call({ op: 'write-chunk', path, uploadId, data: bytesToBase64(chunk) })
+      onProgress?.(Math.min(offset + chunk.length, bytes.length))
+    }
+    const saved = await call({ op: 'write-commit', path, uploadId, size: bytes.length, kind: options.kind })
+    return { meta: metaOf(saved, path), backupPath: saved.backupPath }
+  } catch (err) {
+    await call({ op: 'write-abort', path, uploadId }).catch(() => undefined)
+    throw err
   }
-  return { meta, bytes: concatBytes(parts) }
 }
 
 export async function writeVaultFile(
@@ -78,19 +126,20 @@ export async function writeVaultFile(
   expectedSha256: string,
   onProgress?: (written: number) => void,
 ): Promise<{ meta: VaultFileMeta; backupPath?: string }> {
-  if (bytes.length === 0) throw new VaultFileError('BAD_ARGS', '没有可写入的内容')
-  const begun = await call({ op: 'write-begin', path, expectedSha256 })
-  const uploadId = begun.uploadId ?? ''
-  try {
-    for (let offset = 0; offset < bytes.length; offset += WRITE_CHUNK) {
-      const chunk = bytes.subarray(offset, Math.min(offset + WRITE_CHUNK, bytes.length))
-      await call({ op: 'write-chunk', path, uploadId, data: bytesToBase64(chunk) })
-      onProgress?.(Math.min(offset + chunk.length, bytes.length))
-    }
-    const saved = await call({ op: 'write-commit', path, uploadId, size: bytes.length })
-    return { meta: metaOf(saved, path), backupPath: saved.backupPath }
-  } catch (err) {
-    await call({ op: 'write-abort', path, uploadId }).catch(() => undefined)
-    throw err
-  }
+  return writeBytes(path, bytes, { kind: 'kdbx', create: false, expectedSha256 }, onProgress)
+}
+
+/** 新建 / 导出：目标不存在直接写；已存在需显式 `overwrite`（会先备份 `.bak`）。 */
+export async function writeNewFile(
+  path: string,
+  bytes: Uint8Array,
+  options: { kind?: FileKind; overwrite?: boolean; expectedSha256?: string } = {},
+  onProgress?: (written: number) => void,
+): Promise<{ meta: VaultFileMeta; backupPath?: string }> {
+  return writeBytes(
+    path,
+    bytes,
+    { kind: options.kind ?? 'any', create: true, overwrite: options.overwrite, expectedSha256: options.expectedSha256 },
+    onProgress,
+  )
 }

@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict'
 import { base64ToBytes, bytesToBase64, concatBytes } from '../src/core/bytes'
 import {
+  collectEntries,
   fileNameOf,
   formatRelative,
+  groupAncestors,
   groupOptions,
+  groupParent,
+  groupTreeRows,
   searchEntries,
-  treeRows,
   type EntryView,
   type GroupView,
 } from '../src/core/model'
+import {
+  entriesToCsv,
+  csvRowsToDrafts,
+  detectColumns,
+  parseCsv,
+  toCsv,
+} from '../src/core/csv'
+import { iconNameById } from '../src/core/icons'
+import { DEFAULT_PASSPHRASE_OPTIONS, generatePassphrase } from '../src/core/passphrase'
+import { buildReport, isWeakPassword } from '../src/core/report'
+import { parseQuery, searchEntries as searchBySyntax } from '../src/core/search'
 import { generatePassword } from '../src/core/password'
 import { decodeBase32, parseOtp, totpCode, totpSecondsLeft } from '../src/core/totp'
 
@@ -159,13 +173,28 @@ function entry(uuid: string, title: string, groupUuid: string, groupPath: string
     otp: '',
     tags,
     custom: [{ key: 'PIN', value: '1234', secret: false }],
+    icon: 0,
+    expires: false,
+    expiryTime: 0,
+    attachments: [],
+    historyCount: 0,
     createdAt: 0,
     updatedAt: 0,
   }
 }
 
 function group(uuid: string, name: string, depth: number, entries: EntryView[], children: GroupView[]): GroupView {
-  return { uuid, name, path: name, depth, children, entries, total: entries.length + children.reduce((s, c) => s + c.total, 0) }
+  return {
+    uuid,
+    name,
+    path: name,
+    depth,
+    icon: 0,
+    isRecycle: false,
+    children,
+    entries,
+    total: entries.length + children.reduce((s, c) => s + c.total, 0),
+  }
 }
 
 await test('searchEntries：标题 / 用户名 / 标签 / 自定义字段 / 路径', () => {
@@ -178,19 +207,40 @@ await test('searchEntries：标题 / 用户名 / 标签 / 自定义字段 / 路�
   assert.deepEqual(searchEntries(list, '  '), [])
 })
 
-await test('treeRows：折叠后不再展开子组与条目', () => {
+await test('groupTreeRows：只出组，折叠后不再展开子组', () => {
   const child = group('c', '子组', 1, [entry('e2', '条目二', 'c', '工作 / 子组')], [])
   const root = group('r', '工作', 0, [entry('e1', '条目一', 'r', '工作')], [child])
 
-  const expanded = treeRows([root], new Set())
-  assert.deepEqual(
-    expanded.map((row) => (row.kind === 'group' ? 'g:' + row.group.uuid : 'e:' + row.entry.uuid)),
-    ['g:r', 'g:c', 'e:e2', 'e:e1'],
-  )
-  assert.equal(expanded.find((row) => row.kind === 'entry')?.depth, 2)
+  const expanded = groupTreeRows([root], new Set())
+  assert.deepEqual(expanded.map((row) => row.group.uuid), ['r', 'c'])
+  assert.equal(expanded[1]?.group.depth, 1)
 
-  const collapsed = treeRows([root], new Set(['r']))
-  assert.deepEqual(collapsed.map((row) => (row.kind === 'group' ? 'g:' + row.group.uuid : 'e:' + row.entry.uuid)), ['g:r'])
+  const collapsed = groupTreeRows([root], new Set(['r']))
+  assert.deepEqual(collapsed.map((row) => row.group.uuid), ['r'])
+})
+
+await test('collectEntries：包含子组条目并按标题排序', () => {
+  const child = group('c', '子组', 1, [entry('e2', 'B 条目', 'c', '工作 / 子组')], [])
+  const root = group(
+    'r',
+    '工作',
+    0,
+    [entry('e1', 'A 条目', 'r', '工作'), entry('e3', 'C 条目', 'r', '工作')],
+    [child],
+  )
+  assert.deepEqual(collectEntries(root).map((item) => item.uuid), ['e1', 'e2', 'e3'])
+  assert.deepEqual(collectEntries(child).map((item) => item.uuid), ['e2'])
+})
+
+await test('groupAncestors：给出从顶层到目标组的展开链', () => {
+  const leaf = group('l', '叶子', 2, [], [])
+  const child = group('c', '子组', 1, [], [leaf])
+  const root = group('r', '工作', 0, [], [child])
+  assert.deepEqual(groupAncestors([root], 'l'), ['r', 'c'])
+  assert.deepEqual(groupAncestors([root], 'r'), [])
+  assert.equal(groupAncestors([root], 'missing'), null)
+  assert.equal(groupParent([root], 'l')?.uuid, 'c')
+  assert.equal(groupParent([root], 'r'), null)
 })
 
 await test('groupOptions：子组带缩进', () => {
@@ -208,6 +258,82 @@ await test('fileNameOf 与相对时间', () => {
   assert.equal(formatRelative(0, 1000), '未知')
   assert.equal(formatRelative(1000, 1500), '刚刚')
   assert.equal(formatRelative(1, 120_001), '2 分钟前')
+})
+
+await test('高级搜索：字段前缀 / 引号 / 正则 / 未知前缀', () => {
+  const list = [entry('a', 'GitHub', 'g1', '工作 / 开发'), entry('b', '邮箱', 'g2', '个人', ['个人'])]
+  const parsed = parseQuery('title:git user:"alice@example.com"')
+  assert.deepEqual(parsed.filters.map((item) => item.field), ['title', 'user'])
+  assert.deepEqual(searchBySyntax(list, 'title:git').map((item) => item.uuid), ['a'])
+  assert.deepEqual(searchBySyntax(list, 'tag:个人').map((item) => item.uuid), ['b'])
+  assert.deepEqual(searchBySyntax(list, 'group:"工作 / 开发"').map((item) => item.uuid), ['a'])
+  assert.deepEqual(searchBySyntax(list, 're:^GIT').map((item) => item.uuid), ['a'])
+  assert.deepEqual(searchBySyntax(list, 'PIN:1234'), [], '未知前缀按字面量处理')
+  assert.deepEqual(searchBySyntax(list, 'field:PIN').map((item) => item.uuid), ['a', 'b'])
+  assert.deepEqual(searchBySyntax(list, 'title:mail'), [])
+})
+
+await test('密码短语：词数 / 分隔符 / 大写 / 数字', () => {
+  const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo']
+  const phrase = generatePassphrase({ ...DEFAULT_PASSPHRASE_OPTIONS, words: 4, separator: '.', capitalize: false }, words)
+  const parts = phrase.split('.')
+  assert.equal(parts.length, 4)
+  assert(parts.every((part) => words.includes(part)))
+  const numbered = generatePassphrase(
+    { ...DEFAULT_PASSPHRASE_OPTIONS, words: 3, separator: '-', capitalize: true, includeNumber: true },
+    words,
+  )
+  assert.match(numbered, /[A-Z]/, '首字母大写')
+  assert.match(numbered, /\d{2}/, '随机附加数字')
+})
+
+await test('安全报告：弱口令 / 重复 / 过期 / 陈旧 / 无 TOTP', () => {
+  assert(isWeakPassword('short'))
+  assert(isWeakPassword('abcdefghijkl'), '单一字符类')
+  assert(isWeakPassword('aaaaaaaaaaaa1'), '重复字符')
+  assert(!isWeakPassword('Tr0ub4dor&3!x'))
+
+  const now = Date.now()
+  const a = { ...entry('a', 'A', 'g', '工作'), password: 'same-pass-1', expires: true, expiryTime: now - 1000 }
+  const b = { ...entry('b', 'B', 'g', '工作'), password: 'same-pass-1', updatedAt: now - 400 * 24 * 3600 * 1000 }
+  const c = { ...entry('c', 'C', 'g', '工作'), password: 'Tr0ub4dor&3!x', url: 'https://x', otp: '' }
+  const report = buildReport([a, b, c], now)
+  assert.deepEqual(report.duplicates.map((item) => item.entries.length), [2])
+  assert.deepEqual(report.expired.map((item) => item.uuid), ['a'])
+  assert.deepEqual(report.stale.map((item) => item.uuid), ['b'])
+  assert(report.noTotp.some((item) => item.uuid === 'c'))
+})
+
+await test('CSV：引号 / 换行 / BOM / 列识别', () => {
+  const text = '\uFEFFTitle,UserName,Password\r\n"Git, Hub",alice,"p""ass"\r\nmail,,"line1\nline2"\r\n'
+  const rows = parseCsv(text)
+  assert.equal(rows.length, 3)
+  assert.deepEqual(rows[1], ['Git, Hub', 'alice', 'p"ass'])
+  assert.equal(rows[2]?.[2], 'line1\nline2')
+
+  const map = detectColumns(rows[0] ?? [])
+  assert.equal(map.Title, 0)
+  assert.equal(map.Username, 1)
+  assert.equal(map.Password, 2)
+  const drafts = csvRowsToDrafts(rows.slice(1), map)
+  assert.equal(drafts.length, 2)
+  assert.equal(drafts[0]?.title, 'Git, Hub')
+  assert.equal(drafts[0]?.password, 'p"ass')
+
+  const csv = toCsv([['a,b', 'c"d']])
+  assert.equal(csv, '"a,b","c""d"\r\n')
+  const roundTrip = parseCsv(csv)
+  assert.deepEqual(roundTrip, [['a,b', 'c"d']])
+
+  const full = entriesToCsv([{ ...entry('x', 'X', 'g', '工作'), tags: ['a', 'b'] }])
+  assert(full.startsWith('Group,Title,Username,Password,URL,Notes,TOTP,Tags'))
+  assert(full.includes('工作'))
+})
+
+await test('条目图标映射：已知 id 有图标，未知回落', () => {
+  assert.equal(iconNameById(0), 'key')
+  assert.equal(iconNameById(1), 'globe')
+  assert.equal(iconNameById(999), null)
 })
 
 console.log('\n' + passed + ' 个用例通过')

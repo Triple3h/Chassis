@@ -19,3 +19,38 @@
 .kdbx-row {
   transition: background var(--launcher-motion-fast) var(--launcher-ease-move);
 }
+
+/* 三栏各自滚动：.launcher-scroll 是无 layer 的，别用工具类去覆盖它的 overflow */
+.kdbx-pane {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* 条目表列：窄窗口收掉网址列（表头与行同一套） */
+.kdbx-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.kdbx-grid > .kdbx-col-url {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .kdbx-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .kdbx-grid > .kdbx-col-url {
+    display: block;
+  }
+}
+
+/* 选中态：中性表面 + 2px 强调竖条（inset 不挤动行内容） */
+.kdbx-row.is-selected {
+  box-shadow: inset 2px 0 0 var(--launcher-accent);
+}
+

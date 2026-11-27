@@ -14,6 +14,7 @@ export const DEFAULT_PREFS: Prefs = {
 
 const PREFS_KEY = 'prefs'
 const VAULT_PATH_KEY = 'vaultPath'
+const KEY_FILE_PATH_KEY = 'keyFilePath'
 
 export async function loadPrefs(): Promise<Prefs> {
   const stored = await storage.get<Partial<Prefs>>(PREFS_KEY)
@@ -32,4 +33,13 @@ export async function loadVaultPath(): Promise<string> {
 
 export async function saveVaultPath(path: string): Promise<void> {
   await storage.set(VAULT_PATH_KEY, path)
+}
+
+/** 密钥文件路径（不是密钥本身；记住路径只为了少点一次选择）。 */
+export async function loadKeyFilePath(): Promise<string> {
+  return (await storage.get<string>(KEY_FILE_PATH_KEY)) ?? ''
+}
+
+export async function saveKeyFilePath(path: string): Promise<void> {
+  await storage.set(KEY_FILE_PATH_KEY, path)
 }
