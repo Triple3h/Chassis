@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.11] - 2026-11-27
+
+### Added
+
+- **shell**: 新增原生文件选择原语（dialog.pick）
+
 ## [0.1.10] - 2026-11-02
 
 ### Changed
