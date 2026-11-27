@@ -107,4 +107,33 @@ test('notes：只输出该版本段落，并支持 --github-output', () => {
   assert(written.includes('- 新能力'), written)
 })
 
+test('write：App 通道收录「新增插件清单」的提交，插件内部改动不算', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-app-plugin-'))
+  git(root, ['init'])
+  commit(root, 'chore: init', {
+    'apps/shell/tauri.conf.json': JSON.stringify({ version: '0.1.0' }),
+    'apps/launcher-ui/src/App.vue': 'x',
+    'plugins/demo/package.json': JSON.stringify({ version: '0.1.0' }),
+  })
+  git(root, ['tag', 'app/0.1.0'])
+
+  commit(root, 'feat(ui): 壳界面调整', { 'apps/launcher-ui/src/App.vue': 'y' })
+  commit(root, 'feat(plugins): 新增密码库插件', {
+    'plugins/keepass/package.json': JSON.stringify({ version: '0.1.0' }),
+    'plugins/keepass/src/App.vue': 'x',
+  })
+  commit(root, 'feat(keepass): 插件内部改动', { 'plugins/keepass/src/App.vue': 'y' })
+  commit(root, 'chore: keepass 升到 0.1.1', {
+    'plugins/keepass/package.json': JSON.stringify({ version: '0.1.1' }),
+  })
+
+  const result = changelog(root, ['write', '--channel', 'app', '--version', '0.1.1'])
+  assertEqual(result.status, 0, result.stderr)
+  const text = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
+  assert(text.includes('- **ui**: 壳界面调整'), text)
+  assert(text.includes('- **plugins**: 新增密码库插件'), text)
+  assert(!text.includes('插件内部改动'), '插件内部改动仍走插件通道')
+  assert(!text.includes('升到 0.1.1'), 'chore 不应进 changelog')
+})
+
 run()

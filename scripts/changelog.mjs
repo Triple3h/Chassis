@@ -124,7 +124,20 @@ function render(categories, groups) {
 function commitSubjects() {
   const baseline = releaseBaseline()
   const range = baseline ? `${baseline}..HEAD` : 'HEAD'
-  return git(['log', '--no-merges', '--format=%s', range, '--', ...channelPaths()]).split('\n').filter(Boolean)
+  const subjects = git(['log', '--no-merges', '--format=%s', range, '--', ...channelPaths()])
+    .split('\n')
+    .filter(Boolean)
+  // 新插件随 App 包发布：App 通道平时只扫壳 / UI，plugins/ 下「新增清单」的提交要单独算进来，
+  // 否则更新页会漏掉本次 App 新带的内置插件。插件内部改动与版本 chore 不算。
+  if (channel === 'app') {
+    const added = git(['log', '--no-merges', '--format=%s', range, '--diff-filter=A', '--', 'plugins/*/package.json'], {
+      allowFail: true,
+    })
+      .split('\n')
+      .filter(Boolean)
+    for (const subject of added) if (!subjects.includes(subject)) subjects.push(subject)
+  }
+  return subjects
 }
 
 /** 上一次发布：优先用该通道的最后一个 tag；没有 tag 时退回「版本位点文件的上一次改动」。 */
