@@ -150,6 +150,7 @@
 | 页脚 | `PageFooter.vue` | `py-1.5`、`px-3`、11.5px `muted` |
 | 空状态 | `EmptyState.vue` | 图标 24 / 标题 12.5 `muted` / 可选 hint 与主按钮 |
 | 分栏标签 | `.launcher-tabbar` + `.launcher-tab` + `.launcher-tab-n` | 行高 36、项高 26、选中一层浅表面 |
+| 主从三栏 | 自建（先例 `plugins/keepass`） | 树 152 / 176 · 表 `flex-1` · 详情 264 / 336；每栏各自滚动，栏间发丝线 |
 
 顶栏高度此前在 40 / 44 / 48 / 54 之间各写各的，换页时标题栏会上下跳 —— 现在只有 40 一种。
 

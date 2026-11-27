@@ -33,6 +33,7 @@ pub fn capability_for(method: &str) -> String {
     let override_capability = match method {
         "ctx.clipboard.readText" => Some("clipboard.read"),
         "ctx.clipboard.writeText" => Some("clipboard.write"),
+        "ctx.dialog.saveFile" => Some("dialog.save"),
         _ => None,
     };
     if let Some(capability) = override_capability {
@@ -316,6 +317,22 @@ impl BridgeDispatcher {
                         .await?;
                     Ok(json!({ "path": path }))
                 }
+                "saveFile" => {
+                    let title = params.get("title").and_then(Value::as_str).unwrap_or_default();
+                    let file_name = params.get("fileName").and_then(Value::as_str).unwrap_or_default();
+                    let extensions: Vec<String> = params
+                        .get("extensions")
+                        .and_then(Value::as_array)
+                        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                        .unwrap_or_default();
+                    let directory = params.get("directory").and_then(Value::as_str);
+                    let path = self
+                        .deps
+                        .primitives
+                        .dialog_save_file(plugin_id, "ui", title, file_name, &extensions, directory)
+                        .await?;
+                    Ok(json!({ "path": path }))
+                }
                 other => Err(KernelError::not_found(format!("未知方法：ctx.dialog.{other}"))),
             };
         }
@@ -426,6 +443,7 @@ mod tests {
         assert_eq!(capability_for("ctx.shell.openUrl"), "shell.open");
         assert_eq!(capability_for("ctx.quicklink.all"), "quicklink");
         assert_eq!(capability_for("ctx.dialog.pickFile"), "dialog.pick");
+        assert_eq!(capability_for("ctx.dialog.saveFile"), "dialog.save");
         // 特例表：clipboard 按方法细分读 / 写
         assert_eq!(capability_for("ctx.clipboard.readText"), "clipboard.read");
         assert_eq!(capability_for("ctx.clipboard.writeText"), "clipboard.write");
@@ -447,6 +465,7 @@ mod tests {
             "ctx.notify.show",
             "ctx.screenshot.start",
             "ctx.dialog.pickFile",
+            "ctx.dialog.saveFile",
             "ctx.quicklink.add",
         ] {
             assert!(is_self_audited(method), "{method} 由服务层记账");

@@ -333,6 +333,8 @@ Chassis/
 | `clipboard.writeText` | `{ text: string }` | `void` | 优先 `arboard`；失败回落 |
 | `clipboard.watch` | `{ enabled: boolean }` | `{ ok: boolean; reason?: string }` | 订阅系统剪贴板**变化事件**（不带内容）。Windows：`AddClipboardFormatListener` → `WM_CLIPBOARDUPDATE`（零轮询）；其余平台 `{ ok:false, reason:'unsupported' }`。变化时壳主动通知内核 `clipboard/changed`（见 §4.1 通知表） |
 | `screenshot.start` | — | `{ ok: boolean; reason?: string }` | 触发**区域截图**，结果进系统剪贴板（不返回图像数据）。macOS `screencapture -i -c`；Windows `explorer ms-screenclip:`（唤起即返回，`ok` = 成功唤起）；其余平台 `{ ok:false, reason:'unsupported' }`。等用户完成 / 取消才应答，内核侧超时给足（300s） |
+| `dialog.pickFile` | `{ title?, extensions?, directory? }` | `string \| null` | 弹系统文件选择框，返回用户选中的路径（**不读文件**，取消 = `null`）。`extensions` 只做展示过滤；面板挂在启动台窗口下（macOS 上是 sheet，**不进 app-modal 模态循环**——否则面板一被隐藏，后续 `window.show` 全部堵死）；打开期间壳不因失焦通知隐藏（`window/blurred` 暂停、热键 toggle 与 `window.hide` 均忽略——母窗口和面板必须一起进退），等用户完成 / 取消才应答，内核侧超时 300s |
+| `dialog.saveFile` | `{ title?, fileName?, extensions?, directory? }` | `string \| null` | 弹系统**保存**框，返回用户选定的目标路径（取消 = `null`）；**不写文件**（写盘仍由插件脚本完成）。`fileName` 只接受文件名（不允许路径分隔符）；与选择框同一套 sheet / 失焦避让 / 300s 超时 |
 | `open.url` | `{ url: string }` | `void` | 只允许 http/https/mailto |
 | `open.path` | `{ path: string }` | `void` | 用系统默认程序打开 |
 | `open.reveal` | `{ path: string }` | `void` | 文件管理器中显示（macOS Finder / Windows 资源管理器） |
@@ -347,7 +349,7 @@ Chassis/
 | 通知 | 载荷 | 触发 |
 |---|---|---|
 | `window/toggled` | `{ visible, selection? }` | 热键 / 托盘 / 单实例**真正改了显隐**之后（不是"按了键"） |
-| `window/blurred` | `{}` | 启动台失焦（延迟 120ms；`hideOnBlur` 打开时内核才隐藏） |
+| `window/blurred` | `{}` | 启动台失焦（延迟 120ms；`hideOnBlur` 打开时内核才隐藏；文件选择/保存框打开期间**不通知**——面板抢 key window 不算用户离开） |
 | `tray/menu` | `{ id }` | 托盘菜单项被点 |
 | `clipboard/changed` | `{ changeCount, kinds: ('text'\|'image'\|'file'\|'unknown')[] }` | `clipboard.watch` 已开启且系统剪贴板变化。**不带内容**（内容由插件自己读，见 §8.6）；`unknown` = 本次没抢到剪贴板所有权、没读出格式 |
 

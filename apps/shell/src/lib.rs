@@ -193,6 +193,12 @@ pub fn run() {
                             logging::log("[shell] 忽略失焦（本次显示后从未获得焦点）");
                             return;
                         }
+                        // 原生选择框（sheet）开着时启动台本来就不是 key window：
+                        // 藏掉母窗口会把面板一起带走，选文件的线程再也等不到结果。
+                        if primitives::dialog::is_open() {
+                            logging::log("[shell] 忽略失焦（文件选择框开着）");
+                            return;
+                        }
                         logging::log("[shell] 失焦 → 通知内核隐藏");
                         if let Some(link) = handle.try_state::<Arc<Link>>() {
                             link.notify("window/blurred", json!({}));

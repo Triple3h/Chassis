@@ -302,7 +302,7 @@ interface SettingDecl {
 
 - 入口固定 `index.html`，多个 view 命令共用；用 `?cmd=` 区分，**必须**按 `cmd` 做内部分支或路由
 - 会话：宿主打开命令时创建一个会话（`sid`），关闭页面即销毁；**不保证**会话跨次保留（要持久化用 `ctx.storage`）
-- 尺寸：宿主窗口宽度固定；页面高度自适应并**自滚动**，不要嵌套滚动容器
+- 尺寸：宿主窗口宽度固定；页面高度自适应并**自滚动**，不要嵌套滚动容器。例外：**主从三栏视图**（先例 `plugins/keepass`）允许每栏各自滚动、页面本身不滚，栏间用 1px 发丝线分隔；窄窗口（<700）折叠为两栏（树/表共用左栏切换）
 - 拖动：页首的 `<header>`（贴着视口顶部）与顶缘 8px 是窗口拖动区，`@launcher/api` 自动接管；
   按钮 / 输入框 / 链接等交互元素上不触发。自定义标题栏元素可加 `data-window-drag` 标成拖动区
 - 关闭：footer「返回」/ `Esc` / `⌘W` 由宿主统一收口（**回到搜索态**，不是隐藏窗口）；插件也可用 `ctx.commands.close` 主动关闭会话。
@@ -625,6 +625,7 @@ const content = await hostUi.getSearchContent()
 | `notify.show({ title, body })` | `notify.show` | | `boolean` |
 | `screenshot.start()` | `screenshot` | 只返回是否成功触发（图进系统剪贴板） | `boolean` |
 | `dialog.pickFile({ title?, extensions?, directory? })` | `dialog.pick` | 扩展名只是展示过滤（省略 = 全部文件；不带点的字母数字）；取消返回 `null` | `string \| null` |
+| `dialog.saveFile({ title?, fileName?, extensions?, directory? })` | `dialog.save` | 弹系统保存框，返回目标路径（**不写文件**）；`fileName` 只能是文件名；取消返回 `null` | `string \| null` |
 | `quicklink.all()` / `add` / `edit` / `remove` | `quicklink` | | `Quicklink[]` / `void` |
 | `onCleanup(fn)` | — | | `Disposer` |
 
@@ -663,6 +664,7 @@ const content = await hostUi.getSearchContent()
 | `notify.show` | 系统通知 | 低 | 否 |
 | `screenshot` | 触发区域截图（结果进剪贴板） | 中 | 是 |
 | `dialog.pick` | 弹系统文件选择框，返回用户选中的路径（**不读文件**） | 低 | 否 |
+| `dialog.save` | 弹系统保存框，返回用户选定的目标路径（**不写文件**，写盘要 `exec.spawn`） | 低 | 否 |
 | `quicklink` | 管理快捷链接 | 低 | 否 |
 
 规则：
@@ -671,6 +673,10 @@ const content = await hostUi.getSearchContent()
 2. 未声明的能力在运行时**不存在**（属性为 `undefined`，且不出现在 `Object.keys`）
 3. 高风险能力（`exec.spawn` / `clipboard.read` / `shell.open` / `screenshot`）在安装时展示给用户，用户可拒绝 → 该服务不挂载，插件**必须**有降级路径
 4. 新增能力只能由底座发布（新 capability 属于 minor 变更，§11）
+
+**系统级集成的边界**：Auto-Type（向任意前台应用注入键盘事件）、浏览器扩展（native messaging）、SSH Agent（长驻 socket）
+**不在**启动台能力模型内 —— 密码库类插件以「复制用户名 / 密码 + 打开网址」提供等价主路径；
+新增这类集成需要新的壳原语，按第 4 条走底座变更，不允许插件绕过。
 
 ### 8.1 `clipboard.watch` 的驱动方式（事件 → 命令）
 
@@ -771,7 +777,8 @@ type ActionDecl =
 
 - **应当**引 `@launcher/ui`（工作区包 `packages/ui`：设计令牌 `theme.css` + `AppShell` / `UiIcon` / `UiDialog` + `virtual` / `clipboard` / `keys` / `theme` / `toast`），保证与启动台一致
 - 深浅色**必须**都可用；不要在白色背景上写死深色文本
-- 字号：正文 13px / 次要 12px；圆角与间距用令牌变量
+- 字号：只有五档 **11 / 11.5 / 12.5 / 13 / 19**（与 `theme.css` 一致）；圆角与间距用令牌变量
+- 主从视图的选中态：中性表面（`bg-active`）+ 2px 强调色竖条（`inset` 阴影），不整行染色
 - 过渡时长与缓动**应当**用 `--launcher-motion-*` / `--launcher-ease-*` 令牌（取值与规则见 [`motion.md`](motion.md)），不要写死数值；离场时长**应当**短于进场
 - 滚动条**不要**自己写样式：引了 `theme.css` 就已经是「轨道隐形 + 6px 药丸滑块、轨道颜色只由前景色推导」的统一款式（宿主与全部插件页同一套）。
   不引 `theme.css` 的插件页会落到系统样式 —— 系统开着「始终显示滚动条」时是带边框轨道与两端箭头的经典样式，和本套扁平界面放在一起很扎眼

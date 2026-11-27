@@ -298,6 +298,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
                     // 文件选择原语：假壳返回固定路径（取消 = path null）
                     : message.method === 'dialog.pickFile'
                       ? { ok: true, path: '/tmp/fake-vault.kdbx' }
+                      // 保存对话框：假壳返回固定目标路径（取消 = path null）
+                      : message.method === 'dialog.saveFile'
+                        ? { ok: true, path: '/tmp/fake-export.kdbx' }
                     // 应用（壳）自更新：`app.info` 报壳自己的版本 / 安装位置 / 能否自更新
                     : message.method === 'app.info'
                       ? {

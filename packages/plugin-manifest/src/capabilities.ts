@@ -15,6 +15,7 @@ export const CAPABILITIES = [
   'screenshot',
   'quicklink',
   'dialog.pick',
+  'dialog.save',
 ] as const
 
 export type Capability = (typeof CAPABILITIES)[number]

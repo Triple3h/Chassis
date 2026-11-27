@@ -205,6 +205,39 @@ impl Primitives {
         .await
     }
 
+    /// 系统保存对话框：返回用户选择的目标绝对路径（`None` = 取消）。
+    ///
+    /// 与 `dialog_pick_file` 一样，这里**不写文件** —— 写盘仍由插件自己的 script 完成。
+    /// `fileName` 只接受文件名（basename），不允许路径分隔符。
+    pub async fn dialog_save_file(
+        &self,
+        plugin_id: &str,
+        channel: &'static str,
+        title: &str,
+        file_name: &str,
+        extensions: &[String],
+        directory: Option<&str>,
+    ) -> Result<Option<String>> {
+        let title = normalize_save_title(title);
+        let file_name = normalize_file_name(file_name)?;
+        let extensions = normalize_extensions(extensions)?;
+        let directory = directory.map(str::trim).filter(|value| !value.is_empty()).map(str::to_string);
+        let args = json!({ "title": title, "fileName": file_name, "extensions": extensions, "directory": directory });
+        audited(&self.audit, plugin_id, channel, "ctx.dialog.saveFile", "dialog.save", Some(args.clone()), async {
+            let res = self.link.request_with_timeout("dialog.saveFile", Some(args), DIALOG_TIMEOUT).await?;
+            if res.get("ok").and_then(Value::as_bool) == Some(false) {
+                let reason = res.get("reason").and_then(Value::as_str).unwrap_or("保存对话框不可用");
+                return Err(KernelError::new("DIALOG_FAILED", reason.to_string()));
+            }
+            Ok(res
+                .get("path")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+                .map(str::to_string))
+        })
+        .await
+    }
+
     /// 应用（壳）自更新：把候选安装目录交给壳（macOS `.app` / Windows 绿色版目录）—— 校验、备份、替换、重启全在壳侧
     /// （见 `apps/shell/src/update.rs`：helper 在壳完全退出后才动手）。
     ///
@@ -404,8 +437,28 @@ impl Primitives {
 }
 
 fn normalize_dialog_title(title: &str) -> String {
+    normalize_title(title, "选择文件")
+}
+
+fn normalize_save_title(title: &str) -> String {
+    normalize_title(title, "保存文件")
+}
+
+fn normalize_title(title: &str, fallback: &str) -> String {
     let trimmed: String = title.trim().chars().take(120).collect();
-    if trimmed.is_empty() { "选择文件".to_string() } else { trimmed }
+    if trimmed.is_empty() { fallback.to_string() } else { trimmed }
+}
+
+/// 保存对话框的默认文件名：只接受 basename（不允许任何路径分隔符）。
+fn normalize_file_name(name: &str) -> Result<Option<String>> {
+    let trimmed: String = name.trim().chars().take(120).collect();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.contains(['/', '\\', ':', '\0']) || trimmed == "." || trimmed == ".." {
+        return Err(KernelError::bad_args("文件名只能是文件名（不能带路径分隔符）".to_string()));
+    }
+    Ok(Some(trimmed))
 }
 
 /// 扩展名只是**展示过滤**（不是安全边界）：允许 1-16 位字母数字、可带前导点、大小写归一。
@@ -475,6 +528,17 @@ mod tests {
         assert_eq!(normalize_extensions(&["a b".into()]).unwrap_err().code, "BAD_ARGS");
         assert_eq!(normalize_dialog_title("  "), "选择文件");
         assert_eq!(normalize_dialog_title(" 选择密码库 "), "选择密码库");
+        assert_eq!(normalize_save_title("  "), "保存文件");
+    }
+
+    #[test]
+    fn save_file_name_is_basename_only() {
+        assert_eq!(normalize_file_name("").unwrap(), None);
+        assert_eq!(normalize_file_name("  ").unwrap(), None);
+        assert_eq!(normalize_file_name(" 密码库.kdbx ").unwrap(), Some("密码库.kdbx".to_string()));
+        for bad in ["a/b.kdbx", "a\\b.kdbx", "c:evil", ".", ".."] {
+            assert_eq!(normalize_file_name(bad).unwrap_err().code, "BAD_ARGS", "{bad}");
+        }
     }
 
     #[tokio::test]
@@ -488,6 +552,10 @@ mod tests {
         assert!(
             primitives.dialog_pick_file("test-plugin", "ui", "选库", &[], None).await.is_err(),
             "壳未连接时文件选择框返回错误（插件退回手填）"
+        );
+        assert!(
+            primitives.dialog_save_file("test-plugin", "ui", "导出", "x.kdbx", &[], None).await.is_err(),
+            "壳未连接时保存对话框同样报错（插件提示需要更新）"
         );
     }
 }

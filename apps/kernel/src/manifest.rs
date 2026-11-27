@@ -10,7 +10,7 @@ use serde_json::Value;
 pub const API_VERSIONS_SUPPORTED: [&str; 2] = ["1", "2"];
 
 /// 能力清单（唯一真源；新增能力是 minor 变更，三处一起改）
-pub const CAPABILITIES: [&str; 11] = [
+pub const CAPABILITIES: [&str; 12] = [
     "hostUi",
     "storage",
     "clipboard.read",
@@ -22,6 +22,7 @@ pub const CAPABILITIES: [&str; 11] = [
     "screenshot",
     "quicklink",
     "dialog.pick",
+    "dialog.save",
 ];
 
 /// 安装时需要向用户展示并可由用户拒绝的高风险能力（plugin-spec §8 规则 3）

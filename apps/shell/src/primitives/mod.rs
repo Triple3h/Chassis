@@ -23,6 +23,8 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
         "screenshot.start" => Outcome::Later(screenshot::start(app, params)),
         // 选文件同样要等用户操作：执行放独立线程，读循环继续服务
         "dialog.pickFile" => Outcome::Later(dialog::pick_file(app, params)),
+        // 保存对话框：同样等用户操作（挑目标路径，不写文件）
+        "dialog.saveFile" => Outcome::Later(dialog::save_file(app, params)),
 
         "window.show" => Outcome::Now(window::show(app, params)),
         "window.hide" => Outcome::Now(window::hide(app)),

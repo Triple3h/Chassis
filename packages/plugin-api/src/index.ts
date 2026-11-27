@@ -347,10 +347,28 @@ export interface PickFileOptions {
   directory?: string
 }
 
+export interface SaveFileOptions {
+  title?: string
+  /** 保存面板里的默认文件名（只能是文件名，不能带路径分隔符） */
+  fileName?: string
+  /** 文件扩展名（不带点，如 ['kdbx']）；省略 = 所有文件。只是展示过滤，不是安全边界。 */
+  extensions?: string[]
+  /** 起始目录（绝对路径，可选） */
+  directory?: string
+}
+
 export const dialog = {
   /** 弹出系统文件选择框，返回用户选中的绝对路径；用户取消时返回 null。 */
   pickFile: async (options: PickFileOptions = {}, callOptions?: CallOptions): Promise<string | null> => {
     const result = (await post('ctx.dialog.pickFile', options as Record<string, unknown>, {
+      timeoutMs: 300_000,
+      ...callOptions,
+    })) as { path?: string | null } | null
+    return result?.path ?? null
+  },
+  /** 弹出系统保存框，返回用户选择的目标路径；用户取消时返回 null。本方法不写文件。 */
+  saveFile: async (options: SaveFileOptions = {}, callOptions?: CallOptions): Promise<string | null> => {
+    const result = (await post('ctx.dialog.saveFile', options as Record<string, unknown>, {
       timeoutMs: 300_000,
       ...callOptions,
     })) as { path?: string | null } | null
@@ -524,6 +542,7 @@ function applyCapabilityMask(info: HostInfo): void {
     screenshot: () => delete (api as Record<string, unknown>).screenshot,
     quicklink: () => delete (api as Record<string, unknown>).quicklink,
     'dialog.pick': () => delete (api as Record<string, unknown>).dialog,
+    'dialog.save': () => delete (api as Record<string, unknown>).dialog,
   }
   for (const cap of all) {
     if (granted.has(cap)) continue

@@ -48,6 +48,7 @@ const CAPABILITIES = [
   'screenshot',
   'quicklink',
   'dialog.pick',
+  'dialog.save',
 ]
 /**
  * dist/package.json 允许出现的字段（§2.2 / §3.1）。

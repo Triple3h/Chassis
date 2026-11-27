@@ -198,6 +198,12 @@ pub fn start_resize_dragging(app: &AppHandle, params: &Value) -> Result<Value, S
 }
 
 pub fn hide(app: &AppHandle) -> Result<Value, String> {
+    // 文件选择框（sheet）开着时不落地：藏母窗口会把面板一起带走，
+    // 选文件的线程永远等不到结果。回执语义照旧（已应答），下一次 toggle/show 照常。
+    if crate::primitives::dialog::is_open() {
+        log("[window] hide 忽略（文件选择框开着）");
+        return Ok(json!(null));
+    }
     let window = main_window(app)?;
     window.hide().map_err(|err| err.to_string())?;
     // 落地了就没有「排队中的隐藏」了：不清的话，热键下一次按会被当成「取消隐藏」
@@ -256,6 +262,12 @@ pub fn arm_hide_fallback(app: &AppHandle) {
 /// 绝不能再自己 toggle 一次 —— 否则一次按键会被 toggle 两遍（壳先显示、内核随即隐藏），
 /// 表现就是"按热键窗口闪一下就消失"。
 pub fn toggle(app: &AppHandle) {
+    // 文件选择框（sheet）开着时按键要留给面板（Esc 取消等）：这时藏母窗口会把面板
+    // 一起带走，选文件的线程永远等不到结果 —— 这一次切换直接忽略。
+    if crate::primitives::dialog::is_open() {
+        log("[window] toggle 忽略（文件选择框开着）");
+        return;
+    }
     if has_pending_hide() {
         cancel_pending_hide();
         // 窗口本来就还看得见，这次只是"撤销离场"：不需要（也不该）重读选区
