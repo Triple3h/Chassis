@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.19] - 2026-11-27
+
+### Added
+
+- **shell**: 新增保存对话框原语 dialog.save（文件面板期间不再隐藏启动台）
+
 ## [0.1.18] - 2026-11-27
 
 ### Changed
