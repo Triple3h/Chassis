@@ -14,7 +14,7 @@ The app has **no Node dependency at runtime**: the kernel and every logical-laye
 
 | Path | Contents |
 |---|---|
-| `apps/shell/src/` | Tauri shell: `main.rs` / `lib.rs`, `ipc.rs` (JSON-RPC over stdio), `sidecar.rs`, `update.rs` (self-update), `kernel_swap.rs`, `primitives/*` (window / hotkey / tray / notify / clipboard / opener) |
+| `apps/shell/src/` | Tauri shell: `main.rs` / `lib.rs`, `ipc.rs` (JSON-RPC over stdio), `sidecar.rs`, `update.rs` (self-update), `kernel_swap.rs`, `primitives/*` (window / hotkey / tray / notify / clipboard / opener / dialog) |
 | `apps/kernel/src/` | Kernel: `kernel.rs` (assembly), `api.rs`, `registry.rs`, `pipeline.rs`, `plugin/*`, `search.rs` + `pinyin.rs`, `http/*`, `hot/*`, `services/*`, `link.rs` |
 | `apps/launcher-ui/src/` | Vue UI: `App.vue`, `components/*`, `lib/grid.ts`, `stores/*` |
 | `packages/` | `plugin-manifest` (types + validation), `plugin-api` (view-side SDK), `plugin-sdk-rs` (logical-layer Rust SDK), `plugin-cli` (scaffolding), `ui` (`@launcher/ui` shared kit) |

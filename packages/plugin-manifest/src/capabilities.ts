@@ -14,6 +14,7 @@ export const CAPABILITIES = [
   'notify.show',
   'screenshot',
   'quicklink',
+  'dialog.pick',
 ] as const
 
 export type Capability = (typeof CAPABILITIES)[number]
@@ -43,4 +44,5 @@ export const SERVICE_CAPABILITY: Readonly<Record<string, Capability>> = {
   notify: 'notify.show',
   screenshot: 'screenshot',
   quicklink: 'quicklink',
+  dialog: 'dialog.pick',
 }

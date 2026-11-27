@@ -624,6 +624,7 @@ const content = await hostUi.getSearchContent()
 | `exec.run({ command, args?, timeoutMs? })` | `exec.spawn` | 只能调本插件的 `script`/`no-view` 命令 | `unknown` |
 | `notify.show({ title, body })` | `notify.show` | | `boolean` |
 | `screenshot.start()` | `screenshot` | 只返回是否成功触发（图进系统剪贴板） | `boolean` |
+| `dialog.pickFile({ title?, extensions?, directory? })` | `dialog.pick` | 扩展名只是展示过滤（省略 = 全部文件；不带点的字母数字）；取消返回 `null` | `string \| null` |
 | `quicklink.all()` / `add` / `edit` / `remove` | `quicklink` | | `Quicklink[]` / `void` |
 | `onCleanup(fn)` | — | | `Disposer` |
 
@@ -661,6 +662,7 @@ const content = await hostUi.getSearchContent()
 | `exec.spawn` | 拉起本插件的脚本（可读写文件） | **高** | 是 |
 | `notify.show` | 系统通知 | 低 | 否 |
 | `screenshot` | 触发区域截图（结果进剪贴板） | 中 | 是 |
+| `dialog.pick` | 弹系统文件选择框，返回用户选中的路径（**不读文件**） | 低 | 否 |
 | `quicklink` | 管理快捷链接 | 低 | 否 |
 
 规则：

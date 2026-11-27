@@ -19,6 +19,9 @@ const ALLOWED_URL_PROTOCOLS: [&str; 3] = ["http:", "https:", "mailto:"];
 /// 别用默认 3s —— 那会把「用户正在截图」判成失败，截图完成时内核早已放弃。
 const SCREENSHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
+/// 原生文件选择框同样会等用户操作（可能很久）：链路超时给足。
+const DIALOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// 壳自身信息（版本 / 安装位置 / 能否自更新）：更新页进页面就问，别拖。
 const SHELL_INFO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -167,6 +170,37 @@ impl Primitives {
                     Ok(false)
                 }
             }
+        })
+        .await
+    }
+
+    /// 系统文件选择框：返回用户选中的绝对路径（`None` = 取消）。
+    ///
+    /// 路径由用户在原生面板里挑；这里**不读文件** —— 读写仍由插件自己的 script 完成。
+    /// 壳未连接 / 老壳不支持时返回错误，插件据此退回「手填路径」。
+    pub async fn dialog_pick_file(
+        &self,
+        plugin_id: &str,
+        channel: &'static str,
+        title: &str,
+        extensions: &[String],
+        directory: Option<&str>,
+    ) -> Result<Option<String>> {
+        let title = normalize_dialog_title(title);
+        let extensions = normalize_extensions(extensions)?;
+        let directory = directory.map(str::trim).filter(|value| !value.is_empty()).map(str::to_string);
+        let args = json!({ "title": title, "extensions": extensions, "directory": directory });
+        audited(&self.audit, plugin_id, channel, "ctx.dialog.pickFile", "dialog.pick", Some(args.clone()), async {
+            let res = self.link.request_with_timeout("dialog.pickFile", Some(args), DIALOG_TIMEOUT).await?;
+            if res.get("ok").and_then(Value::as_bool) == Some(false) {
+                let reason = res.get("reason").and_then(Value::as_str).unwrap_or("文件选择框不可用");
+                return Err(KernelError::new("DIALOG_FAILED", reason.to_string()));
+            }
+            Ok(res
+                .get("path")
+                .and_then(Value::as_str)
+                .filter(|path| !path.is_empty())
+                .map(str::to_string))
         })
         .await
     }
@@ -369,6 +403,30 @@ impl Primitives {
     }
 }
 
+fn normalize_dialog_title(title: &str) -> String {
+    let trimmed: String = title.trim().chars().take(120).collect();
+    if trimmed.is_empty() { "选择文件".to_string() } else { trimmed }
+}
+
+/// 扩展名只是**展示过滤**（不是安全边界）：允许 1-16 位字母数字、可带前导点、大小写归一。
+fn normalize_extensions(extensions: &[String]) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in extensions.iter().take(16) {
+        let ext = raw.trim().trim_start_matches('.').to_ascii_lowercase();
+        if ext.is_empty() {
+            continue;
+        }
+        let valid = (1..=16).contains(&ext.len()) && ext.bytes().all(|byte| byte.is_ascii_alphanumeric());
+        if !valid {
+            return Err(KernelError::bad_args(format!("非法扩展名：{raw}（只允许字母数字，1-16 位，不带点）")));
+        }
+        if !out.contains(&ext) {
+            out.push(ext);
+        }
+    }
+    Ok(out)
+}
+
 pub fn assert_http_url(url: &str) -> Result<()> {
     let lower = url.to_lowercase();
     let Some((scheme, _rest)) = lower.split_once(':') else {
@@ -407,6 +465,18 @@ mod tests {
         assert_eq!(assert_path("   ").unwrap_err().code, "BAD_ARGS");
     }
 
+    #[test]
+    fn dialog_filters_are_sanitized() {
+        assert_eq!(
+            normalize_extensions(&["KDBX".into(), ".kdbx".into(), " kdb ".into(), "".into()]).unwrap(),
+            vec!["kdbx".to_string(), "kdb".to_string()]
+        );
+        assert_eq!(normalize_extensions(&["../x".into()]).unwrap_err().code, "BAD_ARGS");
+        assert_eq!(normalize_extensions(&["a b".into()]).unwrap_err().code, "BAD_ARGS");
+        assert_eq!(normalize_dialog_title("  "), "选择文件");
+        assert_eq!(normalize_dialog_title(" 选择密码库 "), "选择密码库");
+    }
+
     #[tokio::test]
     async fn visibility_usage_and_screenshot_degrade_when_disconnected() {
         let link = ShellLink::new(Arc::new(|_| {}));
@@ -415,5 +485,9 @@ mod tests {
         assert!(primitives.app_usage().await.is_none());
         // 截图已下沉到壳（D18）：壳未连接时降级为 false，绝不能在内核里自己 exec
         assert!(!primitives.screenshot_start("test-plugin").await.unwrap(), "壳未连接时截图降级为 false");
+        assert!(
+            primitives.dialog_pick_file("test-plugin", "ui", "选库", &[], None).await.is_err(),
+            "壳未连接时文件选择框返回错误（插件退回手填）"
+        );
     }
 }

@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.1] - 2026-11-27
+
+### Added
+
+- 解锁页支持原生文件选择框（`dialog.pick`）：直接挑密码库文件；手填路径与在访达中显示保留。
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

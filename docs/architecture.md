@@ -13,7 +13,8 @@
 │ main.rs → lib.rs：窗口 · 单实例 · 托盘 · 热键 · 失焦通知│
 │ ipc.rs：stdio + newline JSON-RPC 2.0                    │
 │ sidecar.rs：拉起/监督/重启/回收内核二进制               │
-│ primitives/{window,hotkey,tray,notify,clipboard,opener} │
+│ primitives/{window,hotkey,tray,notify,clipboard,opener,  │
+│             dialog}：原生文件选择                        │
 └───────▲────────────────────────────────────┬────────────┘
         │ JSON-RPC（内核→壳：原语；壳→内核：通知）  │ spawn launcher-kernel
         │                                        ▼

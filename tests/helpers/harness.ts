@@ -295,6 +295,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
                   // 截图原语（D18 下沉后由壳执行）：假壳按「成功触发」应答
                   : message.method === 'screenshot.start'
                     ? { ok: true }
+                    // 文件选择原语：假壳返回固定路径（取消 = path null）
+                    : message.method === 'dialog.pickFile'
+                      ? { ok: true, path: '/tmp/fake-vault.kdbx' }
                     // 应用（壳）自更新：`app.info` 报壳自己的版本 / 安装位置 / 能否自更新
                     : message.method === 'app.info'
                       ? {

@@ -339,6 +339,25 @@ export const screenshot = {
   start: (options?: CallOptions): Promise<boolean> => post('ctx.screenshot.start', undefined, options) as Promise<boolean>,
 }
 
+export interface PickFileOptions {
+  title?: string
+  /** 文件扩展名（不带点，如 ['kdbx']）；省略 = 所有文件。只是展示过滤，不是安全边界。 */
+  extensions?: string[]
+  /** 起始目录（绝对路径，可选） */
+  directory?: string
+}
+
+export const dialog = {
+  /** 弹出系统文件选择框，返回用户选中的绝对路径；用户取消时返回 null。 */
+  pickFile: async (options: PickFileOptions = {}, callOptions?: CallOptions): Promise<string | null> => {
+    const result = (await post('ctx.dialog.pickFile', options as Record<string, unknown>, {
+      timeoutMs: 300_000,
+      ...callOptions,
+    })) as { path?: string | null } | null
+    return result?.path ?? null
+  },
+}
+
 export const quicklink = {
   all: (options?: CallOptions): Promise<Array<{ id: string; name: string; url: string; icon?: string }>> =>
     post('ctx.quicklink.all', undefined, options) as never,
@@ -504,6 +523,7 @@ function applyCapabilityMask(info: HostInfo): void {
     'notify.show': () => delete (api as Record<string, unknown>).notify,
     screenshot: () => delete (api as Record<string, unknown>).screenshot,
     quicklink: () => delete (api as Record<string, unknown>).quicklink,
+    'dialog.pick': () => delete (api as Record<string, unknown>).dialog,
   }
   for (const cap of all) {
     if (granted.has(cap)) continue
@@ -525,6 +545,7 @@ export const api = {
   notify,
   screenshot,
   quicklink,
+  dialog,
   search,
   settings,
   onCleanup,

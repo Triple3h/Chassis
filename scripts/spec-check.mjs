@@ -47,6 +47,7 @@ const CAPABILITIES = [
   'notify.show',
   'screenshot',
   'quicklink',
+  'dialog.pick',
 ]
 /**
  * dist/package.json 允许出现的字段（§2.2 / §3.1）。

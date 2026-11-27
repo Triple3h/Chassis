@@ -46,13 +46,14 @@ pub fn capability_for(method: &str) -> String {
 ///
 /// 两边都记 = 同一次调用落两条 —— 审计环形缓冲只有 500 条，可追溯窗口被白白砍半。
 /// **失败路径仍然一律记**：参数 / 能力校验可能发生在服务层 `audited()` 之前。
-pub const SELF_AUDITED_PREFIXES: [&str; 7] = [
+pub const SELF_AUDITED_PREFIXES: [&str; 8] = [
     "ctx.storage.",
     "ctx.hostUi.",
     "ctx.clipboard.",
     "ctx.shell.",
     "ctx.notify.",
     "ctx.screenshot.",
+    "ctx.dialog.",
     "ctx.quicklink.",
 ];
 
@@ -298,6 +299,26 @@ impl BridgeDispatcher {
                 other => Err(KernelError::not_found(format!("未知方法：ctx.screenshot.{other}"))),
             };
         }
+        if let Some(method) = call.method.strip_prefix("ctx.dialog.") {
+            return match method {
+                "pickFile" => {
+                    let title = params.get("title").and_then(Value::as_str).unwrap_or_default();
+                    let extensions: Vec<String> = params
+                        .get("extensions")
+                        .and_then(Value::as_array)
+                        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                        .unwrap_or_default();
+                    let directory = params.get("directory").and_then(Value::as_str);
+                    let path = self
+                        .deps
+                        .primitives
+                        .dialog_pick_file(plugin_id, "ui", title, &extensions, directory)
+                        .await?;
+                    Ok(json!({ "path": path }))
+                }
+                other => Err(KernelError::not_found(format!("未知方法：ctx.dialog.{other}"))),
+            };
+        }
         if let Some(method) = call.method.strip_prefix("ctx.quicklink.") {
             return match method {
                 "all" => Ok(serde_json::to_value(self.deps.quicklinks.all(plugin_id).await?).unwrap_or(Value::Null)),
@@ -404,6 +425,7 @@ mod tests {
         assert_eq!(capability_for("ctx.storage.get"), "storage");
         assert_eq!(capability_for("ctx.shell.openUrl"), "shell.open");
         assert_eq!(capability_for("ctx.quicklink.all"), "quicklink");
+        assert_eq!(capability_for("ctx.dialog.pickFile"), "dialog.pick");
         // 特例表：clipboard 按方法细分读 / 写
         assert_eq!(capability_for("ctx.clipboard.readText"), "clipboard.read");
         assert_eq!(capability_for("ctx.clipboard.writeText"), "clipboard.write");
@@ -424,6 +446,7 @@ mod tests {
             "ctx.shell.reveal",
             "ctx.notify.show",
             "ctx.screenshot.start",
+            "ctx.dialog.pickFile",
             "ctx.quicklink.add",
         ] {
             assert!(is_self_audited(method), "{method} 由服务层记账");

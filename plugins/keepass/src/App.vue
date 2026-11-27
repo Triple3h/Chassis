@@ -11,7 +11,7 @@ import UiIcon from '@launcher/ui/UiIcon.vue'
 import { useToast } from '@launcher/ui/toast'
 import { isTypingTarget, matchKey, modLabel } from '@launcher/ui/keys'
 import { copyText } from '@launcher/ui/clipboard'
-import { clipboard, host, hostUi, shell } from '@launcher/api'
+import { clipboard, dialog as dialogApi, host, hostUi, LauncherError, shell } from '@launcher/api'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import EntryDetail from './components/EntryDetail.vue'
 import EntryDialog from './components/EntryDialog.vue'
@@ -551,6 +551,23 @@ function openUrl(raw: string): void {
   shell.openUrl(url).catch(() => toast.err('打不开这个网址'))
 }
 
+async function pickVaultPath(): Promise<void> {
+  if (busy.value) return
+  try {
+    const chosen = await dialogApi.pickFile({ title: '选择密码库文件' })
+    if (!chosen) return
+    vaultPath.value = chosen
+    unlockError.value = ''
+  } catch (err) {
+    const code = err instanceof LauncherError ? err.code : ''
+    if (code === 'CAPABILITY_DENIED' || code === 'NOT_FOUND') {
+      toast.err('当前版本还不支持系统选择框，请直接粘贴路径')
+      return
+    }
+    toast.err(describeVaultError(err))
+  }
+}
+
 function revealInFinder(path: string): void {
   if (!path) return
   shell.reveal(path).catch(() => toast.err('打不开所在位置'))
@@ -741,6 +758,7 @@ onUnmounted(() => {
       :phase="busyLabel"
       @unlock="unlock"
       @reveal="revealInFinder"
+      @pick="pickVaultPath"
     />
 
     <div v-else class="flex min-h-0 flex-1">

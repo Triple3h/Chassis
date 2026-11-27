@@ -2,6 +2,7 @@
 //! 壳不做的事：不做搜索、不读插件目录、不认识「命令」、不做排序、不存历史。
 
 pub mod clipboard;
+pub mod dialog;
 pub mod hotkey;
 pub mod notify;
 pub mod opener;
@@ -20,6 +21,8 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
     match method {
         // 交互式截图要等用户操作（拖选区 / 取消，可能几十秒）：执行放独立线程，读循环继续服务
         "screenshot.start" => Outcome::Later(screenshot::start(app, params)),
+        // 选文件同样要等用户操作：执行放独立线程，读循环继续服务
+        "dialog.pickFile" => Outcome::Later(dialog::pick_file(app, params)),
 
         "window.show" => Outcome::Now(window::show(app, params)),
         "window.hide" => Outcome::Now(window::hide(app)),

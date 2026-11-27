@@ -3,7 +3,11 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 
 const props = defineProps<{ path: string; error: string; busy: boolean; phase: string }>()
-const emit = defineEmits<{ (e: 'unlock', path: string, password: string): void; (e: 'reveal', path: string): void }>()
+const emit = defineEmits<{
+  (e: 'unlock', path: string, password: string): void
+  (e: 'reveal', path: string): void
+  (e: 'pick'): void
+}>()
 
 const pathDraft = ref(props.path)
 const password = ref('')
@@ -13,7 +17,7 @@ const passwordEl = ref<HTMLInputElement | null>(null)
 watch(
   () => props.path,
   (value) => {
-    if (!pathDraft.value) pathDraft.value = value
+    pathDraft.value = value
   },
 )
 
@@ -53,6 +57,9 @@ function submit(): void {
             spellcheck="false"
             autocomplete="off"
           />
+          <button type="button" class="launcher-btn shrink-0" :disabled="busy" @click="emit('pick')">
+            选择…
+          </button>
           <button
             type="button"
             class="launcher-btn ghost shrink-0"
