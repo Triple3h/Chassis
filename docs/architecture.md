@@ -227,7 +227,7 @@ active → degraded（脚本连续失败 3 次）
 | 插件 | 视图层（`view` 命令） | 逻辑层（`no-view` / `script`） |
 |---|---|---|
 | 内置（app-launcher / file-search / web-open / internal-settings） | esbuild，无框架 | Rust crate（源码在插件目录的 `src/`，产物 `dist/<命令名>`） |
-| Vue 插件（13 个，如 totp / host-manager / text-diff / json-tools） | Vite + Vue + Tailwind，共用工作区包 `@launcher/ui`（`packages/ui`：UI 积木 + 前端工具） | Rust crate（同上）；见 `plugins/README.md` |
+| Vue 插件（14 个，如 totp / host-manager / text-diff / json-tools） | Vite + Vue + Tailwind，共用工作区包 `@launcher/ui`（`packages/ui`：UI 积木 + 前端工具） | Rust crate（同上）；见 `plugins/README.md` |
 
 开发态从仓库根加载：内核 `--builtin-plugins` 接受**逗号分隔的多个目录**（默认 `plugins/`），
 壳的开发态回退指向同一处；打包时 `scripts/lib/resources.mjs` 把各插件的 `dist/` 拷进 `builtin-plugins/`。
@@ -255,7 +255,7 @@ active → degraded（脚本连续失败 3 次）
 | D13 | §7.5 「拼音匹配」 | 用 `pinyin` crate（内置词典；多音字按读音变体展开，见 §4） | 需求 §12 风险对策明确要求"用成熟库" |
 | D14 | 未规定 plist 读取方式 | v2 由 `plugins/app-launcher/src` 用 `plist` crate 读（binary + XML 只读）；v1 是自研 TS 解析器 | v1 的 `simple-plist` 内部是运行时 `require`，打不进自包含产物；v2 换 Rust 后由 crate 承担 |
 | D15 | §7.6「插件在 200ms 内回结果」 | 插件激活后**延迟 800ms 预热**贡献型搜索 worker | 否则用户第一次输入必然吃一次 worker 冷启动 + 索引加载而超时（体验上就是"第一次搜不到"） |
-| D16 | §8「出厂插件」只描述了 `plugins/` | 全部出厂插件（内置 4 个 + Vue 13 个，共 17 个）都住在 `plugins/`，同出厂流程、工具链各自保留；`--builtin-plugins` 仍支持多目录 | 2026-09-16 收敛：取消 `presets/` 层 —— 插件从「两类来源」变成「一个目录、两套工具链」。旧数据目录由内核一次性接手（`LEGACY_PLUGIN_IDS`） |
+| D16 | §8「出厂插件」只描述了 `plugins/` | 全部出厂插件（内置 4 个 + Vue 14 个，共 18 个）都住在 `plugins/`，同出厂流程、工具链各自保留；`--builtin-plugins` 仍支持多目录 | 2026-09-16 收敛：取消 `presets/` 层 —— 插件从「两类来源」变成「一个目录、两套工具链」。旧数据目录由内核一次性接手（`LEGACY_PLUGIN_IDS`） |
 | D17 | §3.1 只规定「隐藏」的触发条件，未规定显隐过程 | 窗口显隐拆成**广播 + 落地**两步：内核先 `emit('shell/visibility')` 让 UI 播动画，**等 UI 回执「离场最后一帧画出来了」再落地**（`HIDE_FALLBACK_MS`=500ms 兜底；壳侧另有 800ms 兜底防内核失联）；显隐的**裁决权仍在壳**（`window/toggled` 方向不变） | 见 [`motion.md`](motion.md)。透明无边框窗口的弹出感只能在 CSS 里做，而 UI 得先知道"要隐藏了"才播得了离场；固定时长会被不可控的广播延迟砍在淡出中途（半透明的一帧留在窗口里 = 下次唤出闪一下） |
 | D18 | §6.1「壳只提供系统原语」 | **已下沉（2026-09-19）**：`screenshot.start` 由壳执行（`apps/shell/src/primitives/screenshot.rs`：macOS `screencapture -i -c` / Windows `explorer ms-screenclip:`），内核只做能力校验 + 审计 + 转发 —— 内核里**再无**任何直接执行系统命令的地方 | 原实现是内核直接 exec（唯一一处越界的系统调用，本表曾如实记录「先记录现状，等壳原语补全时一起下沉」）：交互式截图等用户操作可能几十秒，把「等用户」留在零能力层既越界、也说明该调用本就归属壳。下沉时顺带给壳的 `Link` 加了**延迟应答**（`ipc::Outcome::Later`）—— 读循环是单线程串行的，内联等截图会把壳的其它请求（热键唤出、窗口控制…）全部堵死；内核侧超时按 `SCREENSHOT_TIMEOUT`（300s）给足 |
 | D19 | §3.1「选中文本带入」（2026-09-17 新增） | 读取由**壳**完成（`selection.read`，macOS Accessibility API），时机是 `window.show` 内部、**真正上屏之前**；结果随 `window.show` 返回值 / `window/toggled` 通知回到内核，由内核决定"填不填"（搜索框非空就不覆盖，见 `Kernel.applySelection`） | 窗口一显示，前台 App 就是自己，`AXFocusedUIElement` 拿到的选区随之消失 —— 这件事只有壳在 show 的那一刻做得到。策略（何时用、怎么用）留在内核，壳只提供"此刻前台选中了什么"这个事实。**2026-09-18 补充**：Chromium 系 App 默认不构建 AX 树（对外表现＝焦点元素拿得到、`AXSelectedText` 永远读不到），壳读不到时会先为前台 App 开 `AXEnhancedUserInterface` / `AXManualAccessibility` 再短重试（约 90ms，每个 App 只付一次），另有后台线程按前台 App 预热 ⇒ 原生 App（企微等）与 Chromium 系（Chrome / Electron 编辑器）的差别被抹平 |

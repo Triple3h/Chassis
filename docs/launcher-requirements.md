@@ -288,7 +288,7 @@ Chassis/
 │   ├── file-search/
 │   ├── web-open/                     # 网址 / 搜索引擎直达
 │   ├── internal-settings/            # internal：设置 + 插件管理（不可卸载）
-│   └── …                             # 共 17 个，清单见 plugins/README.md
+│   └── …                             # 共 18 个，清单见 plugins/README.md
 ├── scripts/
 │   ├── build-all.mjs                 # 内核 + UI + 全部出厂插件
 │   ├── run-ts.mjs                    # esbuild 打包 TS 后交给 node（测试用）

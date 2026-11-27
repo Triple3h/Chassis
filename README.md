@@ -22,7 +22,7 @@
 - **唤出** —— macOS 默认 `⌥Space`、Windows 默认 `Ctrl+Shift+Space`（被占用自动回退并提示实际生效的键）；托盘左键唤出 / 隐藏；单实例；失焦或 `Esc` 退出后隐藏；唤出时自动带入前台选中的文本。
 - **搜索** —— 拼音（全拼 / 首字母 / 多音字变体）、前缀与模糊匹配；多插件结果合并后按「匹配 + 最近使用 + 频率」打分；已固定与最近使用参与搜索；输入算式（如 `10+22`）会直接给出结果，回车打开计算稿纸接着算。
 - **图标网格** —— 分区（已固定 / 最佳匹配 / 最近使用）可折叠，列数按窗口宽度计算；键盘全网格导航、动作菜单、二级面板、固定项拖拽重排；超过 200 条自动虚拟滚动。
-- **开箱可用** —— 17 个出厂插件：应用启动、文件搜索、网址直达、聚合翻译、TOTP 验证码、Hosts 管家、进程管理器、文本比对、JSON 工具箱、备忘快贴、计算稿纸、Markdown 笔记、ToDo 待办、录屏助手、剪贴板历史（Windows）、插件更新、设置与插件管理。清单与工具链见 [`plugins/README.md`](plugins/README.md)。
+- **开箱可用** —— 18 个出厂插件：应用启动、文件搜索、网址直达、聚合翻译、TOTP 验证码、Hosts 管家、进程管理器、文本比对、JSON 工具箱、备忘快贴、计算稿纸、Markdown 笔记、ToDo 待办、录屏助手、剪贴板历史（Windows）、密码库（KeePass KDBX）、插件更新、设置与插件管理。清单与工具链见 [`plugins/README.md`](plugins/README.md)。
 - **可扩展** —— 插件 = 一个目录：`package.json` 清单 + 可选 iframe 页面（`view`）+ 可选逻辑层可执行产物（`no-view` / `script`）；支持目录 / zip 安装（zip 也可直接拖进窗口），用到的能力必须在清单里声明。
 - **可审计** —— 未声明的 capability 在装配期就不挂载；插件 → 宿主的每次调用都过统一入口并落本地审计日志。
 - **轻量且离线** —— Rust 内核常驻约 14 MB；运行时不需要本机装 Node 或 Rust；数据全部保存在本机（底座自身不联网）。
@@ -124,7 +124,7 @@ packages/
   plugin-sdk-rs/    launcher-plugin-sdk —— 逻辑层 Rust SDK
   plugin-cli/       pnpm create:plugin 脚手架（清单 / Vite / Cargo / bin 一次生成）
   ui/               @launcher/ui —— 插件 UI 套件（设计令牌 + 组件），构建期打进插件产物
-plugins/            17 个出厂插件（视图层 esbuild 或 Vite + Vue，逻辑层是 Rust 可执行产物）→ plugins/README.md
+plugins/            18 个出厂插件（视图层 esbuild 或 Vite + Vue，逻辑层是 Rust 可执行产物）→ plugins/README.md
 tests/              fixtures/echo-plugin + unit / contract / smoke（harness 直接拉起真内核二进制）
 scripts/            构建 / 测试 / 打包 / 发布 / 自检 / 开发脚本（lib/ 为构建期工具）
 docs/               需求、规范、架构、手册、动效、发布通道、第三方许可

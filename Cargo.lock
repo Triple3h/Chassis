@@ -815,6 +815,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "launcher-plugin-keepass"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "launcher-plugin-sdk",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "launcher-plugin-process-manager"
 version = "0.1.0"
 dependencies = [

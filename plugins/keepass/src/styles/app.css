@@ -1,0 +1,21 @@
+@import "tailwindcss";
+@import "../../../../packages/ui/styles/theme.css";
+
+@source "../";
+@source "../../../../packages/ui";
+
+/* 密码遮罩与等宽数字：只在展示口令 / 验证码时用 */
+.kdbx-mask {
+  font-family: var(--font-mono);
+  letter-spacing: 0.2em;
+}
+
+.kdbx-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.kdbx-row {
+  transition: background var(--launcher-motion-fast) var(--launcher-ease-move);
+}

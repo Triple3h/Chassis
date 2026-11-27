@@ -1,0 +1,75 @@
+{
+  "name": "keepass",
+  "title": "密码库",
+  "author": "triple3h",
+  "description": "读写本地 KeePass 密码库（KDBX 4.x）：解锁、搜索、复制与编辑条目，写盘自动备份",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "apiVersion": "2",
+  "icon": "key",
+  "categories": [
+    "security",
+    "tool"
+  ],
+  "capabilities": [
+    "storage",
+    "hostUi",
+    "exec.spawn",
+    "clipboard.read",
+    "clipboard.write",
+    "shell.open"
+  ],
+  "commands": [
+    {
+      "name": "keepass",
+      "title": "密码库",
+      "mode": "view",
+      "searchable": true,
+      "placeholder": "搜索条目、用户名或网址",
+      "keywords": [
+        "密码",
+        "密码库",
+        "keepass",
+        "kdbx",
+        "vault",
+        "口令",
+        "密钥",
+        "password"
+      ],
+      "icon": "key"
+    },
+    {
+      "name": "vault-file",
+      "title": "密码库文件读写（脚本）",
+      "mode": "script",
+      "icon": "file"
+    }
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build && npm run build:scripts",
+    "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "build:scripts": "cargo build --release -p launcher-plugin-keepass && node ../../scripts/build-plugin.mjs keepass --copy-scripts --keep-dist",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts",
+    "preview": "vite preview",
+    "test:scripts": "cargo test -p launcher-plugin-keepass"
+  },
+  "dependencies": {
+    "@launcher/api": "workspace:*",
+    "@launcher/ui": "workspace:*",
+    "hash-wasm": "^4.13.0",
+    "kdbxweb": "^2.1.1",
+    "vue": "^3.5.42"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.10.2",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11"
+  }
+}

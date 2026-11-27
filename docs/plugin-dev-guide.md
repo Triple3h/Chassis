@@ -541,6 +541,7 @@ fn main() {
 - API 权威定义：`packages/plugin-api/src/index.ts`（UI 侧）、`packages/plugin-sdk-rs/src/`（逻辑层）
 - 现有范例：
   - `plugins/totp` —— view + script + 对话框 + 口令加密（`src/core/vault.ts`）
+  - `plugins/keepass` —— KDBX 读写（视图内加解密 + 分块文件读写 / 备份 / 外部修改检测）
   - `plugins/host-manager` —— 提权写系统文件、只换自己的托管区、写前备份 + 写后回读校验
   - `plugins/text-diff` —— Web Worker 计算 + 主线程降级 + 虚拟滚动
   - `plugins/json-tools` —— 手写词法扫描（不丢数字精度）+ 树视图

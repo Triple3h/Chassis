@@ -18,7 +18,7 @@ The app has **no Node dependency at runtime**: the kernel and every logical-laye
 | `apps/kernel/src/` | Kernel: `kernel.rs` (assembly), `api.rs`, `registry.rs`, `pipeline.rs`, `plugin/*`, `search.rs` + `pinyin.rs`, `http/*`, `hot/*`, `services/*`, `link.rs` |
 | `apps/launcher-ui/src/` | Vue UI: `App.vue`, `components/*`, `lib/grid.ts`, `stores/*` |
 | `packages/` | `plugin-manifest` (types + validation), `plugin-api` (view-side SDK), `plugin-sdk-rs` (logical-layer Rust SDK), `plugin-cli` (scaffolding), `ui` (`@launcher/ui` shared kit) |
-| `plugins/*` | 17 built-in plugins; each `dist/` ships `index.html`, `assets/`, `package.json`, plus one executable per `no-view` / `script` command; Rust logic lives in each plugin's crate (`plugins/<id>/Cargo.toml`, sources in the same `src/`) |
+| `plugins/*` | 18 built-in plugins; each `dist/` ships `index.html`, `assets/`, `package.json`, plus one executable per `no-view` / `script` command; Rust logic lives in each plugin's crate (`plugins/<id>/Cargo.toml`, sources in the same `src/`) |
 | `tests/{unit,contract,smoke}` | Test suites plus fixtures: `tests/fixtures/echo-plugin` (SDK echo binary) and `tests/fixtures/update-builtin` (fake factory plugins for update tests) |
 | `docs/` | Source of truth — see the index below |
 
@@ -39,7 +39,7 @@ The app has **no Node dependency at runtime**: the kernel and every logical-laye
 - `cargo test --workspace` — kernel + SDK + plugin-logic tests.
 - `pnpm typecheck` — `tsc --noEmit` for every package (Vue packages via `vue-tsc`).
 - `pnpm test` — every `*.test.ts`; scope with `pnpm test:unit` / `test:contract` / `test:smoke`. The harness spawns the real kernel binary and auto-runs `cargo build -p launcher-kernel`.
-- `pnpm build` — release kernel + launcher UI + all 17 built-in plugins (view assets and `target/release/<bin>` copies).
+- `pnpm build` — release kernel + launcher UI + all 18 built-in plugins (view assets and `target/release/<bin>` copies).
 - `pnpm spec-check` — manifest self-audit (`docs/plugin-spec.md` §13: G1 / N1–N3, artifacts, remote resources).
 - `pnpm ship <kernel|app|plugin <id>>` — one-command release (bump → verify → commit → tag → SSH push); it also writes that channel's `CHANGELOG`, which the publisher turns into update-page notes (`--notes` overrides). Details: `docs/release-channels.md` §1 / §3.
 - `pnpm index:key` — generate the ed25519 index-signing keypair (private key → `INDEX_SIGNING_KEY` secret, public key → internal-store).
