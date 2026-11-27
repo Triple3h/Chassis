@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.17] - 2026-11-27
+
+### Added
+
+- **plugins**: 插件页统一骨架与文字三档（14 个插件各升 patch）
+
 ## [0.1.16] - 2026-11-11
 
 ### Fixed
