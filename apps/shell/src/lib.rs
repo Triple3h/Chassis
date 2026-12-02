@@ -248,6 +248,9 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         .minimizable(false)
         .decorations(false)
         .transparent(true)
+        // WebView 默认会画一层不透明的页面底色（亮色下是浅灰），窗口再透明也会被它
+        // 盖成一块矩形；显式给全透明背景才会真正透出壁纸（折叠态能看到）。
+        .background_color(tauri::webview::Color(0, 0, 0, 0))
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false);
