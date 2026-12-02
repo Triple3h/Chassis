@@ -3,7 +3,7 @@
   "title": "密码库",
   "author": "triple3h",
   "description": "读写本地 KeePass 密码库（KDBX 4.x）：解锁、搜索、复制与编辑条目，写盘自动备份",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "apiVersion": "2",
