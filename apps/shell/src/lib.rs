@@ -251,14 +251,10 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false);
-    // 阴影分平台：
-    //  - macOS：系统给无边框窗口画阴影（观感就是系统面板）；
-    //  - Windows：DWM 的阴影会给透明无边框窗口描一圈不透明边（透明窗口的已知观感问题），
-    //    所以关掉系统阴影，阴影交给 CSS 画（面板自身带柔和外扩）。
-    //    实机若发现面板边缘仍有硬边，再回调这一项（B1.8）。
-    #[cfg(target_os = "macos")]
-    let builder = builder.shadow(true);
-    #[cfg(not(target_os = "macos"))]
+    // 启动即无系统投影：折叠态是无壳透明窗口，任何窗口投影都会在胶囊外画出一圈
+    // 圆角阴影（亮色壁纸下尤其像一圈脏边）。展开态由 UI 调 `window.setShadow(true)`
+    // 再交给系统画，和窗口高度一样按状态切换。
+    // Windows 另有 DWM 给透明无边框窗口描 1px 白边的问题，所以全平台都从 false 起。
     let builder = builder.shadow(false);
     let window = builder.build()?;
     let _ = window.set_always_on_top(true);

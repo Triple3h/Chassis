@@ -190,6 +190,19 @@ defineExpose({ focus, input })
   border-color: rgba(255, 255, 255, 0.2);
 }
 
+/* 亮色下壁纸本来就亮：白色玻璃要更实、投影要更轻，否则胶囊边缘会拖出一圈脏灰 */
+:global([data-theme='light']) .search.is-collapsed {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.12),
+    0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+:global([data-theme='light']) .search.is-collapsed:hover {
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
 .search-glyph {
   flex: none;
   display: inline-flex;
