@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.21] - 2026-12-02
+
+### Changed
+
+- 修复亮色壁纸下折叠搜索行外圈的脏边：窗口启动即无系统投影，胶囊与圆钮改用亮色专用轻投影。
+
 ## [0.1.20] - 2026-12-02
 
 ### Changed
