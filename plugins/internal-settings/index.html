@@ -92,34 +92,144 @@
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
       }
-      .wrap { display: flex; height: 100%; }
+      .settings-shell { display: flex; flex-direction: column; height: 100%; }
+      .page-head {
+        flex: none; height: 44px; display: flex; align-items: center; gap: 8px;
+        padding: 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+      }
+      .page-icon { display: inline-flex; color: var(--muted); }
+      .page-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg); }
+      .page-chip {
+        display: inline-flex; align-items: center; border-radius: 999px;
+        padding: 2px 8px; font-size: 11px;
+        color: var(--muted); background: var(--panel-2); border: 1px solid var(--border);
+      }
+      .page-action {
+        margin-left: auto; height: 28px; padding: 0 14px; border-radius: 999px;
+        border: 1px solid var(--border); background: var(--panel-2);
+        color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+        transition: background-color 0.14s, border-color 0.14s;
+      }
+      .page-action:hover { background: var(--hover); border-color: color-mix(in srgb, var(--fg) 20%, transparent); }
+      .page-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .wrap { display: flex; flex: 1; min-height: 0; }
       .tabs {
-        width: 140px;
-        padding: 10px 8px;
+        width: 200px;
+        flex: none;
+        padding: 12px 10px;
         border-right: 1px solid var(--border);
         display: flex;
         flex-direction: column;
         gap: 2px;
       }
       .tab {
-        text-align: left; padding: 6px 10px; border-radius: var(--radius-sm); border: 0;
-        background: transparent; color: var(--fg); font: inherit; cursor: pointer;
-        transition: background-color 0.09s, color 0.09s;
+        display: flex; align-items: center; height: 32px;
+        text-align: left; padding: 0 10px; border-radius: var(--radius-md); border: 0;
+        background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer;
+        transition: background-color 0.14s, color 0.14s, box-shadow 0.14s;
       }
-      .tab:hover { background: var(--hover); }
+      .tab:hover { background: var(--hover); color: var(--fg); }
       .tab.active {
-        background: color-mix(in srgb, var(--accent) 16%, transparent);
-        color: var(--accent-ink); font-weight: 600;
-        box-shadow: inset 0 1px 0 var(--glass-hi);
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        color: var(--fg); font-weight: 500;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
       }
-      .panel { flex: 1; overflow: auto; padding: 16px 20px 32px; }
-      h2 { font-size: 13px; color: var(--fg); font-weight: 600; margin: 0 0 10px; }
+      .panel { flex: 1; overflow: auto; padding: 20px 24px 32px; }
+      h2 { font-size: 11px; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
       .row {
         display: flex; align-items: center; gap: 12px;
-        padding: 9px 0; border-bottom: 1px solid var(--border);
+        min-height: 44px; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
       }
-      .row .label { flex: 1; min-width: 0; }
+      .row .label { flex: 1; min-width: 0; font-size: 13px; }
       .row .hint { color: var(--muted); font-size: 11.5px; }
+
+      /* 分段控件（DESIGN §7.15）：28px 胶囊，选中段 panel-raised */
+      .segmented {
+        display: inline-flex; align-items: center; gap: 2px;
+        height: 28px; padding: 2px; border-radius: 999px;
+        background: var(--panel-2); border: 1px solid var(--border);
+      }
+      .segmented button {
+        height: 22px; padding: 0 10px; border: 0; border-radius: 999px;
+        background: transparent; color: var(--muted);
+        font: inherit; font-size: 11.5px; cursor: pointer;
+        transition: background-color 0.14s, color 0.14s;
+      }
+      .segmented button:hover { color: var(--fg); }
+      .segmented button[aria-pressed='true'] {
+        background: var(--panel-strong); color: var(--fg); font-weight: 500;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+      }
+      .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+      /* 主题色板（DESIGN §7.16）：22px 色块 + 10.5px 色名 */
+      .swatches { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+      .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .swatch {
+        position: relative; width: 22px; height: 22px; border-radius: 6px;
+        border: 1px solid rgba(0, 0, 0, 0.15); padding: 0; cursor: pointer;
+      }
+      .swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--accent); }
+      .swatch-name { font-size: 10.5px; color: var(--muted); }
+      .swatch--custom { display: grid; place-items: center; overflow: hidden; background: var(--panel-2); color: var(--muted); }
+      .swatch--custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+      .swatch-plus { font-size: 12px; line-height: 1; }
+      /* ── 外观 · 快捷入口（搜索行 40px 圆钮的配置面）────────────── */
+      .shortcut-group { margin-top: 18px; }
+      .group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .group-title { margin: 0; font-size: 11px; font-weight: 600; color: var(--muted); }
+      .btn-text {
+        border: 0; background: transparent; color: var(--accent-ink);
+        font: inherit; font-size: 11.5px; padding: 0; cursor: pointer;
+      }
+      .btn-text:hover { text-decoration: underline; }
+      .shortcut-group .hint { margin: 4px 0 8px; color: var(--muted); font-size: 11.5px; }
+      .slot-list { border-top: 1px solid var(--border); }
+      .slot-row {
+        display: flex; align-items: center; gap: 10px; height: 44px;
+        padding: 0 4px; border-bottom: 1px solid var(--border);
+      }
+      .slot-row:hover { background: var(--hover); }
+      .slot-handle {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 18px; height: 28px; border-radius: 6px;
+        color: var(--muted); cursor: grab;
+      }
+      .slot-handle:hover { color: var(--fg); }
+      .slot-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .slot-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+      .slot-name { font-size: 12.5px; color: var(--fg); }
+      .slot-sub { font-size: 11px; color: var(--muted); }
+      .slot-remove {
+        width: 24px; height: 24px; border: 0; border-radius: 6px;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: transparent; color: var(--muted); cursor: pointer;
+      }
+      .slot-remove:hover { background: var(--hover); color: var(--fg); }
+      .slot-empty { margin: 8px 0; color: var(--muted); font-size: 11.5px; }
+      .slot-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+      .slot-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+      .slot-actions .btn:disabled { opacity: 0.4; cursor: default; }
+      .slot-limit { font-size: 11px; color: var(--muted); }
+      .shortcut-add {
+        margin-top: 10px; padding: 8px; border: 1px solid var(--border);
+        border-radius: var(--radius-md); background: var(--panel-2);
+      }
+      .shortcut-add input { width: 100%; min-width: 0; }
+      .shortcut-add-list {
+        display: flex; flex-direction: column; gap: 2px;
+        max-height: 220px; overflow: auto; margin-top: 6px;
+      }
+      .shortcut-add-item {
+        display: flex; align-items: center; gap: 8px; width: 100%;
+        padding: 5px 6px; border: 0; border-radius: 6px;
+        background: transparent; color: var(--fg);
+        font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+      }
+      .shortcut-add-item:hover { background: var(--hover); }
+      .shortcut-empty { margin: 4px 0; }
+      .slot-row.is-dragging { opacity: 0.45; }
+      .slot-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
       /* ── 表单控件：一套「全局样式」，页内所有输入框 / 下拉框直接复用 ──
          与插件套件 packages/ui/styles/theme.css 的 .launcher-input / .launcher-select*
          同源（滚动条也是这么约定的），改参数请两处一起改。 */
@@ -207,8 +317,23 @@
       /* macOS 的原生色块自带渐变描边与圆角，清掉后是一片干净的圆角色面 */
       input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
       input[type='color']::-webkit-color-swatch { border: 0; border-radius: 4px; }
-      input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); }
+      /* 开关（DESIGN §7.16）：36×22 轨道 + 18px 白色滑块，开 = accent */
+      input[type='checkbox'] {
+        appearance: none; -webkit-appearance: none;
+        position: relative; flex: none; width: 36px; height: 22px; margin: 0;
+        border-radius: 999px; background: color-mix(in srgb, var(--fg) 16%, transparent);
+        cursor: pointer; transition: background-color 0.18s;
+      }
+      input[type='checkbox']::after {
+        content: ''; position: absolute; top: 2px; left: 2px;
+        width: 18px; height: 18px; border-radius: 50%; background: #ffffff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+      }
+      input[type='checkbox']:checked { background: var(--accent); }
+      input[type='checkbox']:checked::after { transform: translateX(14px); }
       input[type='checkbox']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      input[type='checkbox']:disabled { opacity: 0.4; cursor: default; }
       button.btn {
         border: 1px solid var(--border); background:
           linear-gradient(180deg, var(--glass-hi), transparent 52%),
@@ -437,9 +562,22 @@
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <nav class="tabs" id="tabs"></nav>
-      <main class="panel" id="panel"></main>
+    <div class="settings-shell">
+      <header class="page-head">
+        <span class="page-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </span>
+        <h1 class="page-title">设置</h1>
+        <span class="page-chip">已启用</span>
+        <button type="button" class="page-action" data-quick="plugins">插件管理</button>
+      </header>
+      <div class="wrap">
+        <nav class="tabs" id="tabs"></nav>
+        <main class="panel" id="panel"></main>
+      </div>
     </div>
   </body>
 </html>

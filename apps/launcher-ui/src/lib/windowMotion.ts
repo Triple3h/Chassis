@@ -32,7 +32,10 @@ const prefersReducedMotion = (): boolean =>
  * `force` 连「同一个高度」的判断也跳过 —— 用于用户手动缩放之后**恢复默认尺寸**：
  * 这时窗口真实尺寸早已不是 `latest` 记的那个值，不强制发一次就复位不了。
  */
-export function setWindowHeight(target: number, options: { immediate?: boolean; force?: boolean } = {}): void {
+export function setWindowHeight(
+  target: number,
+  options: { immediate?: boolean; force?: boolean; durationMs?: number; animateLarge?: boolean } = {},
+): void {
   const to = Math.round(target)
   if (to === latest && started && options.force !== true) return
   const from = Math.round(window.innerHeight)
@@ -42,7 +45,7 @@ export function setWindowHeight(target: number, options: { immediate?: boolean; 
     options.immediate === true ||
     options.force === true ||
     !started ||
-    Math.abs(to - from) > MAX_ANIMATED_DELTA ||
+    (options.animateLarge !== true && Math.abs(to - from) > MAX_ANIMATED_DELTA) ||
     prefersReducedMotion()
   started = true
   const token = ++generation
@@ -51,14 +54,14 @@ export function setWindowHeight(target: number, options: { immediate?: boolean; 
     void api.setWindowHeight(to).catch(() => undefined)
     return
   }
-  void animateHeight(from, to, token)
+  void animateHeight(from, to, token, options.durationMs ?? DURATION_MS)
 }
 
-async function animateHeight(from: number, to: number, token: number): Promise<void> {
+async function animateHeight(from: number, to: number, token: number, durationMs: number): Promise<void> {
   const startedAt = performance.now()
   for (;;) {
     if (token !== generation) return // 期间来了新目标，交给新的一次接管
-    const progress = Math.min(1, (performance.now() - startedAt) / DURATION_MS)
+    const progress = Math.min(1, (performance.now() - startedAt) / durationMs)
     const value = Math.round(from + (to - from) * easeOutCubic(progress))
     await api.setWindowHeight(value).catch(() => undefined)
     if (progress >= 1) return

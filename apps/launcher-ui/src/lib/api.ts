@@ -145,6 +145,9 @@ export const api = {
     request<{ ok: boolean }>('/api/session/crashed', { method: 'POST', body: JSON.stringify({ sid, reason }) }),
   setWindowHeight: (height: number) =>
     request<{ ok: boolean }>('/api/window/setHeight', { method: 'POST', body: JSON.stringify({ height }) }),
+  /** 系统窗口投影：折叠态无壳要关掉（透明窗口的矩形投影会形成双重黑边） */
+  setWindowShadow: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean }>('/api/window/shadow', { method: 'POST', body: JSON.stringify({ enabled }) }),
   /**
    * 当前窗口几何（位置 = 屏幕物理像素、尺寸 = 逻辑像素）：
    * 「窗口几何记忆」（requirements §3.1）关闭前 / 切换窗口态时读它落盘。

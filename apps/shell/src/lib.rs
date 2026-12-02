@@ -242,7 +242,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
         .title("Chassis")
         .inner_size(720.0, 480.0)
-        .min_inner_size(480.0, 240.0)
+        .min_inner_size(480.0, 64.0)
         .resizable(true)
         .maximizable(false)
         .minimizable(false)

@@ -17,7 +17,7 @@ import { assert, assertEqual, run, test } from '../helpers/assert'
 import { createHarness } from '../helpers/harness'
 
 /** 与 `apps/kernel/src/config.rs` 的窗口常量对齐（合同值，改动会被本用例拦下） */
-const MIN_WINDOW_HEIGHT = 240
+const MIN_WINDOW_HEIGHT = 64
 const MAX_WINDOW_WIDTH = 2000
 
 const h = await createHarness({ label: 'window-bounds', fakeShell: true })

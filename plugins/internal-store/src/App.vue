@@ -405,14 +405,14 @@ onMounted(async () => {
             <!-- 三块（应用 / 内核 / 插件）都常显当前版本；有更新的靠 accent 描边 + 「有新版本」高亮 -->
             <section
               v-if="shellInfo"
-              class="mb-3 rounded-lg border bg-panel px-3 py-2.5"
+              class="mb-3 rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-3"
               :class="appUpdate ? 'border-accent/70' : 'border-line'"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
                     <UiIcon name="refresh" :size="14" class="text-muted" />
-                    <span class="text-[13px]">应用</span>
+                    <span class="text-[13px] font-semibold">应用</span>
                     <span v-if="appUpdate" class="launcher-chip text-accentink">有新版本</span>
                   </div>
                   <div class="mt-0.5 text-[11.5px] text-muted">
@@ -440,8 +440,8 @@ onMounted(async () => {
                 </div>
                 <button
                   v-if="appUpdate"
-                  class="shrink-0 rounded-md border px-2.5 py-1 text-[12.5px] hover:bg-hover disabled:opacity-45"
-                  :class="appUpdate.hotOk ? 'border-accent text-accentink' : 'border-line'"
+                  class="h-7 shrink-0 rounded-full px-3.5 text-[12px] font-semibold disabled:opacity-40"
+                  :class="appUpdate.hotOk ? 'bg-[var(--launcher-accent)] text-[var(--launcher-accent-fg)]' : 'border border-line text-muted'"
                   :disabled="!appUpdate.hotOk || !shellInfo.canSelfUpdate || !!busy"
                   @click="updateApp"
                 >
@@ -452,14 +452,14 @@ onMounted(async () => {
 
             <section
               v-if="kernelVersion"
-              class="mb-3 rounded-lg border bg-panel px-3 py-2.5"
+              class="mb-3 rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-3"
               :class="kernelUpdate ? 'border-accent/70' : 'border-line'"
             >
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
                     <UiIcon name="cpu" :size="14" class="text-muted" />
-                    <span class="text-[13px]">内核</span>
+                    <span class="text-[13px] font-semibold">内核</span>
                     <span v-if="kernelUpdate" class="launcher-chip text-accentink">有新版本</span>
                   </div>
                   <div class="mt-0.5 text-[11.5px] text-muted">
@@ -484,8 +484,8 @@ onMounted(async () => {
                 </div>
                 <button
                   v-if="kernelUpdate"
-                  class="shrink-0 rounded-md border px-2.5 py-1 text-[12.5px] hover:bg-hover disabled:opacity-45"
-                  :class="kernelUpdate.hotOk ? 'border-accent text-accentink' : 'border-line'"
+                  class="h-7 shrink-0 rounded-full px-3.5 text-[12px] font-semibold disabled:opacity-40"
+                  :class="kernelUpdate.hotOk ? 'bg-[var(--launcher-accent)] text-[var(--launcher-accent-fg)]' : 'border border-line text-muted'"
                   :disabled="!kernelUpdate.hotOk || !!busy"
                   @click="updateKernel"
                 >
@@ -501,13 +501,13 @@ onMounted(async () => {
               <li
                 v-for="item in pluginRows"
                 :key="item.id"
-                class="rounded-lg border bg-panel px-3 py-2.5"
+                class="rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-2.5"
                 :class="item.hasUpdate ? 'border-accent/70' : 'border-line'"
               >
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                      <span class="truncate text-[13px]">{{ item.title }}</span>
+                      <span class="truncate text-[13px] font-medium">{{ item.title }}</span>
                       <span v-if="item.hasUpdate" class="launcher-chip shrink-0 text-accentink">有新版本</span>
                     </div>
                     <div class="mt-0.5 text-[11.5px] text-muted">
@@ -525,8 +525,7 @@ onMounted(async () => {
                   <div class="flex shrink-0 items-center gap-1.5">
                     <button
                       v-if="item.hasUpdate"
-                      class="rounded-md border px-2.5 py-1 text-[12.5px] hover:bg-hover disabled:opacity-45"
-                      :class="item.minKernelOk ? 'border-accent text-accentink' : 'border-line'"
+                      class="h-7 rounded-full border border-line px-3 text-[12px] font-medium hover:bg-hover disabled:opacity-40"
                       :disabled="!item.minKernelOk || !!busy"
                       @click="updateOne(item)"
                     >
@@ -534,7 +533,7 @@ onMounted(async () => {
                     </button>
                     <button
                       v-if="item.overridden"
-                      class="rounded-md border border-line px-2.5 py-1 text-[12.5px] text-muted hover:bg-hover disabled:opacity-45"
+                      class="h-7 rounded-full border border-line px-3 text-[12px] text-muted hover:bg-hover disabled:opacity-40"
                       :disabled="!!busy"
                       @click="revert(item)"
                     >

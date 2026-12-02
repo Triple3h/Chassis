@@ -82,10 +82,10 @@
   /* ── 圆角 / 字阶 / 间距 / 层级（与宿主同值）────────────────── */
   --launcher-radius-xs: 6px;
   --launcher-radius-sm: 8px;
-  --launcher-radius-md: 12px;
+  --launcher-radius-md: 10px;
   --launcher-radius-lg: 16px;
-  --launcher-radius-xl: 20px;
-  --launcher-radius-2xl: 26px;
+  --launcher-radius-xl: 16px;
+  --launcher-radius-2xl: 24px;
   --launcher-radius-pill: 999px;
 
   --launcher-text-hero: 19px;
@@ -434,11 +434,12 @@ button:focus {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: var(--launcher-radius-sm);
+  border-radius: 999px;
   border: 1px solid var(--launcher-line);
   background: var(--launcher-panel-2);
-  padding: 5px 10px;
-  font-size: 12.5px;
+  padding: 4px 14px;
+  font-size: 12px;
+  font-weight: 600;
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -485,10 +486,10 @@ button:focus {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border-radius: var(--launcher-radius-xs);
+  border-radius: 999px;
   background: var(--launcher-panel-2);
   border: 1px solid var(--launcher-line);
-  padding: 1px 6px;
+  padding: 2px 8px;
   font-size: 11px;
   color: var(--launcher-muted);
   font-variant-numeric: tabular-nums;
@@ -547,15 +548,17 @@ button:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 5px;
-  border-radius: var(--launcher-radius-xs);
+  border-radius: 5px;
   background: var(--launcher-panel-2);
   border: 1px solid var(--launcher-line);
-  font-size: 11px;
+  font-size: var(--launcher-text-micro);
+  font-weight: 500;
   color: var(--launcher-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--cx-font-mono);
+  line-height: 1;
 }
 
 .launcher-scroll {
@@ -639,4 +642,44 @@ button:focus {
   to {
     transform: none;
   }
+}
+
+/* ── Spotlight 设计令牌（只读别名）──────────────────────────────
+   新插件页按 docs/design/chassis-spotlight/DESIGN.md 只读 --cx-*；
+   值统一从这里映射到 --launcher-*，两套令牌不允许各自写死颜色。 */
+:root {
+  --cx-font-ui: -apple-system, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Helvetica Neue',
+    'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --cx-text-subhead: 15px;
+  --cx-text-body: 13px;
+  --cx-text-label: 12px;
+  --cx-text-caption: 11.5px;
+  --cx-text-section: 11px;
+  --cx-text-micro: 10.5px;
+  --cx-space-1: 4px;
+  --cx-space-2: 8px;
+  --cx-space-3: 12px;
+  --cx-space-4: 16px;
+  --cx-radius-control: 10px;
+  --cx-radius-panel: 16px;
+  --cx-radius-menu: 14px;
+  --cx-radius-capsule: 999px;
+  --cx-dur-fast: var(--launcher-motion-instant);
+  --cx-dur-base: var(--launcher-motion-fast);
+  --cx-dur-slow: var(--launcher-motion-base);
+  --cx-ease-emphasized: var(--launcher-ease-enter);
+  --cx-ease-exit: var(--launcher-ease-exit);
+  --cx-ease-standard: var(--launcher-ease-move);
+  --cx-accent: var(--launcher-accent);
+  --cx-accent-ink: var(--launcher-accent-ink);
+  --cx-text-primary: var(--launcher-fg);
+  --cx-text-secondary: var(--launcher-muted);
+  --cx-text-tertiary: var(--launcher-faint);
+  --cx-control: var(--launcher-panel-2);
+  --cx-control-hover: var(--launcher-hover);
+  --cx-control-active: var(--launcher-active);
+  --cx-border: var(--launcher-line);
+  --cx-border-strong: var(--launcher-line-strong);
+  --cx-panel: var(--launcher-panel-strong);
+  --cx-panel-raised: var(--launcher-panel-2);
 }

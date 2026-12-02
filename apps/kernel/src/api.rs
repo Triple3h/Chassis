@@ -71,6 +71,7 @@ pub fn builtin_routes() -> Vec<(&'static str, MethodRouter<Arc<Kernel>>)> {
         ("/api/window/bounds", get(window_bounds)),
         ("/api/window/setBounds", post(window_set_bounds)),
         ("/api/window/setHeight", post(window_set_height)),
+        ("/api/window/shadow", post(window_set_shadow)),
         ("/api/window/startDrag", post(window_start_drag)),
         ("/api/window/startResize", post(window_start_resize)),
         ("/api/system/stats", get(system_stats)),
@@ -447,10 +448,22 @@ async fn window_set_height(State(kernel): State<Arc<Kernel>>, body: Option<Json<
     if !height.is_finite() {
         return error_json(KernelError::bad_args("height 必须是数字"));
     }
-    if let Err(err) = kernel.primitives.set_height(clamp(height, 320, 640) as f64).await {
+    if let Err(err) = kernel.primitives.set_height(clamp(height, 64, 640) as f64).await {
         return error_json(err);
     }
     ok_json(json!({ "ok": true }))
+}
+
+/// 窗口系统投影开关（折叠态无壳：关掉；展开态 / 插件页：打开）。
+async fn window_set_shadow(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
+    let body = body_of(body);
+    let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
+        return error_json(KernelError::bad_args("enabled 必须是布尔"));
+    };
+    if let Err(err) = kernel.primitives.set_shadow(enabled).await {
+        return error_json(err);
+    }
+    ok_json(json!({ "ok": true, "enabled": enabled }))
 }
 
 /// 当前窗口几何（UI 落盘「窗口几何记忆」时读它）：`bounds` 为 `null` = 问不到壳（standalone / 未连接）——

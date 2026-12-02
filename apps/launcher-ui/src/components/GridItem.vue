@@ -95,7 +95,7 @@ const nameStyle = computed(() => {
     class="grid-item group"
     :class="[
       selected ? 'is-selected' : '',
-      result.stale ? 'opacity-45' : '',
+      result.stale ? 'opacity-40' : '',
       dragging ? 'is-dragging' : '',
       dropTarget ? 'is-drop-target' : '',
     ]"
@@ -117,7 +117,7 @@ const nameStyle = computed(() => {
     </span>
     <span class="grid-name" :style="nameStyle">
       <template v-for="(seg, i) in segments" :key="i">
-        <mark v-if="seg.hit" class="bg-transparent text-[var(--color-accent)] font-semibold">{{ seg.text }}</mark>
+        <mark v-if="seg.hit" class="bg-transparent font-semibold text-[var(--cx-accent-ink)]">{{ seg.text }}</mark>
         <span v-else>{{ seg.text }}</span>
       </template>
     </span>
@@ -131,40 +131,28 @@ const nameStyle = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   padding: 8px 4px;
-  border-radius: 10px;
+  border-radius: var(--cx-radius-control);
   cursor: default;
   user-select: none;
   overflow: hidden;
-  /* 四个状态的过渡一次写全：选中、置灰、拖起、落点。
-     以前只有背景色有过渡，其余三个是瞬跳，一起用才像同一套手感。 */
   transition:
-    background-color var(--motion-instant) var(--motion-ease-move),
-    opacity var(--motion-instant) var(--motion-ease-move),
-    box-shadow var(--motion-instant) var(--motion-ease-move),
-    transform var(--motion-instant) var(--motion-ease-move);
+    background-color var(--cx-dur-fast) var(--cx-ease-standard),
+    box-shadow var(--cx-dur-fast) var(--cx-ease-standard),
+    opacity var(--cx-dur-fast) var(--cx-ease-standard),
+    transform var(--cx-dur-fast) var(--cx-ease-standard);
 }
 
 .grid-item:hover:not(.is-selected) {
-  background: var(--hover);
+  background: var(--cx-hover);
 }
 
-/* 选中只落在磁贴的一条边线上：不再给格子铺面、不叠彩色阴影 */
-.grid-item.is-selected :deep(.icon-tile) {
-  border-color: color-mix(in srgb, var(--color-accent) 65%, transparent);
-  color: var(--fg);
-}
-
-.grid-item.is-selected .grid-name {
-  /* 强调色当文字用时压暗一档，浅色主题下也够 4.5:1 */
-  color: color-mix(in srgb, var(--color-accent) 72%, var(--fg));
-  font-weight: 500;
-}
-
-[data-theme='dark'] .grid-item.is-selected .grid-name {
-  color: var(--color-accent);
+/* 选中 = 8% 覆盖 + 1px 内描边（DESIGN §7.4），不整块蓝、不改文字色 */
+.grid-item.is-selected {
+  background: var(--cx-selection);
+  box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
 }
 
 /* 按下去「陷」一下：结果项点下去就执行，这是唯一能给的触感 */
@@ -178,21 +166,16 @@ const nameStyle = computed(() => {
 }
 
 .grid-item.is-drop-target {
-  box-shadow: inset 0 0 0 2px var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--cx-accent);
 }
 
 .grid-icon {
   position: relative;
   flex-shrink: 0;
   display: block;
-  transition: transform var(--motion-instant) var(--motion-ease-move);
 }
 
-.grid-item:hover .grid-icon {
-  transform: translateY(-1px);
-}
-
-/* 选中只在磁贴边线上体现；徽标保持一个圆点和一条发丝边 */
+/* 固定角标：中性 raised 面 + 发丝边 + 8px 图钉，不使用 accent（§7.4） */
 .grid-badge {
   position: absolute;
   top: -4px;
@@ -200,34 +183,28 @@ const nameStyle = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
-  border: 1.5px solid var(--bg-solid);
-  font-size: 11px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-panel-raised);
+  color: var(--cx-text-tertiary);
+  font-size: 10px;
   font-weight: 600;
   line-height: 1;
 }
 
-.grid-badge.pin {
-  background: var(--color-accent);
-  color: #fff;
-}
-
-[data-theme='dark'] .grid-badge.pin {
-  color: #0b1220;
-}
-
 .grid-badge.warn {
-  background: var(--fg-muted);
-  color: var(--bg-solid);
+  background: var(--cx-panel-raised);
+  color: var(--cx-warn);
 }
 
 /* 名字固定两行高：一格一行的图标才对齐，长名字也不会把行高撑乱 */
 .grid-name {
   width: 100%;
-  height: 2.64em;
+  height: 2.5em;
   font-weight: 400;
+  color: var(--cx-text-primary);
   text-align: center;
   word-break: break-word;
   display: -webkit-box;

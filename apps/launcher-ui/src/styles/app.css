@@ -27,6 +27,116 @@
     'JetBrains Mono', Menlo, Consolas, monospace;
 }
 
+/* ── Spotlight 设计令牌（docs/design/chassis-spotlight/DESIGN.md）────────
+   新增组件一律只读 --cx-*；旧组件（--fg / --border / --motion-*）保持不变，
+   两种令牌并存期间值必须同源：强调色统一落到用户可配的 --color-accent。 */
+:root {
+  --cx-font-ui:
+    -apple-system, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Helvetica Neue', 'Segoe UI',
+    'Microsoft YaHei UI', system-ui, sans-serif;
+  --cx-font-display:
+    'SF Pro Display', -apple-system, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', 'Segoe UI',
+    'Microsoft YaHei UI', sans-serif;
+  --cx-font-mono: 'SF Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  --cx-text-display: 22px;
+  --cx-text-title: 17px;
+  --cx-text-subhead: 15px;
+  --cx-text-body: 13px;
+  --cx-text-label: 12px;
+  --cx-text-caption: 11.5px;
+  --cx-text-section: 11px;
+  --cx-text-micro: 10.5px;
+  --cx-text-mono: 12px;
+
+  --cx-space-1: 4px;
+  --cx-space-2: 8px;
+  --cx-space-3: 12px;
+  --cx-space-4: 16px;
+  --cx-space-6: 24px;
+  --cx-space-8: 32px;
+
+  --cx-radius-window: 24px;
+  --cx-radius-panel: 16px;
+  --cx-radius-menu: 14px;
+  --cx-radius-control: 10px;
+  --cx-radius-capsule: 999px;
+
+  --cx-window-width: 720px;
+  --cx-search-height: 56px;
+  --cx-footer-height: 32px;
+  --cx-focus-width: 2px;
+  --cx-focus-offset: 2px;
+  --cx-hit-min: 28px;
+
+  --cx-dur-fast: 140ms;
+  --cx-dur-base: 180ms;
+  --cx-dur-slow: 220ms;
+  --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 亮色（DESIGN §2.3） */
+  --cx-window: rgba(246, 246, 248, 0.8);
+  --cx-window-tint: rgba(255, 255, 255, 0.5);
+  --cx-panel: #ffffff;
+  --cx-panel-raised: #f5f5f7;
+  --cx-menu: rgba(250, 250, 252, 0.84);
+  --cx-control: rgba(0, 0, 0, 0.05);
+  --cx-control-hover: rgba(0, 0, 0, 0.08);
+  --cx-control-active: rgba(0, 0, 0, 0.12);
+  --cx-border: rgba(0, 0, 0, 0.1);
+  --cx-border-strong: rgba(0, 0, 0, 0.2);
+  --cx-border-soft: rgba(0, 0, 0, 0.06);
+  --cx-hover: rgba(0, 0, 0, 0.04);
+  --cx-selection: rgba(0, 0, 0, 0.08);
+  --cx-selection-strong: rgba(0, 122, 255, 0.55);
+  --cx-text-primary: #1d1d1f;
+  --cx-text-secondary: #5c5c61;
+  --cx-text-tertiary: #6e6e73;
+  --cx-text-quaternary: #aeaeb2;
+  --cx-accent: var(--color-accent);
+  --cx-accent-ink: #0062d6;
+  --cx-success: #2b7a52;
+  --cx-warn: #8a6410;
+  --cx-danger: #b83a32;
+  --cx-danger-bg: rgba(184, 58, 50, 0.1);
+  --cx-scrim: rgba(0, 0, 0, 0.2);
+  --cx-glass-blur: 20px;
+  --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+  --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.14);
+}
+
+[data-theme='dark'] {
+  /* 暗色（DESIGN §2.2） */
+  --cx-window: rgba(22, 22, 24, 0.72);
+  --cx-window-tint: rgba(255, 255, 255, 0.05);
+  --cx-panel: #1c1c1e;
+  --cx-panel-raised: #2c2c2e;
+  --cx-menu: rgba(40, 40, 44, 0.82);
+  --cx-control: rgba(255, 255, 255, 0.08);
+  --cx-control-hover: rgba(255, 255, 255, 0.12);
+  --cx-control-active: rgba(255, 255, 255, 0.16);
+  --cx-border: rgba(255, 255, 255, 0.1);
+  --cx-border-strong: rgba(255, 255, 255, 0.2);
+  --cx-border-soft: rgba(255, 255, 255, 0.06);
+  --cx-hover: rgba(255, 255, 255, 0.04);
+  --cx-selection: rgba(255, 255, 255, 0.08);
+  --cx-selection-strong: rgba(10, 132, 255, 0.6);
+  --cx-text-primary: rgba(255, 255, 255, 0.96);
+  --cx-text-secondary: rgba(235, 235, 245, 0.66);
+  --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+  --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+  --cx-accent-ink: #4aa5ff;
+  --cx-success: #4cb782;
+  --cx-warn: #e0a23c;
+  --cx-danger: #e5645a;
+  --cx-danger-bg: rgba(229, 100, 90, 0.15);
+  --cx-scrim: rgba(0, 0, 0, 0.36);
+  --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
 :root {
   /* ── 玻璃材质（亮色）─────────────────────────────────────────
      明文警告：这些值只给伪元素 / 浮层用。.shell 自身不许 backdrop-filter、
@@ -200,12 +310,12 @@ body {
 .shell {
   position: relative;
   isolation: isolate; /* 让负 z-index 的玻璃层留在 .shell 内部，不穿到窗口背景后面 */
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-shell);
+  background: var(--cx-window);
+  border: 1px solid var(--cx-border);
+  border-radius: var(--cx-radius-window);
   overflow: hidden;
   /* 比 overflow 更硬的圆角裁剪：贴住视口底边的元素在 WebKit 下偶尔漏画底部圆角，这条兜底。 */
-  clip-path: inset(0 round var(--radius-shell));
+  clip-path: inset(0 round var(--cx-radius-window));
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -222,11 +332,11 @@ body {
   inset: 0;
   z-index: -2;
   border-radius: inherit;
-  clip-path: inset(0 round var(--radius-shell));
+  clip-path: inset(0 round var(--cx-radius-window));
   pointer-events: none;
   background: transparent;
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
 }
 
 /* ③ 边缘：一条发丝线。深度只由表面层级和它表达，没有镜面高光。 */
@@ -236,9 +346,25 @@ body {
   inset: 0;
   z-index: 2;
   border-radius: inherit;
-  clip-path: inset(0 round var(--radius-shell));
+  clip-path: inset(0 round var(--cx-radius-window));
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--glass-rim);
+  box-shadow: inset 0 0 0 1px var(--cx-border);
+}
+
+/* ── 折叠态无壳（DESIGN §16.9）────────────────────────────────
+   窗口层完全透明：无底色、无描边、无模糊、无裁剪 —— 胶囊与圆钮各自承影。
+   overflow 必须 visible，否则组件投影会被 720×64 的窗口矩形裁掉。
+   系统窗口投影由壳的 window.setShadow 关闭（透明的矩形投影 = 双重黑边）。 */
+.shell.is-collapsed {
+  background: transparent;
+  border-color: transparent;
+  overflow: visible;
+  clip-path: none;
+}
+
+.shell.is-collapsed::before,
+.shell.is-collapsed::after {
+  display: none;
 }
 
 /* 窗口已被壳隐藏（或正在隐藏）：收得更快、用加速曲线，不拖泥带水 */
@@ -323,15 +449,17 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--fg-muted);
-  font-size: var(--text-micro);
-  font-family: inherit;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-control);
+  color: var(--cx-text-secondary);
+  font-family: var(--cx-font-mono);
+  font-size: var(--cx-text-micro);
+  font-weight: 500;
+  line-height: 1;
 }
 
 /* ── 共享过渡（Vue <Transition name="...">）────────────────────────
@@ -401,6 +529,31 @@ body {
 .motion-menu-leave-to {
   opacity: 0;
   transform: scale(0.94);
+}
+
+/* 折叠 / 展开的下方面板：内容淡入并向下归位，窗口高度由 windowMotion 拉长（只改 height） */
+.motion-panel-enter-active {
+  transition:
+    opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+    transform var(--cx-dur-base) var(--cx-ease-emphasized);
+  transition-delay: 40ms;
+}
+.motion-panel-leave-active {
+  transition:
+    opacity var(--cx-dur-fast) var(--cx-ease-exit),
+    transform var(--cx-dur-fast) var(--cx-ease-exit);
+}
+.motion-panel-enter-from,
+.motion-panel-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-panel-enter-from,
+  .motion-panel-leave-to {
+    transform: none;
+  }
 }
 
 /* 底部轻提示：上滑一小段，位移要小到「感觉到」而不是「看到」 */

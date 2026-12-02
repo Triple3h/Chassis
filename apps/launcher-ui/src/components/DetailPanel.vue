@@ -1,49 +1,66 @@
 <script setup lang="ts">
-/** 二级面板：覆盖在网格右侧（不挤压网格列数） */
+import IconGlyph from './IconGlyph.vue'
+
+/** 二级面板（DESIGN §7.8）：覆盖在网格右侧，不挤压列数。 */
 defineProps<{ title: string; text: string }>()
 defineEmits<{ (e: 'close'): void }>()
 </script>
 
 <template>
-  <div
-    class="detail-panel glass-strong absolute inset-y-0 right-0 z-20 w-[320px] flex flex-col overflow-hidden rounded-l-2xl"
-  >
-    <div class="flex items-center gap-2 px-3.5 h-[40px] shrink-0 border-b border-[var(--border)]">
-      <span class="text-[11.5px] font-medium text-[var(--fg-muted)] truncate">{{ title }}</span>
-      <button
-        type="button"
-        class="detail-close ml-auto rounded-md px-2 py-0.5 text-[11.5px]"
-        @click="$emit('close')"
-      >
-        ← 收起
+  <div class="detail-panel absolute bottom-2 right-2 top-2 z-20 flex w-[320px] flex-col overflow-hidden">
+    <div class="flex h-11 shrink-0 items-center gap-2 px-4">
+      <span class="detail-title truncate">{{ title }}</span>
+      <button type="button" class="detail-close ml-auto" title="关闭详情" aria-label="关闭详情" @click="$emit('close')">
+        <IconGlyph name="x" :size="16" />
       </button>
     </div>
-    <pre class="flex-1 overflow-auto px-4 pb-4 pt-3 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words font-sans">{{
-      text
-    }}</pre>
+    <pre class="detail-body flex-1 overflow-auto px-4 pb-4 pt-1 font-sans">{{ text }}</pre>
   </div>
 </template>
 
 <style scoped>
-/* 进出场由 App.vue 的 <Transition name="motion-slide-right"> 负责：
-   放在父组件才能拿到离场（组件自己被 v-if 卸载时，内部的动画是来不及播的）。
-   这里只留不参与动效的静态表现。 */
+/* 进出场由 App.vue 的 <Transition name="motion-slide-right"> 负责 */
 .detail-panel {
-  border-left: 1px solid var(--border);
+  border-radius: var(--cx-radius-panel);
+  border: 1px solid var(--cx-border);
+  background: var(--cx-panel);
+  box-shadow: var(--cx-shadow-overlay);
+}
+
+.detail-title {
+  font-size: var(--cx-text-subhead);
+  font-weight: 600;
+  color: var(--cx-text-primary);
 }
 
 .detail-close {
-  color: var(--fg-muted);
-  border: 1px solid transparent;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 999px;
+  color: var(--cx-text-tertiary);
   transition:
-    color var(--motion-instant) var(--motion-ease-move),
-    background-color var(--motion-instant) var(--motion-ease-move),
-    border-color var(--motion-instant) var(--motion-ease-move);
+    background-color var(--cx-dur-fast) var(--cx-ease-standard),
+    color var(--cx-dur-fast) var(--cx-ease-standard);
 }
 
 .detail-close:hover {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--panel) 55%, transparent);
-  border-color: var(--border);
+  background: var(--cx-control-hover);
+  color: var(--cx-text-primary);
+}
+
+.detail-close:focus-visible {
+  outline: var(--cx-focus-width) solid var(--cx-accent);
+  outline-offset: var(--cx-focus-offset);
+}
+
+.detail-body {
+  font-size: var(--cx-text-body);
+  line-height: 1.5;
+  color: var(--cx-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 </style>

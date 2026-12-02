@@ -19,12 +19,16 @@ use crate::util::fsx::{read_json, write_json_atomic};
 pub const CONFIG_VERSION: i64 = 1;
 
 pub const MIN_WINDOW_WIDTH: i64 = 480;
-pub const MIN_WINDOW_HEIGHT: i64 = 240;
+pub const MIN_WINDOW_HEIGHT: i64 = 64;
 pub const MAX_WINDOW_WIDTH: i64 = 2000;
 pub const MAX_WINDOW_HEIGHT: i64 = 1400;
 /// 窗口位置（屏幕物理坐标）的夹取范围：多屏时副屏在主屏左侧 / 上方 ⇒ 坐标可以是负数，
 /// 但 ±5 万足够表达任何真实布局，更大的值一律当脏数据（防手改的 config 把窗口丢到屏幕外）
 pub const MAX_WINDOW_POS: i64 = 50_000;
+
+/// 搜索行快捷入口的推荐组合（应用启动器 / 文件搜索 / 备忘快贴）与上限
+pub const DEFAULT_PINNED_SHORTCUTS: [&str; 3] = ["app-launcher", "file-search", "snips"];
+pub const MAX_PINNED_SHORTCUTS: usize = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +89,8 @@ pub struct Config {
     pub accent: String,
     /// `comfortable` | `compact`
     pub density: String,
+    /// 搜索行右侧固定的插件快捷入口（插件 id，按显示顺序；0–6 个）
+    pub pinned_shortcuts: Vec<String>,
     /// 历史上限 100–2000
     pub history_limit: i64,
     pub history_in_search: bool,
@@ -109,8 +115,9 @@ impl Default for Config {
             auto_update_check: true,
             language: "zh-CN".to_string(),
             theme: "system".to_string(),
-            accent: "#4f8cff".to_string(),
+            accent: "#0a84ff".to_string(),
             density: "comfortable".to_string(),
+            pinned_shortcuts: DEFAULT_PINNED_SHORTCUTS.iter().map(|id| id.to_string()).collect(),
             history_limit: 500,
             history_in_search: true,
             disabled: Vec::new(),
@@ -162,6 +169,12 @@ pub fn migrate_config(raw: &Value) -> Config {
     }
     if let Some(value) = raw.get("density").and_then(Value::as_str) {
         config.density = value.to_string();
+    }
+    // 显式给了数组就以它为准（`[]` = 用户清空了快捷入口，不能回落成推荐组合）
+    if let Some(list) = raw.get("pinnedShortcuts").and_then(Value::as_array) {
+        config.pinned_shortcuts = normalize_pinned_shortcuts(
+            list.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+        );
     }
     if let Some(value) = raw.get("historyLimit").and_then(number_like) {
         config.history_limit = value.round() as i64;
@@ -216,10 +229,22 @@ pub fn sanitize_config(config: Config) -> Config {
     if !is_valid_accent(&out.accent) {
         out.accent = Config::default().accent;
     }
+    out.pinned_shortcuts = normalize_pinned_shortcuts(out.pinned_shortcuts);
     if out.hotkey.accelerator.is_empty() {
         out.hotkey = HotkeyConfig::default();
     }
     out
+}
+
+/// 快捷入口清洗：去空、去重、保留顺序、最多 6 个（插件是否存在由 UI / 设置页判断）。
+fn normalize_pinned_shortcuts(ids: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    ids.into_iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+        .filter(|id| seen.insert(id.clone()))
+        .take(MAX_PINNED_SHORTCUTS)
+        .collect()
 }
 
 /// 窗口几何记忆清洗：键只认 `host` / `plugin` / `plugin:<插件id>`；
@@ -370,8 +395,9 @@ mod tests {
         assert!(!config.keep_query);
         assert_eq!(config.language, "zh-CN");
         assert_eq!(config.theme, "system");
-        assert_eq!(config.accent, "#4f8cff");
+        assert_eq!(config.accent, "#0a84ff");
         assert_eq!(config.density, "comfortable");
+        assert_eq!(config.pinned_shortcuts, vec!["app-launcher", "file-search", "snips"]);
         assert_eq!(config.history_limit, 500);
         assert!(config.history_in_search);
         assert!(config.disabled.is_empty() && config.window_bounds.is_empty());
@@ -392,6 +418,24 @@ mod tests {
         assert!(migrate_config(&json!({})).auto_update_check, "都没给 = 默认开");
     }
 
+    /// 快捷入口：显式数组优先（`[]` 保留为空），脏值去空去重、最多 6 个。
+    #[test]
+    fn pinned_shortcuts_migrate_and_sanitize() {
+        assert_eq!(
+            migrate_config(&json!({})).pinned_shortcuts,
+            vec!["app-launcher", "file-search", "snips"],
+            "没给字段 = 推荐组合"
+        );
+        assert!(migrate_config(&json!({ "pinnedShortcuts": [] })).pinned_shortcuts.is_empty(), "显式空数组 = 用户清空");
+        assert_eq!(
+            migrate_config(&json!({ "pinnedShortcuts": ["todo", "todo", " ", 3, "calc-pad"] })).pinned_shortcuts,
+            vec!["todo", "calc-pad"],
+            "去空、去重、保留顺序"
+        );
+        let many: Vec<&str> = vec!["a", "b", "c", "d", "e", "f", "g", "h"];
+        assert_eq!(migrate_config(&json!({ "pinnedShortcuts": many })).pinned_shortcuts.len(), MAX_PINNED_SHORTCUTS);
+    }
+
     #[test]
     fn migrate_sanitizes_dirty_values() {
         let raw = json!({
@@ -407,7 +451,7 @@ mod tests {
         });
         let config = migrate_config(&raw);
         assert_eq!(config.theme, "system");
-        assert_eq!(config.accent, "#4f8cff");
+        assert_eq!(config.accent, "#0a84ff");
         assert_eq!(config.density, "comfortable");
         assert_eq!(config.history_limit, 2000);
         assert!(!config.history_in_search);

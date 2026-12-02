@@ -13,6 +13,16 @@ export interface RankedResult {
   stale?: boolean
 }
 
+/** 搜索行右侧的固定插件快捷入口（揭示组里的 40px 圆钮） */
+export interface ShortcutView {
+  id: string
+  title: string
+  icon?: string
+  /** 插件已加载失败 / 平台不匹配：圆钮 40% 不透明度 + 斜杠角标，点击只提示原因 */
+  unavailable?: boolean
+  reason?: string
+}
+
 export interface SearchResponse {
   token: number
   query: string

@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{ name?: string; size?: number; tile?: bo
 const isRemote = computed(() => Boolean(props.name && /^(https?:|data:)/.test(props.name)))
 /** 字典里存的是 svg 子元素（v-html 渲染），未命中就退回首字母占位 */
 const markup = computed(() => iconMarkup(props.name))
-const radius = computed(() => `${Math.min(10, Math.max(8, Math.round(props.size * 0.3)))}px`)
+const radius = computed(() => `${Math.round(props.size * 0.225 * 10) / 10}px`)
 const initials = computed(() => {
   const raw = props.name ?? ''
   return raw.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '').slice(0, 1).toUpperCase() || '·'
@@ -61,9 +61,9 @@ const box = computed(() => ({ width: `${props.size}px`, height: `${props.size}px
 <style scoped>
 /* 图标磁贴：一块中性表面 + 发丝线，字形取当前文字角色色 */
 .icon-tile {
-  background: var(--tile-from);
-  border: 1px solid var(--tile-edge);
-  transition: border-color var(--motion-fast) var(--motion-ease-move);
+  background: var(--cx-control);
+  border: 1px solid transparent;
+  color: var(--cx-text-secondary);
 }
 
 .icon-remote {

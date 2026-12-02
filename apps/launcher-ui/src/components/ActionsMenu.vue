@@ -98,16 +98,21 @@ const items = computed(() => {
 <template>
   <div
     ref="el"
-    class="menu glass-strong fixed z-50 min-w-[240px] rounded-2xl py-2"
+    role="menu"
+    aria-label="结果操作"
+    class="menu fixed z-50 min-w-[240px] max-w-[320px] max-h-[320px] overflow-y-auto p-1.5"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px`, '--motion-origin': origin }"
   >
-    <div class="px-3 py-2 text-[11.5px] font-medium text-[var(--fg-muted)]">{{ pluginTitle }}</div>
+    <div class="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-[var(--cx-text-tertiary)]">
+      {{ pluginTitle }}
+    </div>
     <button
       v-for="item in items"
       :key="item.id"
       type="button"
-      class="menu-item w-full flex items-center gap-2 px-3 py-2 text-left text-[13px]"
-      :class="item.danger ? 'text-[var(--color-danger)]' : ''"
+      role="menuitem"
+      class="menu-item flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[13px]"
+      :class="item.danger ? 'is-danger' : ''"
       @click="
         () => {
           item.run()
@@ -115,26 +120,47 @@ const items = computed(() => {
         }
       "
     >
-      <IconGlyph :name="item.icon" :size="14" />
+      <IconGlyph :name="item.icon" :size="16" class="menu-icon" />
       <span class="truncate">{{ item.label }}</span>
     </button>
   </div>
 </template>
 
 <style scoped>
+.menu {
+  border-radius: var(--cx-radius-menu);
+  border: 1px solid var(--cx-border);
+  background: var(--cx-menu);
+  box-shadow: var(--cx-shadow-menu);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  color: var(--cx-text-primary);
+}
+
+.menu-icon {
+  color: var(--cx-text-secondary);
+}
+
 .menu-item {
-  transition:
-    background-color var(--motion-instant) var(--motion-ease-move),
-    color var(--motion-instant) var(--motion-ease-move),
-    box-shadow var(--motion-instant) var(--motion-ease-move);
+  color: var(--cx-text-primary);
+  transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
 }
 
-.menu-item:hover {
-  background: var(--hover);
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--cx-control-hover);
+  outline: none;
 }
 
-/* 按压反馈：菜单点下去的那一下要有回应，否则点了没反应会觉得是没点上 */
-.menu-item:active {
-  background: var(--sel);
+.menu-item.is-danger {
+  color: var(--cx-danger);
+}
+
+.menu-item.is-danger .menu-icon {
+  color: var(--cx-danger);
+}
+
+.menu-item.is-danger:hover {
+  background: var(--cx-danger-bg);
 }
 </style>

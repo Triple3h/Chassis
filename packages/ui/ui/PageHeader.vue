@@ -12,7 +12,7 @@
 </script>
 
 <template>
-  <header class="flex min-h-10 shrink-0 items-center gap-2 border-b border-line px-3">
+  <header class="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--cx-border-soft)] px-3">
     <slot />
   </header>
 </template>

@@ -24,6 +24,8 @@ export interface FooterButtonView {
 
 export const useUiStore = defineStore('ui', () => {
   const query = ref('')
+  /** 展开态（下方面板可见）；折叠态只有一行搜索 */
+  const expanded = ref(false)
   /** 扁平条目下标（跨分区连续，与网格行模型解耦） */
   const selected = ref(0)
   /** 分区折叠状态：默认只露「一行/两行」格子，展开后全显示 */
@@ -94,8 +96,15 @@ export const useUiStore = defineStore('ui', () => {
     }
   }
 
+  function setExpanded(value: boolean): void {
+    expanded.value = value
+    if (!value) detailOpen.value = false
+  }
+
   return {
     query,
+    expanded,
+    setExpanded,
     selected,
     expandedGroups,
     detailOpen,

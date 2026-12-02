@@ -125,6 +125,8 @@ export interface Config {
   theme: 'system' | 'light' | 'dark'
   accent: string
   density: 'comfortable' | 'compact'
+  /** 搜索行右侧固定的插件快捷入口（插件 id，按显示顺序；0–6 个） */
+  pinnedShortcuts: string[]
   /** 历史上限 100–2000 */
   historyLimit: number
   historyInSearch: boolean

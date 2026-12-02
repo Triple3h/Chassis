@@ -5,17 +5,18 @@ import DetailPanel from './components/DetailPanel.vue'
 import FooterBar from './components/FooterBar.vue'
 import IconGlyph from './components/IconGlyph.vue'
 import PluginView from './components/PluginView.vue'
-import ResetSizeButton from './components/ResetSizeButton.vue'
 import ResultGrid from './components/ResultGrid.vue'
 import SearchBox from './components/SearchBox.vue'
 import SystemStats from './components/SystemStats.vue'
 import WindowResizeHandles from './components/WindowResizeHandles.vue'
 import { api, subscribeEvents } from './lib/api'
 import {
+  COLLAPSED_HEIGHT,
   FOOTER_HEIGHT,
   GRID_METRICS,
   MAX_WINDOW_HEIGHT,
   MIN_WINDOW_HEIGHT,
+  PANEL_PADDING,
   SEARCH_BAR_HEIGHT,
   buildGridRows,
   buildSections,
@@ -32,7 +33,7 @@ import { setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
 import type { ActionResult, ResultItem } from '@launcher/plugin-manifest'
-import type { RankedResult } from './lib/types'
+import type { RankedResult, ShortcutView } from './lib/types'
 
 const data = useDataStore()
 const ui = useUiStore()
@@ -43,6 +44,21 @@ const viewportHeight = ref(420)
 /** 网格容器实测宽度 → 列数（默认 720 ⇒ 7 列；窗口被拉宽后自动跟随） */
 const containerWidth = ref(720)
 let disposeEvents: (() => void) | null = null
+
+/**
+ * 空闲揭示（DESIGN §16.8）：唤醒默认只有搜索胶囊，空闲 800ms 才把
+ * 固定插件圆钮 + 设置圆钮一起浮出；任意按键 / 点击都会取消本次揭示并重新计时。
+ */
+const revealed = ref(false)
+const REVEAL_DELAY_MS = 800
+let revealTimer = 0
+/** 点击过搜索型插件圆钮后的占位提示（"搜索应用"），输入或换焦点即清掉 */
+const scopeHint = ref('')
+/** 折叠时用户手动调过的窗口尺寸：展开时还原，离场落盘时也用它而不是 64px */
+const expandedRestore = ref<{ width: number; height: number } | null>(null)
+
+/** 推荐组合：0–6 个插件 id 的默认值（与内核 DEFAULT_PINNED_SHORTCUTS 一致） */
+const RECOMMENDED_SHORTCUTS = ['app-launcher', 'file-search', 'snips']
 
 /**
  * 窗口几何（位置 + 尺寸）由用户说了算（requirements §3.1「窗口几何记忆」）。
@@ -63,7 +79,10 @@ const savedGeometry = computed(() => lookupGeometry(geometryKey.value))
 /** 尺寸那一半；位置那一半由壳在唤出时裁决，UI 只在切换窗口态时应用 */
 const savedSize = computed(() => {
   const geometry = savedGeometry.value
-  return geometry?.width && geometry?.height ? { width: geometry.width, height: geometry.height } : null
+  if (!geometry?.width || !geometry.height) return null
+  // 宿主态的 64px 只可能是折叠高度，不是用户选的展开尺寸：当成「没记过」
+  if (!ui.inPluginView && geometry.height < MIN_WINDOW_HEIGHT) return null
+  return { width: geometry.width, height: geometry.height }
 })
 /** 「恢复默认大小」只在当前窗口态的尺寸确实被改过时露出（刚拖完还没落盘的那一瞬也算） */
 const canResetSize = computed(() => manualResized.value || savedSize.value !== null)
@@ -137,6 +156,8 @@ function setWindowVisible(visible: boolean): void {
   const token = ++visibilityToken
   if (!visible) {
     windowHidden.value = true
+    cancelReveal()
+    revealed.value = false
     hiddenAtMs = performance.now()
     // 离场前把"用户刚拖出来的几何"立刻落盘：防抖窗口里的那次保存不该随着窗口隐藏被推迟 ——
     // 而窗口藏起来之后再读 innerWidth/innerHeight 未必准（下一次唤出会按错的尺寸还原）。
@@ -160,9 +181,21 @@ function setWindowVisible(visible: boolean): void {
     void waitForPaint().then(() => {
       if (token !== visibilityToken) return
       windowHidden.value = false
+      // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」且确实有查询时才直接展开
+      const hadQuery = Boolean(ui.query.trim())
+      ui.setExpanded(hadQuery)
+      revealed.value = false
       // 唤出 = 回到"这个窗口态该有的尺寸"：有记忆就用记忆，没有就内容自适应。
       // 位置不在这里应用 —— 壳已经裁决过了（窗口中心还在鼠标所在屏就保持原位、换屏了才居中）
-      applyGeometry(geometryKey.value, false)
+      if (hadQuery) {
+        applyGeometry(geometryKey.value, false)
+      } else {
+        // 折叠态固定 64px：别再让记忆里的尺寸（异步 setBounds）把窗口拉走
+        manualResized.value = manualResized.value || savedSize.value !== null
+        setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+      }
+      syncWindowChrome()
+      scheduleReveal()
       // 从插件页复位回来时 SearchBox 刚重新挂载，DOM 焦点跟着旧 iframe 一起没了；
       // 等窗口真的能画之后再拿焦点，否则打不进字。
       searchBox.value?.focus()
@@ -293,6 +326,25 @@ const rows = computed(() => buildGridRows(sections.value, columns.value))
 const items = computed(() => flattenItems(rows.value))
 const selectedResult = computed<RankedResult | null>(() => items.value[ui.selected] ?? null)
 const pinnedSection = computed(() => sections.value.find((section) => section.group === 'pinned'))
+
+/** 配置里的快捷入口 → 运行态视图：禁用 / 已卸载的插件隐藏圆钮，但配置槽位保留（DESIGN §15.4） */
+const shortcuts = computed<ShortcutView[]>(() => {
+  const ids = data.config?.pinnedShortcuts ?? RECOMMENDED_SHORTCUTS
+  const out: ShortcutView[] = []
+  for (const id of ids) {
+    const plugin = data.plugins.find((item) => item.id === id)
+    if (!plugin || plugin.state === 'disabled') continue
+    const healthy = !plugin.state || plugin.state === 'active' || plugin.state === 'degraded'
+    out.push({
+      id,
+      title: plugin.title,
+      icon: plugin.icon,
+      unavailable: !healthy,
+      reason: healthy ? undefined : plugin.state === 'error' ? '加载失败' : '不可用',
+    })
+  }
+  return out
+})
 /** 固定项拖拽重排：只在「空输入 + 已展开 + 不止一条」时开放 */
 const pinDraggable = computed(
   () => !ui.query.trim() && pinnedSection.value?.expanded === true && data.pinnedResults.length > 1,
@@ -300,10 +352,125 @@ const pinDraggable = computed(
 
 const desiredHeight = computed(() => {
   if (ui.inPluginView) return 560
+  // 折叠态 = 只有一行搜索（64px）；展开只向下长高，顶边不动
+  if (!ui.expanded) return COLLAPSED_HEIGHT
   const content = rows.value.reduce((sum, row) => sum + rowHeightOf(row, metrics.value), 0)
-  const chrome = SEARCH_BAR_HEIGHT + (items.value.length > 0 ? FOOTER_HEIGHT : 0) + 18
+  const chrome = SEARCH_BAR_HEIGHT + FOOTER_HEIGHT + PANEL_PADDING
   return Math.min(MAX_WINDOW_HEIGHT, Math.max(MIN_WINDOW_HEIGHT, content + chrome))
 })
+
+/** 折叠态（= 窗口无壳）：只有一行搜索与圆钮 */
+const isCollapsed = computed(() => !ui.inPluginView && !ui.expanded)
+
+// ── 折叠 / 展开 / 空闲揭示 ─────────────────────────────────
+function canReveal(): boolean {
+  return (
+    !windowHidden.value &&
+    !ui.inPluginView &&
+    !ui.query.trim() &&
+    !ui.actionsOpen &&
+    !ui.detailOpen
+  )
+}
+
+function cancelReveal(): void {
+  window.clearTimeout(revealTimer)
+  revealTimer = 0
+}
+
+/** 空闲 800ms 后揭示；不满足条件时立即收掉 */
+function scheduleReveal(delay = REVEAL_DELAY_MS): void {
+  cancelReveal()
+  if (!canReveal()) {
+    revealed.value = false
+    return
+  }
+  revealTimer = window.setTimeout(() => {
+    revealTimer = 0
+    if (canReveal()) revealed.value = true
+  }, delay)
+}
+
+/** 任意按键 / 点击：取消本次揭示，重新计时（鼠标移动、悬停不算） */
+function noteActivity(): void {
+  if (ui.inPluginView) return
+  revealed.value = false
+  scheduleReveal()
+}
+
+/** 系统窗口投影只属于展开态（折叠态是透明无壳；投影会沿 720×64 画黑边） */
+function syncWindowChrome(): void {
+  void api.setWindowShadow(!isCollapsed.value).catch(() => undefined)
+}
+
+/**
+ * 展开 / 收起（DESIGN §16.2 / §16.4）：只改高度，顶边不动。
+ * 用户手动调过的尺寸在折叠时先记下，展开时原样还原。
+ */
+function setExpanded(value: boolean): void {
+  if (ui.inPluginView || value === ui.expanded) return
+  if (!value) {
+    if (manualResized.value) {
+      expandedRestore.value = { width: Math.round(window.innerWidth), height: Math.round(window.innerHeight) }
+    }
+    ui.setExpanded(false)
+    scopeHint.value = ''
+    syncWindowChrome()
+    setWindowHeight(COLLAPSED_HEIGHT, { force: true, durationMs: 220, animateLarge: true })
+    return
+  }
+  ui.setExpanded(true)
+  syncWindowChrome()
+  const restore = expandedRestore.value ?? savedSize.value
+  if (restore) {
+    manualResized.value = true
+    void api.setWindowBounds(restore).catch(() => undefined)
+    return
+  }
+  setWindowHeight(desiredHeight.value, { durationMs: 220, animateLarge: true })
+}
+
+function toggleExpanded(): void {
+  setExpanded(!ui.expanded)
+}
+
+/** 点击胶囊（不是里面的按钮）：展开面板，焦点留在输入框 */
+function onSearchActivate(): void {
+  scopeHint.value = ''
+  setExpanded(true)
+}
+
+/**
+ * 固定插件圆钮：打开该插件的第一个可搜索 view 命令（与结果网格里的插件入口同一条路径）。
+ * 没有 view 命令的搜索型插件（应用启动器 / 文件搜索）把焦点带回搜索框，用其命令占位提示下一步。
+ */
+async function openShortcut(shortcut: ShortcutView): Promise<void> {
+  if (shortcut.unavailable) {
+    ui.showToast(shortcut.reason ?? '该插件当前不可用')
+    return
+  }
+  const plugin = data.plugins.find((item) => item.id === shortcut.id)
+  const view = plugin?.commands?.find((command) => command.mode === 'view' && !command.hidden)
+  if (plugin && view) {
+    try {
+      const res = await api.invoke(`${plugin.id}:${view.name}`)
+      handleResult(res.result)
+    } catch (err) {
+      ui.showToast(err instanceof Error ? err.message : '打开插件失败')
+    }
+    return
+  }
+  const placeholder = plugin?.commands?.find((command) => command.searchable && command.placeholder)?.placeholder
+  scopeHint.value = placeholder ?? ''
+  setExpanded(true)
+  await nextTick()
+  searchBox.value?.focus()
+}
+
+/** 失焦 / 点击窗口任意处：动作事件（圆钮内部已 stopPropagation，不会走到这里） */
+function onWindowPointerDown(): void {
+  noteActivity()
+}
 
 // ── 初始化 ───────────────────────────────────────────────────
 onMounted(async () => {
@@ -318,12 +485,23 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown, true)
   window.addEventListener('resize', onWindowResize)
   window.addEventListener('focus', clearHiddenByFocus)
+  window.addEventListener('pointerdown', onWindowPointerDown)
   measure()
   // 挂载时也应用一次：UI 可能刚重载（内核重启 / 手动刷新），而窗口尺寸还停在上一次的模式上
   // （`inPluginView` 此刻必然是空的，所以这里应用的就是宿主态该有的尺寸）。
   // 位置不应用 —— 窗口已经显示着（或由壳放在用户上次的位置），别把它挪走
-  applyGeometry(geometryKey.value, false)
+  const hadQuery = Boolean(ui.query.trim())
+  if (hadQuery) {
+    applyGeometry(geometryKey.value, false)
+  } else {
+    manualResized.value = manualResized.value || savedSize.value !== null
+    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+  }
+  ui.setExpanded(hadQuery)
+  if (!hadQuery) setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+  syncWindowChrome()
   searchBox.value?.focus()
+  scheduleReveal()
   // 触发点可能是「壳在 UI 加载完之前就显示过窗口」：只有问内核才知道当前该不该播入场动画。
   // 只在**明确**回答 false 时收起界面 —— null 表示内核问不到壳（standalone / `pnpm dev`），
   // 那种情况下根本没有"窗口隐藏"这回事，当成隐藏就是把自己藏没了。
@@ -341,13 +519,18 @@ onUnmounted(() => {
   visibilityToken += 1
   window.clearTimeout(exitAckTimer)
   window.clearTimeout(sizeSaveTimer)
+  cancelReveal()
   window.removeEventListener('keydown', onKeydown, true)
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('focus', clearHiddenByFocus)
+  window.removeEventListener('pointerdown', onWindowPointerDown)
 })
 
 function measure(): void {
-  viewportHeight.value = Math.max(120, window.innerHeight - SEARCH_BAR_HEIGHT - FOOTER_HEIGHT - 18)
+  viewportHeight.value = Math.max(
+    120,
+    window.innerHeight - SEARCH_BAR_HEIGHT - FOOTER_HEIGHT - PANEL_PADDING,
+  )
 }
 
 /** 窗口几何变了：重算可视区，并把用户接管过的尺寸记下来（位置由离场 / 切换窗口态时的 flush 兜） */
@@ -356,10 +539,19 @@ function onWindowResize(): void {
   scheduleGeometrySave()
 }
 
-/** 内容高度 → 窗口高度；尺寸被用户接管（拖过 or 当前窗口态有记忆）时不动窗口 */
+/** 内容高度 → 窗口高度；折叠态永远 64px；尺寸被用户接管时展开态不动窗口 */
 watch(desiredHeight, (height) => {
+  if (ui.inPluginView) {
+    if (manualResized.value || savedSize.value) return
+    setWindowHeight(height)
+    return
+  }
+  if (!ui.expanded) {
+    setWindowHeight(COLLAPSED_HEIGHT, { force: true, durationMs: 220, animateLarge: true })
+    return
+  }
   if (manualResized.value || savedSize.value) return
-  setWindowHeight(height)
+  setWindowHeight(height, { durationMs: 220, animateLarge: true })
 })
 
 /** 切窗口态（宿主 ⇄ 插件页）：旧态先落盘（此刻读到的还是切换前的几何），新态再应用（含位置） */
@@ -406,8 +598,25 @@ async function flushGeometry(key: string): Promise<void> {
   const previous = known[key] ?? {}
   const next: BoundsEntry = { ...position }
   if (manualResized.value) {
-    next.width = Math.round(window.innerWidth)
-    next.height = Math.round(window.innerHeight)
+    // 折叠时窗口只有 64px：那 64px 不是用户选的尺寸。优先用「收起前记下的展开尺寸」，
+    // 其次用配置里已有的记忆；两样都没有就保持原值 —— 绝不能把 64px 写进去。
+    // 切去插件页时 inPluginView 已经为 true，但正在落盘的 host 仍是折叠态：
+    // 折叠与否只看要落盘的那个窗口态（host）自己的展开状态。
+    const collapsed = key === 'host' && !ui.expanded
+    const remembered = collapsed ? (expandedRestore.value ?? savedSize.value) : null
+    if (collapsed && !remembered) {
+      if (previous.width && previous.height) {
+        next.width = previous.width
+        next.height = previous.height
+      }
+    } else {
+      const size = remembered ?? {
+        width: Math.round(window.innerWidth),
+        height: Math.round(window.innerHeight),
+      }
+      next.width = size.width
+      next.height = size.height
+    }
   } else if (previous.width && previous.height) {
     // 尺寸不归这次 flush 管：原样保留（别把自适应的当前高度写成用户尺寸）
     next.width = previous.width
@@ -470,6 +679,7 @@ function ownSizeKey(): string | null {
 /** 「恢复默认大小」：忘掉当前窗口态的尺寸记忆（位置保留），回到默认形态 */
 async function resetWindowSize(): Promise<void> {
   manualResized.value = false
+  expandedRestore.value = null
   window.clearTimeout(sizeSaveTimer)
   sizeSaveTimer = 0
   const key = ownSizeKey()
@@ -483,7 +693,11 @@ async function resetWindowSize(): Promise<void> {
     else known[key] = entry
     await api.patchConfig({ windowBounds: known }).catch(() => undefined)
   }
-  setWindowHeight(desiredHeight.value, { immediate: true, force: true })
+  if (!ui.inPluginView && !ui.expanded) {
+    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+  } else {
+    setWindowHeight(desiredHeight.value, { immediate: true, force: true })
+  }
 }
 
 /**
@@ -513,6 +727,36 @@ watch(
   () => ui.query,
   (value) => {
     data.scheduleSearch(value)
+    if (ui.inPluginView) return
+    if (value.trim()) {
+      // 输入即展开：圆钮先退场，结果面板再出来（DESIGN §16.8）
+      revealed.value = false
+      cancelReveal()
+      scopeHint.value = ''
+      setExpanded(true)
+      return
+    }
+    // 清空后保持展开（输入法上屏时不抖动）；空闲 800ms 可再次揭示
+    scheduleReveal()
+  },
+)
+
+/** 菜单 / 详情 / 插件页打开时不揭示；关掉后重新开始 800ms 计时 */
+watch(
+  () => [ui.actionsOpen, ui.detailOpen, ui.inPluginView] as const,
+  ([, , inView]) => {
+    if (inView) {
+      cancelReveal()
+      revealed.value = false
+      syncWindowChrome()
+      return
+    }
+    if (!canReveal()) {
+      revealed.value = false
+      cancelReveal()
+      return
+    }
+    scheduleReveal()
   },
 )
 
@@ -636,6 +880,11 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
+  const target = event.target as HTMLElement | null
+  // 任意按键都算「动作」：取消本次揭示并重新计时（DESIGN §16.8）。
+  // 键盘操作揭示组里的圆钮除外 —— 按下 Enter 的那一刻把它藏掉就没法触发点击了。
+  if (!target?.closest('[data-shortcut], .settings-btn')) noteActivity()
+
   if (ui.actionsOpen) {
     if (matchChord(event, 'Escape') || matchChord(event, 'Mod+K')) {
       event.preventDefault()
@@ -644,40 +893,56 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
+  // 焦点在按钮 / 链接上：Enter / Space 交给控件自己（别再被下方的「执行结果」抢走）
+  if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a, [role="button"]')) return
+
+  if (matchChord(event, 'Mod+ArrowDown')) {
+    event.preventDefault()
+    setExpanded(true)
+    return
+  }
+  if (matchChord(event, 'Mod+ArrowUp')) {
+    event.preventDefault()
+    setExpanded(false)
+    return
+  }
+
   // 方向键按「格子」移动：↑↓ 同列换行，←→ 逐格
-  if (matchChord(event, 'ArrowDown')) {
+  if (ui.expanded && matchChord(event, 'ArrowDown')) {
     event.preventDefault()
     ui.selected = moveVertical(rows.value, ui.selected, 1)
     return
   }
-  if (matchChord(event, 'ArrowUp')) {
+  if (ui.expanded && matchChord(event, 'ArrowUp')) {
     event.preventDefault()
     ui.selected = moveVertical(rows.value, ui.selected, -1)
     return
   }
-  if (matchChord(event, 'ArrowRight')) {
+  if (ui.expanded && matchChord(event, 'ArrowRight')) {
     event.preventDefault()
     ui.selected = moveItem(rows.value, ui.selected, 1)
     return
   }
-  if (matchChord(event, 'ArrowLeft')) {
+  if (ui.expanded && matchChord(event, 'ArrowLeft')) {
     event.preventDefault()
     ui.selected = moveItem(rows.value, ui.selected, -1)
     return
   }
   if (matchChord(event, 'Tab')) {
+    // 折叠态 / 搜索行内：让原生 Tab 顺序走（输入框 → disclosure → 圆钮 → 设置）
+    if (!ui.expanded || target?.closest('.search-row')) return
     event.preventDefault()
     ui.selected = moveItem(rows.value, ui.selected, event.shiftKey ? -1 : 1)
     return
   }
-  if (event.key === 'Enter') {
+  if (ui.expanded && event.key === 'Enter') {
     // 这里不用 matchChord：⇧/⌘ + Enter 要能命中同一分支
     event.preventDefault()
     if (event.shiftKey || event.metaKey || event.ctrlKey) void runSecondary()
     else void activate(ui.selected)
     return
   }
-  if (matchChord(event, 'Mod+K')) {
+  if (ui.expanded && matchChord(event, 'Mod+K')) {
     event.preventDefault()
     openActionsFromKeyboard()
     return
@@ -687,7 +952,7 @@ function onKeydown(event: KeyboardEvent): void {
     void openSettings()
     return
   }
-  if (matchChord(event, 'Mod+I')) {
+  if (ui.expanded && matchChord(event, 'Mod+I')) {
     if (selectedResult.value?.item.detail) {
       event.preventDefault()
       ui.detailOpen = !ui.detailOpen
@@ -700,7 +965,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** Esc 分步退出：收起二级面板 → 清空输入 → 隐藏窗口 */
+/** Esc 分级（DESIGN §16.6）：关详情 → 清空输入 → 收起面板 → 隐藏窗口 */
 function stepwiseEscape(): void {
   if (ui.detailOpen) {
     ui.detailOpen = false
@@ -709,6 +974,10 @@ function stepwiseEscape(): void {
   if (ui.query) {
     ui.setQuery('')
     searchBox.value?.focus()
+    return
+  }
+  if (ui.expanded) {
+    setExpanded(false)
     return
   }
   void api.hideWindow().catch(() => undefined)
@@ -799,6 +1068,10 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
  */
 async function leavePluginView(): Promise<void> {
   ui.closePluginView()
+  // 插件页返回 = 回到展开态（保留收起前的查询与选中项，DESIGN §16.4）
+  ui.setExpanded(true)
+  syncWindowChrome()
+  scheduleReveal()
   await nextTick()
   searchBox.value?.focus()
 }
@@ -955,10 +1228,17 @@ const defaultHints = computed(() => {
   hints.push({ keys: formatKeys(['Mod+K']), label: '更多' })
   return hints
 })
+
+/** 没有结果时底栏只留状态条，不摆一排用不上的键位提示 */
+const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value : []))
 </script>
 
 <template>
-  <div class="shell" :class="{ 'is-window-hidden': windowHidden }" @mousedown="onPanelMouseDown">
+  <div
+    class="shell"
+    :class="{ 'is-window-hidden': windowHidden, 'is-collapsed': isCollapsed }"
+    @mousedown="onPanelMouseDown"
+  >
     <!-- 顶缘拖拽热区：搜索栏上方那几像素空白，专门用来"按住搬窗口"（无边框窗口没有标题栏） -->
     <div class="drag-strip" data-drag-region />
 
@@ -987,53 +1267,69 @@ const defaultHints = computed(() => {
         ref="searchBox"
         :model-value="ui.query"
         :busy="data.searching"
+        :expanded="ui.expanded"
+        :revealed="revealed"
+        :shortcuts="shortcuts"
+        :placeholder="scopeHint || undefined"
         @update:model-value="ui.setQuery"
         @settings="openSettings"
-      >
-        <template #trailing>
-          <!-- 尺寸被改过才露出：一键忘掉记忆、回到内容自适应的默认形态 -->
-          <ResetSizeButton v-if="canResetSize" @reset="resetWindowSize" />
-          <!-- 窗口隐藏时不轮询：状态条只在"看得见"的时候才有意义 -->
-          <SystemStats :active="!windowHidden" />
-        </template>
-      </SearchBox>
-      <div class="relative flex-1 min-h-0 flex">
-        <ResultGrid
-          v-if="items.length > 0"
-          :rows="rows"
-          :selected-index="ui.selected"
-          :metrics="metrics"
-          :columns="columns"
-          :viewport-height="viewportHeight"
-          :pin-draggable="pinDraggable"
-          :plugin-descriptions="pluginDescriptions"
-          @hover="(index) => (ui.selected = index)"
-          @activate="activate"
-          @context="onContext"
-          @toggle="onToggleGroup"
-          @reorder="onReorder"
-          @measure="onMeasure"
-          @background="focusSearch"
-        />
-        <div v-else class="empty-state flex-1 flex flex-col items-center justify-center gap-2">
-          <span class="empty-state-icon">
-            <IconGlyph name="search" :size="20" />
-          </span>
-          <span class="text-[13px] text-[var(--fg-muted)]">{{
-            ui.query ? `没有匹配「${ui.query}」的结果` : '还没有安装任何插件'
-          }}</span>
-        </div>
+        @toggle-expand="toggleExpanded"
+        @open-shortcut="openShortcut"
+        @activate="onSearchActivate"
+      />
+      <Transition name="motion-panel" :duration="{ enter: 220, leave: 140 }">
+        <div v-if="ui.expanded" class="launcher-panel flex flex-1 min-h-0 flex-col">
+          <div class="relative flex-1 min-h-0 flex">
+            <ResultGrid
+              v-if="items.length > 0"
+              :rows="rows"
+              :selected-index="ui.selected"
+              :metrics="metrics"
+              :columns="columns"
+              :viewport-height="viewportHeight"
+              :pin-draggable="pinDraggable"
+              :plugin-descriptions="pluginDescriptions"
+              @hover="(index) => (ui.selected = index)"
+              @activate="activate"
+              @context="onContext"
+              @toggle="onToggleGroup"
+              @reorder="onReorder"
+              @measure="onMeasure"
+              @background="focusSearch"
+            />
+            <div v-else class="empty-state flex-1 flex flex-col items-center justify-center gap-2">
+              <span class="empty-state-icon">
+                <IconGlyph name="search" :size="40" />
+              </span>
+              <span class="empty-state-title">{{
+                ui.query ? `没有匹配「${ui.query}」的结果` : '还没有安装任何插件'
+              }}</span>
+              <span v-if="ui.query" class="empty-state-text">换个关键词，或检查插件是否已启用</span>
+            </div>
 
-        <Transition name="motion-slide-right" :duration="{ enter: 200, leave: 140 }">
-          <DetailPanel
-            v-if="ui.detailOpen && selectedResult?.item.detail"
-            :title="selectedResult.item.title"
-            :text="selectedResult.item.detail"
-            @close="ui.detailOpen = false"
-          />
-        </Transition>
-      </div>
-      <FooterBar v-if="items.length > 0" :buttons="ui.footer" :default-hints="defaultHints" @action="onFooterAction" />
+            <Transition name="motion-slide-right" :duration="{ enter: 200, leave: 140 }">
+              <DetailPanel
+                v-if="ui.detailOpen && selectedResult?.item.detail"
+                :title="selectedResult.item.title"
+                :text="selectedResult.item.detail"
+                @close="ui.detailOpen = false"
+              />
+            </Transition>
+          </div>
+          <FooterBar
+            :buttons="ui.footer"
+            :default-hints="panelHints"
+            :can-reset-size="canResetSize"
+            @action="onFooterAction"
+            @reset-size="resetWindowSize"
+          >
+            <template #trailing>
+              <!-- 系统状态胶囊：从搜索行移到宿主底栏右侧（DESIGN §7.1 / §15.2） -->
+              <SystemStats :active="!windowHidden" placement="up" />
+            </template>
+          </FooterBar>
+        </div>
+      </Transition>
     </template>
 
     <Transition name="motion-menu" :duration="{ enter: 140, leave: 90 }">
@@ -1060,32 +1356,54 @@ const defaultHints = computed(() => {
     </Transition>
 
     <Transition name="motion-toast" :duration="{ enter: 200, leave: 140 }">
-      <div v-if="ui.toast" class="glass-strong toast fixed bottom-4 left-1/2 -translate-x-1/2 rounded-xl px-3.5 py-2 text-[12px]">
+      <div v-if="ui.toast" class="toast fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 text-[13px]">
         {{ ui.toast }}
       </div>
     </Transition>
 
-    <!-- 四边 / 四角的缩放把手（无边框窗口没有系统边框可抓） -->
-    <WindowResizeHandles @resize-start="onResizeStart" />
+    <!-- 四边 / 四角的缩放把手（无边框窗口没有系统边框可抓）；折叠态固定 64px，不开放缩放 -->
+    <WindowResizeHandles v-if="ui.expanded || ui.inPluginView" @resize-start="onResizeStart" />
   </div>
 </template>
 
 <style scoped>
 
-/* 空态：一块中性底托，避免文字直接悬在壁纸透过的材质上 */
+/* 空态（DESIGN §7.10）：40px 线性图标，不套磁贴；标题 13/500，说明 11.5 */
+.empty-state {
+  max-width: 320px;
+  margin: 0 auto;
+  text-align: center;
+}
+
 .empty-state-icon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-lg);
-  color: var(--fg-muted);
-  background: var(--tile-from);
-  border: 1px solid var(--tile-edge);
+  color: var(--cx-text-quaternary);
+}
+
+.empty-state-title {
+  font-size: var(--cx-text-body);
+  font-weight: 500;
+  color: var(--cx-text-secondary);
+}
+
+.empty-state-text {
+  font-size: var(--cx-text-caption);
+  color: var(--cx-text-tertiary);
 }
 
 .toast {
-  max-width: min(440px, calc(100vw - 40px));
+  z-index: 60;
+  min-height: 36px;
+  max-width: min(480px, calc(100vw - 40px));
+  border-radius: var(--cx-radius-control);
+  border: 1px solid var(--cx-border);
+  background: var(--cx-menu);
+  box-shadow: var(--cx-shadow-menu);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  color: var(--cx-text-primary);
+  font-weight: 500;
   text-align: center;
 }
 </style>

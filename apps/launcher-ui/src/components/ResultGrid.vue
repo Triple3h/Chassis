@@ -254,7 +254,7 @@ onUnmounted(() => hideIntro())
 .grid-row {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols, 7), minmax(0, 1fr));
-  gap: 0 4px;
+  gap: 0 8px;
 }
 
 /* 插件简介：一块抬升的表面，固定定位在格子下方；不遮选中框、不吃指针 */
@@ -264,21 +264,21 @@ onUnmounted(() => hideIntro())
   width: max-content;
   max-width: 300px;
   padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--panel-strong);
-  box-shadow: var(--elev-2);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  color: var(--fg);
-  font-size: 12px;
+  border-radius: var(--cx-radius-control);
+  border: 1px solid var(--cx-border);
+  background: var(--cx-menu);
+  box-shadow: var(--cx-shadow-menu);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  color: var(--cx-text-primary);
+  font-size: var(--cx-text-caption);
   line-height: 1.45;
   pointer-events: none;
 }
 
 .intro-title {
   margin-bottom: 4px;
-  font-size: 12.5px;
+  font-size: var(--cx-text-body);
   font-weight: 500;
 }
 
@@ -289,6 +289,6 @@ onUnmounted(() => hideIntro())
   -webkit-line-clamp: 4;
   line-clamp: 4;
   overflow: hidden;
-  color: var(--fg-muted);
+  color: var(--cx-text-secondary);
 }
 </style>

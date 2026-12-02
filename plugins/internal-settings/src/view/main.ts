@@ -16,6 +16,8 @@ interface ConfigLike {
   theme: 'system' | 'light' | 'dark'
   accent: string
   density: 'comfortable' | 'compact'
+  /** 搜索行右侧固定的插件快捷入口（插件 id，按显示顺序；0–6 个） */
+  pinnedShortcuts: string[]
   historyLimit: number
   historyInSearch: boolean
 }
@@ -109,6 +111,12 @@ const MAX_KEYWORDS = 10
 
 let pluginQuery = ''
 let pluginFilter: PluginFilter = 'all'
+
+// ── 外观 · 快捷入口（搜索行圆钮；DESIGN §15.4）──────────────────
+const MAX_SHORTCUTS = 6
+const RECOMMENDED_SHORTCUTS = ['app-launcher', 'file-search', 'snips']
+let shortcutsAddOpen = false
+let shortcutQuery = ''
 let selectedPluginId: string | null = null
 let installOpen = false
 /** 未落盘的别名编辑（key = `${pluginId}:${command ?? '*'}`） */
@@ -247,6 +255,245 @@ function renderGeneral(): string {
   `
 }
 
+// ── 外观 · 快捷入口：搜索行右侧的固定插件圆钮（0–6 个，可排序）─────
+function shortcutIds(): string[] {
+  return config?.pinnedShortcuts ?? []
+}
+
+function normalizeShortcuts(ids: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of ids) {
+    const id = raw.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    if (out.length >= MAX_SHORTCUTS) break
+  }
+  return out
+}
+
+function saveShortcuts(ids: string[], message = '快捷入口已更新'): void {
+  void patch({ pinnedShortcuts: normalizeShortcuts(ids) }, message)
+}
+
+const SLOT_HANDLE_ICON = `<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="8" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="3" cy="13" r="1.2"/><circle cx="7" cy="13" r="1.2"/></svg>`
+const SLOT_REMOVE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></svg>`
+const SHORTCUT_ADD_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>`
+
+function shortcutLogo(plugin: PluginLike | undefined, size: number): string {
+  if (plugin) return pluginLogo(plugin, size)
+  return `<span class="plogo letter" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.3)}px;font-size:${Math.round(size * 0.42)}px">?</span>`
+}
+
+function renderShortcutSlots(): string {
+  const ids = shortcutIds()
+  if (ids.length === 0) {
+    return '<p class="slot-empty">还没有快捷入口；搜索框会占满整行。</p>'
+  }
+  return ids
+    .map((id, index) => {
+      const plugin = plugins.find((item) => item.id === id)
+      const title = plugin?.title ?? id
+      const note = !plugin ? '已卸载（槽位保留）' : plugin.state === 'disabled' ? '已禁用（槽位保留）' : ''
+      return `<div class="slot-row" role="listitem" data-slot-id="${escapeHtml(id)}" data-slot-index="${index}">
+        <span class="slot-handle" role="button" tabindex="0" aria-label="拖动调整${escapeHtml(title)}的顺序" data-slot-handle="${escapeHtml(id)}">${SLOT_HANDLE_ICON}</span>
+        ${shortcutLogo(plugin, 24)}
+        <span class="slot-text">
+          <span class="slot-name">${escapeHtml(title)}</span>
+          ${note ? `<span class="slot-sub">${note}</span>` : ''}
+        </span>
+        <button type="button" class="slot-remove" data-slot-remove="${escapeHtml(id)}" aria-label="移除${escapeHtml(title)}">${SLOT_REMOVE_ICON}</button>
+      </div>`
+    })
+    .join('')
+}
+
+function renderShortcutAddList(): string {
+  const ids = shortcutIds()
+  const query = shortcutQuery.trim().toLowerCase()
+  const addable = plugins.filter((plugin) => {
+    if (plugin.state !== 'active' && plugin.state !== 'degraded') return false
+    if (ids.includes(plugin.id)) return false
+    if (!query) return true
+    return `${plugin.title} ${plugin.id}`.toLowerCase().includes(query)
+  })
+  if (addable.length === 0) return '<p class="muted shortcut-empty">没有可添加的插件</p>'
+  return addable
+    .map(
+      (plugin) =>
+        `<button type="button" class="shortcut-add-item" data-shortcut-add="${escapeHtml(plugin.id)}">${pluginLogo(plugin, 20)}<span>${escapeHtml(plugin.title)}</span></button>`,
+    )
+    .join('')
+}
+
+function renderShortcutAdd(): string {
+  return `<div class="shortcut-add">
+    <input id="shortcut-add-search" type="text" placeholder="搜索插件…" value="${escapeHtml(shortcutQuery)}" />
+    <div class="shortcut-add-list">${renderShortcutAddList()}</div>
+  </div>`
+}
+
+function renderShortcutsSection(): string {
+  const ids = shortcutIds()
+  const atMax = ids.length >= MAX_SHORTCUTS
+  return `<div class="shortcut-group">
+    <div class="group-head">
+      <h3 class="group-title">快捷入口</h3>
+      <button type="button" class="btn-text" id="shortcuts-reset">恢复推荐</button>
+    </div>
+    <p class="hint">选 0–6 个已启用插件，按顺序显示在搜索框右侧；0 个时搜索框占满整行。</p>
+    <div class="slot-list" role="list" aria-label="已固定的快捷入口">${renderShortcutSlots()}</div>
+    <div class="slot-actions">
+      <button type="button" class="btn" id="addShortcut" ${atMax ? 'disabled' : ''}>${SHORTCUT_ADD_ICON}<span>添加插件</span></button>
+      <span class="slot-limit">${atMax ? '最多 6 个快捷入口' : `已选 ${ids.length} / ${MAX_SHORTCUTS}`}</span>
+    </div>
+    ${shortcutsAddOpen && !atMax ? renderShortcutAdd() : ''}
+  </div>`
+}
+
+function addShortcut(id: string): void {
+  const ids = shortcutIds()
+  if (ids.includes(id)) {
+    toast('该插件已固定')
+    return
+  }
+  if (ids.length >= MAX_SHORTCUTS) {
+    toast('最多 6 个快捷入口')
+    return
+  }
+  shortcutsAddOpen = false
+  shortcutQuery = ''
+  saveShortcuts([...ids, id])
+}
+
+function removeShortcut(id: string): void {
+  saveShortcuts(shortcutIds().filter((item) => item !== id))
+}
+
+// 拖拽排序：HTML5 DnD 在 WebView 里不可靠，改用指针事件（与固定项重排同一套做法）
+interface SlotDrag {
+  id: string
+  startX: number
+  startY: number
+  active: boolean
+  overId: string | null
+}
+
+let slotDrag: SlotDrag | null = null
+
+function onSlotPointerDown(event: PointerEvent): void {
+  const handle = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-slot-handle]')
+  if (!handle) return
+  const row = handle.closest<HTMLElement>('[data-slot-id]')
+  const id = row?.dataset.slotId
+  if (!id) return
+  event.preventDefault()
+  slotDrag = { id, startX: event.clientX, startY: event.clientY, active: false, overId: null }
+  window.addEventListener('pointermove', onSlotPointerMove)
+  window.addEventListener('pointerup', onSlotPointerUp)
+}
+
+function onSlotPointerMove(event: PointerEvent): void {
+  const drag = slotDrag
+  if (!drag) return
+  if (!drag.active) {
+    if (Math.abs(event.clientX - drag.startX) < 4 && Math.abs(event.clientY - drag.startY) < 4) return
+    drag.active = true
+    document.body.style.userSelect = 'none'
+  }
+  const hit = document.elementFromPoint(event.clientX, event.clientY)
+  const row = hit instanceof HTMLElement ? hit.closest<HTMLElement>('[data-slot-id]') : null
+  const overId = row?.dataset.slotId ?? null
+  drag.overId = overId && overId !== drag.id ? overId : null
+  for (const el of panelEl.querySelectorAll<HTMLElement>('[data-slot-id]')) {
+    el.classList.toggle('is-dragging', el.dataset.slotId === drag.id)
+    el.classList.toggle('drop-before', el.dataset.slotId === drag.overId)
+  }
+}
+
+function stopSlotDrag(): void {
+  slotDrag = null
+  document.body.style.userSelect = ''
+  window.removeEventListener('pointermove', onSlotPointerMove)
+  window.removeEventListener('pointerup', onSlotPointerUp)
+  for (const el of panelEl.querySelectorAll<HTMLElement>('[data-slot-id]')) {
+    el.classList.remove('is-dragging', 'drop-before')
+  }
+}
+
+function onSlotPointerUp(): void {
+  const drag = slotDrag
+  stopSlotDrag()
+  if (!drag?.active || !drag.overId) return
+  const ids = shortcutIds()
+  const from = ids.indexOf(drag.id)
+  const to = ids.indexOf(drag.overId)
+  if (from < 0 || to < 0 || from === to) return
+  const next = [...ids]
+  next.splice(from, 1)
+  next.splice(to, 0, drag.id)
+  saveShortcuts(next, '顺序已更新')
+}
+
+function moveShortcut(id: string, delta: number): void {
+  const ids = shortcutIds()
+  const from = ids.indexOf(id)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= ids.length) return
+  const next = [...ids]
+  next.splice(from, 1)
+  next.splice(to, 0, id)
+  saveShortcuts(next, '顺序已更新')
+}
+
+const ACCENT_PRESETS: Array<{ value: string; label: string }> = [
+  { value: '#0A84FF', label: '系统蓝' },
+  { value: '#8E8E93', label: '石墨' },
+  { value: '#30D158', label: '绿' },
+  { value: '#FF375F', label: '粉' },
+  { value: '#FF9F0A', label: '橙' },
+]
+
+/** 分段控件（DESIGN §7.15）：28px 胶囊，一次只选一个 */
+function segmentedHtml(key: string, current: string, options: Array<{ value: string; label: string }>): string {
+  return `<div class="segmented" role="group">${options
+    .map(
+      (option) =>
+        `<button type="button" data-seg="${escapeHtml(key)}" data-seg-value="${escapeHtml(option.value)}" aria-pressed="${
+          option.value === current
+        }">${escapeHtml(option.label)}</button>`,
+    )
+    .join('')}</div>`
+}
+
+/** 主题色板：5 个预设 + 一个自定义取色器（当前值不在预设里时落在自定义上） */
+function renderAccentSwatches(current: string): string {
+  const value = current.toUpperCase()
+  const preset = ACCENT_PRESETS.some((item) => item.value.toUpperCase() === value)
+  const presets = ACCENT_PRESETS.map(
+    (item) => `<div class="swatch-item">
+      <button type="button" class="swatch" role="radio" aria-checked="${
+        item.value.toUpperCase() === value
+      }" aria-label="${escapeHtml(item.label)}" data-accent="${escapeHtml(item.value)}" style="background:${escapeHtml(
+        item.value,
+      )}"></button>
+      <span class="swatch-name">${escapeHtml(item.label)}</span>
+    </div>`,
+  ).join('')
+  return `<div class="swatches" role="radiogroup" aria-label="主题色">${presets}
+    <div class="swatch-item">
+      <label class="swatch swatch--custom" aria-checked="${!preset}" title="自定义颜色" style="${
+        !preset ? `background:${escapeHtml(current)}` : ''
+      }">
+        <span class="swatch-plus" ${!preset ? 'hidden' : ''}>+</span>
+        <input id="accent" type="color" value="${escapeHtml(current)}" aria-label="自定义主题色" />
+      </label>
+      <span class="swatch-name">自定义</span>
+    </div>
+  </div>`
+}
+
 function renderAppearance(): string {
   const c = config
   if (!c) return '<p class="muted">加载中…</p>'
@@ -254,7 +501,7 @@ function renderAppearance(): string {
     <h2>外观</h2>
     <div class="row">
       <div class="label">主题</div>
-      ${selectHtml('theme', c.theme, [
+      ${segmentedHtml('theme', c.theme, [
         { value: 'system', label: '跟随系统' },
         { value: 'light', label: '浅色' },
         { value: 'dark', label: '深色' },
@@ -262,15 +509,16 @@ function renderAppearance(): string {
     </div>
     <div class="row">
       <div class="label">主题色</div>
-      <input id="accent" type="color" value="${escapeHtml(c.accent)}" />
+      ${renderAccentSwatches(c.accent)}
     </div>
     <div class="row">
       <div class="label">结果密度</div>
-      ${selectHtml('density', c.density, [
+      ${segmentedHtml('density', c.density, [
         { value: 'comfortable', label: '宽松' },
         { value: 'compact', label: '紧凑' },
       ])}
     </div>
+    ${renderShortcutsSection()}
   `
 }
 
@@ -332,12 +580,12 @@ function stateDot(state: string): string {
  * 插件 logo 磁贴：清单 `icon`（内置字典名，兼容 lucide 命名）→ 内置图标表；
  * `data:` / `http(s):` 直接当图片画。
  *
- * 观感与宿主结果网格一致（`IconGlyph.vue`：圆角 = 30% 边长、玻璃磁贴、字形占 54%）。
+ * 观感与宿主结果网格一致（`IconGlyph.vue`：圆角 = 22.5% 边长、中性磁贴、字形占 54%）。
  * 画不出来的（没有 icon、名字不在表里、插件内相对路径的图标 —— iframe 的 CSP 只放行 self，
  * 够不到别的插件端口）退回首字母磁贴，不留下空位。
  */
 function pluginLogo(plugin: PluginLike, size: number): string {
-  const box = `width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.3)}px`
+  const box = `width:${size}px;height:${size}px;border-radius:${Math.round(size * 0.225 * 10) / 10}px`
   const icon = plugin.icon
   if (icon && /^(https?:|data:)/.test(icon)) {
     return `<span class="plogo" style="${box}"><img src="${escapeHtml(icon)}" alt="" draggable="false" /></span>`
@@ -1425,6 +1673,20 @@ function onSelectMenuKey(event: KeyboardEvent, menu: HTMLElement): void {
 
 function onPanelClick(event: Event): void {
   const node = event.target as HTMLElement
+  // 外观：分段控件与主题色板
+  const seg = node.closest<HTMLElement>('[data-seg]')
+  if (seg?.dataset.seg && seg.dataset.segValue) {
+    const value = seg.dataset.segValue
+    if (seg.dataset.seg === 'theme') void patch({ theme: value })
+    else if (seg.dataset.seg === 'density') void patch({ density: value })
+    return
+  }
+  const accent = node.closest<HTMLElement>('[data-accent]')
+  if (accent?.dataset.accent) {
+    document.documentElement.style.setProperty('--accent', accent.dataset.accent)
+    void patch({ accent: accent.dataset.accent })
+    return
+  }
   // 自绘下拉的开合与落值（触发器不在列表项里，放最前面最保险）
   const lselectTrigger = node.closest<HTMLElement>('.lselect-trigger')
   if (lselectTrigger) {
@@ -1439,6 +1701,30 @@ function onPanelClick(event: Event): void {
   if (lselectOption) {
     const root = lselectOption.closest<HTMLElement>('.lselect')
     if (root) pickSelectOption(root, lselectOption)
+    return
+  }
+  // 快捷入口：恢复推荐 / 添加面板 / 增删
+  if (node.closest('#shortcuts-reset')) {
+    shortcutsAddOpen = false
+    shortcutQuery = ''
+    saveShortcuts([...RECOMMENDED_SHORTCUTS], '已恢复推荐快捷入口')
+    return
+  }
+  if (node.closest('#addShortcut')) {
+    shortcutsAddOpen = !shortcutsAddOpen
+    shortcutQuery = ''
+    render()
+    if (shortcutsAddOpen) panelEl.querySelector<HTMLInputElement>('#shortcut-add-search')?.focus()
+    return
+  }
+  const addShortcutItem = node.closest<HTMLElement>('[data-shortcut-add]')
+  if (addShortcutItem?.dataset.shortcutAdd) {
+    addShortcut(addShortcutItem.dataset.shortcutAdd)
+    return
+  }
+  const shortcutRemove = node.closest<HTMLElement>('[data-slot-remove]')
+  if (shortcutRemove?.dataset.slotRemove) {
+    removeShortcut(shortcutRemove.dataset.slotRemove)
     return
   }
   // 详情分页：只重建右侧详情，并把滚动位置拉回顶部（否则切到短页会看到一片空白）
@@ -1516,8 +1802,19 @@ function onPanelClick(event: Event): void {
 }
 
 function onPanelKeydown(event: KeyboardEvent): void {
-  // 自绘下拉：菜单内导航 / 触发器上按方向键或回车打开
   const target = event.target as HTMLElement
+  // 快捷入口的拖拽把手：↑ / ↓ 移动顺序（与设置页的「拖拽排序」等价）
+  const slotHandle = target.closest<HTMLElement>('[data-slot-handle]')
+  if (slotHandle?.dataset.slotHandle && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    event.preventDefault()
+    const id = slotHandle.dataset.slotHandle
+    moveShortcut(id, event.key === 'ArrowUp' ? -1 : 1)
+    window.requestAnimationFrame(() => {
+      panelEl.querySelector<HTMLElement>(`[data-slot-handle="${id}"]`)?.focus()
+    })
+    return
+  }
+  // 自绘下拉：菜单内导航 / 触发器上按方向键或回车打开
   const menu = target.closest<HTMLElement>('.lselect-menu')
   if (menu) {
     onSelectMenuKey(event, menu)
@@ -1582,6 +1879,12 @@ function onPanelKeydown(event: KeyboardEvent): void {
 
 function onPanelInput(event: Event): void {
   const target = event.target as HTMLElement
+  if (target.id === 'shortcut-add-search') {
+    shortcutQuery = (target as HTMLInputElement).value
+    const list = panelEl.querySelector('.shortcut-add-list')
+    if (list) list.innerHTML = renderShortcutAddList()
+    return
+  }
   if (target.id !== 'plugin-search') return
   pluginQuery = (target as HTMLInputElement).value
   // 只刷新列表：输入框本身不重建，光标与焦点都保住
@@ -1701,10 +2004,19 @@ async function boot(): Promise<void> {
 }
 
 // 委托绑定只做一次（panelEl 常驻，render 只替换它的 innerHTML）
+// 设置页顶栏的「插件管理」快捷入口：静态节点，只绑一次
+document.querySelector<HTMLElement>('.page-action[data-quick]')?.addEventListener('click', (event) => {
+  const quick = (event.currentTarget as HTMLElement).dataset.quick
+  if (!quick) return
+  activeTab = quick as TabId
+  render()
+})
+
 panelEl.addEventListener('click', onPanelClick)
 panelEl.addEventListener('keydown', onPanelKeydown)
 panelEl.addEventListener('input', onPanelInput)
 panelEl.addEventListener('focusout', onPanelFocusOut)
+panelEl.addEventListener('pointerdown', onSlotPointerDown)
 
 // 自绘下拉的外围收口：点面板外任意处、任意容器滚动时都关掉菜单
 document.addEventListener('click', (event) => {

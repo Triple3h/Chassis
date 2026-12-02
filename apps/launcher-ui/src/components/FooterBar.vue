@@ -33,7 +33,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="footer-bar flex items-center gap-3 px-4 h-[36px] text-[11.5px] text-[var(--fg-muted)]">
+  <div class="footer-bar flex items-center gap-3 px-3 h-[32px] text-[10.5px] text-[var(--cx-text-tertiary)]">
     <!-- 退出入口：与插件自己的按钮之间留一道竖线，别让「返回」混进主要动作里被误点 -->
     <template v-if="back">
       <div class="flex items-center gap-1.5">
@@ -69,6 +69,7 @@ const emit = defineEmits<{
         <span v-for="key in hint.keys" :key="key" class="kbd">{{ key }}</span>
         <span>{{ hint.label }}</span>
       </span>
+      <slot name="trailing" />
     </div>
   </div>
 </template>
@@ -76,7 +77,8 @@ const emit = defineEmits<{
 <style scoped>
 /* 底栏是面板的下边缘：一条发丝线，不铺底 */
 .footer-bar {
-  border-top: 1px solid var(--border);
+  flex: none;
+  border-top: 1px solid var(--cx-border-soft);
 }
 
 .footer-btn {
@@ -99,32 +101,27 @@ const emit = defineEmits<{
   background: var(--sel);
 }
 
-/* 退出入口刻意比同排的按钮重一档：描边 + 玻璃底 + 更亮的文字，
-   它必须一眼看出"能点"，而不是又一条提示文字 */
+/* 返回是宿主自己的入口：平面文字 + hover 底，不抢插件动作的重量 */
 .footer-back {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border-radius: var(--radius-sm);
-  padding: 2px 8px;
-  color: var(--fg);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
+  padding: 2px 6px;
+  color: var(--cx-text-secondary);
   transition:
-    background-color var(--motion-instant) var(--motion-ease-move),
-    border-color var(--motion-instant) var(--motion-ease-move),
-    color var(--motion-instant) var(--motion-ease-move);
+    background-color var(--cx-dur-fast) var(--cx-ease-standard),
+    color var(--cx-dur-fast) var(--cx-ease-standard);
 }
 
 .footer-back:hover {
-  color: var(--color-accent);
-  background: var(--sel);
-  border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  color: var(--cx-text-primary);
+  background: var(--cx-control-hover);
 }
 
 .footer-back:active {
-  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  background: var(--cx-control-active);
 }
 
 .footer-sep {

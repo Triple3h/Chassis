@@ -21,12 +21,12 @@ defineProps<{
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-2 px-6 py-10 text-center">
+  <div class="flex flex-col items-center gap-2 px-6 py-8 text-center">
     <slot name="icon">
-      <UiIcon v-if="icon" :name="icon" :size="24" class="text-faint" />
+      <UiIcon v-if="icon" :name="icon" :size="40" class="text-[var(--cx-text-quaternary)]" />
     </slot>
-    <p class="text-[12.5px] text-muted">{{ title }}</p>
-    <p v-if="hint" class="max-w-[340px] text-[11px] leading-4 text-muted">{{ hint }}</p>
+    <p class="text-[13px] font-medium text-[var(--cx-text-secondary)]">{{ title }}</p>
+    <p v-if="hint" class="max-w-[320px] text-[11.5px] leading-4 text-[var(--cx-text-tertiary)]">{{ hint }}</p>
     <div v-if="$slots.actions" class="mt-1.5 flex items-center gap-1.5">
       <slot name="actions" />
     </div>

@@ -16,7 +16,9 @@ import { api, type SystemStats } from '../lib/api'
  * 自绘悬浮面板按「进程分解 / 整机对照」两张表排版，颜色 / 字体 / 间距全部吃 DESIGN 令牌，
  * 宽度按视口自适应（窗口被拉窄时收窄，最多占满一行）。
  */
-const props = defineProps<{ active: boolean }>()
+const props = withDefaults(defineProps<{ active: boolean; placement?: 'up' | 'down' }>(), {
+  placement: 'down',
+})
 
 const REFRESH_MS = 3000
 const stats = ref<SystemStats | null>(null)
@@ -131,14 +133,14 @@ function formatBytes(bytes: number): string {
   <div v-if="stats" class="stats" @mouseenter="showSoon" @mouseleave="hideSoon">
     <div class="stats-chip" role="img" :aria-label="chipLabel">
       <span class="stats-item">CPU {{ cpuText }}</span>
-      <span class="stats-sep" />
-      <span class="stats-item">内存 {{ memText }}</span>
+      <span class="stats-sep">·</span>
+      <span class="stats-item">MEM {{ memText }}</span>
     </div>
 
     <Transition name="motion-menu" :duration="{ enter: 140, leave: 90 }">
       <!-- @mousedown.stop：面板落在搜索栏这一行里（父级是 data-drag-region），
            不拦住的话按住面板会变成"拖窗口"——表格里的文字就没法选了 -->
-      <div v-if="open" class="stats-anchor" role="tooltip" aria-hidden="true" @mousedown.stop>
+      <div v-if="open" class="stats-anchor" :class="{ up: placement === 'up' }" role="tooltip" aria-hidden="true" @mousedown.stop>
         <div class="stats-panel">
           <div class="stats-head">
             <span class="stats-title">启动台占用</span>
@@ -220,32 +222,33 @@ function formatBytes(bytes: number): string {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--fg-muted);
-  background: var(--panel-2);
-  font-size: 11.5px;
+  border: 0;
+  color: var(--cx-text-tertiary);
+  background: transparent;
+  font-size: var(--cx-text-micro);
+  font-family: var(--cx-font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
   transition:
-    color var(--motion-instant) var(--motion-ease-move),
-    background-color var(--motion-instant) var(--motion-ease-move);
+    color var(--cx-dur-fast) var(--cx-ease-standard),
+    background-color var(--cx-dur-fast) var(--cx-ease-standard);
 }
 
-.stats-chip:hover {
-  color: var(--fg);
-  background: var(--hover);
+.stats-chip:hover,
+.stats-chip:focus-visible {
+  color: var(--cx-text-primary);
+  background: var(--cx-control-hover);
 }
 
 .stats-sep {
-  width: 1px;
-  height: 10px;
-  background: var(--border);
+  color: var(--cx-text-quaternary);
 }
 
 /* ── 悬浮面板 ────────────────────────────────────────────────
@@ -258,6 +261,15 @@ function formatBytes(bytes: number): string {
   z-index: 50;
   padding-top: 8px;
   --motion-origin: top right; /* 从状态条那一角长出来（.motion-menu-* 消费） */
+}
+
+/* 底栏里的状态条：面板向上弹（向下会出窗口） */
+.stats-anchor.up {
+  top: auto;
+  bottom: 100%;
+  padding-top: 0;
+  padding-bottom: 8px;
+  --motion-origin: bottom right;
 }
 
 .stats-panel {

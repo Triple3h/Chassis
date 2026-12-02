@@ -16,22 +16,27 @@ export interface GridMetrics {
 }
 
 export const GRID_METRICS: Record<'comfortable' | 'compact', GridMetrics> = {
-  comfortable: { icon: 36, name: 12, itemHeight: 88 },
-  compact: { icon: 30, name: 11, itemHeight: 80 },
+  comfortable: { icon: 48, name: 12, itemHeight: 88 },
+  compact: { icon: 40, name: 11, itemHeight: 80 },
 }
 
-export const GRID_HEADER_HEIGHT = 32
+export const GRID_HEADER_HEIGHT = 28
 /** 左右内边距（列表容器 px-3） */
 export const GRID_PADDING_X = 12
-/** 上下内边距（列表容器 py-1.5） */
-export const GRID_PADDING_Y = 12
+/** 上下内边距（列表容器 py-2，DESIGN §7.4） */
+export const GRID_PADDING_Y = 8
 /** 每格最小宽度：列数由容器宽度除以它得出 */
-export const GRID_MIN_CELL = 92
-export const GRID_MAX_COLUMNS = 9
-export const SEARCH_BAR_HEIGHT = 58
-export const FOOTER_HEIGHT = 36
-export const MIN_WINDOW_HEIGHT = 320
-export const MAX_WINDOW_HEIGHT = 640
+export const GRID_MIN_CELL = 90
+export const GRID_MAX_COLUMNS = 7
+/** 搜索行：56px 胶囊 + 上下各 4px（折叠态窗口就是这一行） */
+export const SEARCH_BAR_HEIGHT = 64
+export const FOOTER_HEIGHT = 32
+/** 折叠态窗口高度（与展开态共用同一条顶边） */
+export const COLLAPSED_HEIGHT = 64
+export const MIN_WINDOW_HEIGHT = 220
+export const MAX_WINDOW_HEIGHT = 560
+/** 面板内容与窗口边缘之间的呼吸空间（展开态额外高度） */
+export const PANEL_PADDING = 12
 
 /** 折叠时保留的行数；0 = 不折叠 */
 const COLLAPSE_ROWS: Record<ResultGroup, number> = { pinned: 1, best: 3, recent: 2, plugins: 2 }
@@ -93,12 +98,12 @@ export function buildSections(input: BuildSectionsInput): GridSection[] {
 
   if (query) {
     // 有输入：固定命中 → 最佳匹配 → 最近命中（requirements §3.2）
-    push('pinned', '已固定', input.pinned)
+    push('pinned', '常用', input.pinned)
     push('best', '最佳匹配', input.best)
     push('recent', '最近使用', input.recent)
   } else {
     // 空输入 = 启动台首页：固定项在最上，下面是全部插件（按最近打开倒序，内核已排好）
-    push('pinned', '已固定', input.pinned)
+    push('pinned', '常用', input.pinned)
     push('plugins', '已安装插件', input.plugins)
   }
   return out

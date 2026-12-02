@@ -12,7 +12,8 @@ use tauri_runtime::ResizeDirection;
 
 /// 内容自适应的宽度（`window.setHeight` 固定用它）与高度钳制
 pub const DEFAULT_WIDTH: f64 = 720.0;
-pub const MIN_HEIGHT: f64 = 320.0;
+/// 折叠态只有一行搜索（64px），高度下限必须允许它；展开态的下限由 UI 自己保证
+pub const MIN_HEIGHT: f64 = 64.0;
 pub const MAX_HEIGHT: f64 = 640.0;
 
 // 注：用户记忆几何（`window.setBounds`）的钳制在**内核**（`config.rs` 的
@@ -387,6 +388,31 @@ pub fn restore_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> 
     mark_bounds_established();
     log("[window] restore_bounds 已应用（跨重启恢复窗口几何）");
     Ok(json!({ "applied": true }))
+}
+
+/// 窗口系统投影开关：折叠态窗口层完全透明，系统投影会沿 720×64 的矩形画一圈黑边 ——
+/// 与「无壳」冲突，所以折叠态关掉、展开态恢复。
+pub fn set_shadow(app: &AppHandle, params: &Value) -> Result<Value, String> {
+    let window = main_window(app)?;
+    let enabled = params
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "enabled 必填（布尔）".to_string())?;
+    // Windows：Tauri 的 shadow(true) 会给无边框透明窗口描 1px 白边（构建期就刻意关掉了），
+    // 这里保持关闭；折叠态的「无壳」只靠 CSS 组件投影。macOS 才真的切系统投影。
+    #[cfg(target_os = "macos")]
+    {
+        window.set_shadow(enabled).map_err(|err| err.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.set_shadow(false).map_err(|err| err.to_string())?;
+        if enabled {
+            log("[window] set_shadow(true) ignored on this platform（无边框透明窗口不启用系统投影）");
+        }
+    }
+    log(&format!("[window] set_shadow {enabled}"));
+    Ok(json!({ "enabled": enabled }))
 }
 
 pub fn set_height(app: &AppHandle, params: &Value) -> Result<Value, String> {

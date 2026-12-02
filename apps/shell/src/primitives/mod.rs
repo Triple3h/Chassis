@@ -34,6 +34,7 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
         // 内核启动时的跨重启恢复（**通知**：无 id、无应答）：壳只在窗口隐藏时应用
         "window.restoreBounds" => Outcome::Now(window::restore_bounds(app, params)),
         "window.setHeight" => Outcome::Now(window::set_height(app, params)),
+        "window.setShadow" => Outcome::Now(window::set_shadow(app, params)),
         "window.startDragging" => Outcome::Now(window::start_dragging(app)),
         "window.startResizeDragging" => Outcome::Now(window::start_resize_dragging(app, params)),
 

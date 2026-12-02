@@ -28,13 +28,13 @@ function sections(overrides: Partial<BuildSectionsInput>): ReturnType<typeof bui
   return buildSections({ query: '', pinned: [], best: [], recent: [], plugins: [], columns: 7, expanded, ...overrides })
 }
 
-test('空输入：已固定 + 已安装插件（最近使用不再占行）', () => {
+test('空输入：常用 + 已安装插件（最近使用不再占行）', () => {
   const out = sections({
     pinned: [makeResult('totp:totp:pin', '双重验证码')],
     plugins: [makeResult('host-manager:hosts:entry', 'Hosts 管家'), makeResult('todo:todo:entry', 'ToDo 待办')],
     recent: [makeResult('app-launcher:item:recent', '上次用过的文件')],
   })
-  assertEqual(out.map((section) => section.label).join(' | '), '已固定 | 已安装插件')
+  assertEqual(out.map((section) => section.label).join(' | '), '常用 | 已安装插件')
   assertEqual(out[1]?.items.length, 2, '插件顺序由内核给（最近打开倒序），UI 不再重排')
   assertEqual(out[1]?.group, 'plugins')
 })
@@ -47,7 +47,7 @@ test('有输入：最佳匹配 + 最近使用命中都在，插件分区不出�
     recent: [makeResult('totp:totp:recent', '双重验证码')],
     plugins: [makeResult('totp:totp:entry', '双重验证码')],
   })
-  assertEqual(out.map((section) => section.label).join(' | '), '已固定 | 最佳匹配 | 最近使用')
+  assertEqual(out.map((section) => section.label).join(' | '), '常用 | 最佳匹配 | 最近使用')
 })
 
 test('插件超过两行折叠，展开后全给', () => {

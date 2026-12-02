@@ -24,7 +24,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKey, true))
 onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 
-const widthClass = { sm: 'max-w-[380px]', md: 'max-w-[520px]', wide: 'max-w-[720px]' }[props.size]
+const widthClass = { sm: 'max-w-[360px]', md: 'max-w-[480px]', wide: 'max-w-[640px]' }[props.size]
 </script>
 
 <!--
@@ -34,26 +34,26 @@ const widthClass = { sm: 'max-w-[380px]', md: 'max-w-[520px]', wide: 'max-w-[720
 -->
 <template>
   <Transition name="launcher-mask" appear :duration="{ enter: 200, leave: 140 }">
-    <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/45 p-4" @click.self="emit('close')">
+    <div class="fixed inset-0 z-40 flex items-center justify-center bg-[var(--cx-scrim)] p-4 backdrop-blur-[12px]" @click.self="emit('close')">
       <div
-        class="launcher-dialog-pop launcher-glass-strong flex max-h-[86vh] w-full flex-col overflow-hidden rounded-xl"
+        class="launcher-dialog-pop flex max-h-[80vh] w-full flex-col overflow-hidden rounded-[16px] border border-[var(--cx-border)] bg-[var(--cx-panel)] shadow-[var(--cx-shadow-overlay)]"
         :class="widthClass"
       >
-        <header class="flex items-start gap-2 border-b border-line px-4 py-3">
+        <header class="flex items-start gap-2 border-b border-[var(--cx-border-soft)] px-5 py-4">
           <div class="min-w-0 flex-1">
-            <div class="truncate text-[13.5px] font-semibold">{{ title }}</div>
-            <div v-if="subtitle" class="mt-0.5 text-[11.5px] text-muted">{{ subtitle }}</div>
+            <div class="truncate text-[15px] font-semibold text-[var(--cx-text-primary)]">{{ title }}</div>
+            <div v-if="subtitle" class="mt-0.5 text-[11.5px] text-[var(--cx-text-tertiary)]">{{ subtitle }}</div>
           </div>
           <button class="launcher-btn ghost" title="关闭" @click="emit('close')">
             <UiIcon name="close" :size="14" />
           </button>
         </header>
 
-        <div class="launcher-scroll flex-1 px-4 py-3">
+        <div class="launcher-scroll flex-1 px-5 py-4">
           <slot />
         </div>
 
-        <footer v-if="$slots.footer" class="flex items-center gap-2 border-t border-line px-4 py-2.5">
+        <footer v-if="$slots.footer" class="flex items-center gap-2 border-t border-[var(--cx-border-soft)] px-5 py-3">
           <slot name="footer" />
         </footer>
       </div>

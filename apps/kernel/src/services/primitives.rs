@@ -301,6 +301,12 @@ impl Primitives {
         Ok(())
     }
 
+    /// 折叠态无壳：关掉系统窗口投影（透明的 720×64 窗口若保留投影，会沿矩形画出黑边）。
+    pub async fn set_shadow(&self, enabled: bool) -> Result<()> {
+        self.link.request("window.setShadow", Some(json!({ "enabled": enabled }))).await?;
+        Ok(())
+    }
+
     /// 窗口当前几何（UI 落盘「窗口几何记忆」时读它）。**问不到就返回 `None`** ——
     /// 半份几何绝不能拿去落盘 / 恢复（会把窗口设到诡异的位置或大小）。
     pub async fn window_bounds(&self) -> Option<WindowGeometry> {
