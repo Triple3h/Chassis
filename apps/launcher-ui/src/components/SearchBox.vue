@@ -191,7 +191,7 @@ defineExpose({ focus, input })
 }
 
 /* 亮色下壁纸本来就亮：白色玻璃要更实、投影要更轻，否则胶囊边缘会拖出一圈脏灰 */
-:global([data-theme='light']) .search.is-collapsed {
+:global([data-theme='light'] .search.is-collapsed) {
   background: rgba(255, 255, 255, 0.66);
   border-color: rgba(0, 0, 0, 0.1);
   box-shadow:
@@ -199,7 +199,7 @@ defineExpose({ focus, input })
     0 1px 4px rgba(0, 0, 0, 0.06);
 }
 
-:global([data-theme='light']) .search.is-collapsed:hover {
+:global([data-theme='light'] .search.is-collapsed:hover) {
   border-color: rgba(0, 0, 0, 0.16);
 }
 
@@ -418,7 +418,7 @@ defineExpose({ focus, input })
 
 /* 折叠态无壳：胶囊是玻璃时，圆钮也必须是玻璃（选择器跟随 .search 的状态没有父子关系，
    所以用 :has 不可靠 —— 由 App 在根节点挂 data-collapsed，统一从这里覆盖） */
-:global(.shell.is-collapsed) .pin-btn {
+:global(.shell.is-collapsed .pin-btn) {
   background: rgba(255, 255, 255, 0.11);
   -webkit-backdrop-filter: blur(16px) saturate(160%);
   backdrop-filter: blur(16px) saturate(160%);
@@ -427,18 +427,40 @@ defineExpose({ focus, input })
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
 }
 
-:global(.shell.is-collapsed) .pin-btn:hover {
+:global(.shell.is-collapsed .pin-btn:hover) {
   background: rgba(255, 255, 255, 0.15);
   border-color: rgba(255, 255, 255, 0.24);
   color: rgba(255, 255, 255, 0.96);
 }
 
-:global(.shell.is-collapsed) .pin-btn:active {
+:global(.shell.is-collapsed .pin-btn:active) {
   background: rgba(255, 255, 255, 0.2);
 }
 
-:global(.shell.is-collapsed) .settings-btn {
+:global(.shell.is-collapsed .settings-btn) {
   color: rgba(255, 255, 255, 0.62);
+}
+
+/* 亮色折叠态圆钮：同玻璃配方，但用深色描边与轻投影 */
+:global([data-theme='light'] .shell.is-collapsed .pin-btn) {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: var(--cx-text-secondary);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+
+:global([data-theme='light'] .shell.is-collapsed .pin-btn:hover) {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(0, 0, 0, 0.16);
+  color: var(--cx-text-primary);
+}
+
+:global([data-theme='light'] .shell.is-collapsed .pin-btn:active) {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+:global([data-theme='light'] .shell.is-collapsed .settings-btn) {
+  color: var(--cx-text-tertiary);
 }
 
 @media (prefers-reduced-motion: reduce) {
