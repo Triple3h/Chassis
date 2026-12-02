@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.22] - 2026-12-02
+
+### Changed
+
+- 折叠态窗口真正透明：WebView 不再画灰色页面底，深色壁纸上只保留搜索胶囊与投影；同时保留 0.1.21 的亮色轻投影与无系统投影。
+
 ## [0.1.21] - 2026-12-02
 
 ### Changed
