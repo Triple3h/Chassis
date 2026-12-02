@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.13] - 2026-12-02
+
+### Changed
+
+- 新增 pinnedShortcuts 配置、window.setShadow 转发与 64px 折叠高度；配合 App 0.1.20 的 Spotlight 折叠搜索行。
+
 ## [0.1.11] - 2026-11-27
 
 ### Added
