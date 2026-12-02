@@ -1,0 +1,2199 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Chassis — 设置</title>
+    <link rel="icon" href="data:," />
+
+    <style>
+      /* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+         Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+         Native hidden and closed-dialog states take precedence over component display rules. */
+      @layer od-layout {
+        [hidden]:not([hidden="until-found" i]) { display: none !important; }
+        dialog:not([open]) { display: none !important; }
+
+        :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+        /* containers */
+        .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+        .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+        .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+        .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+        .od-fill    { flex: 1 1 0; min-width: 0; }
+        .od-fixed   { flex: none; }
+        .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+        /* stacked information: each piece is its own line — never sibling inline spans */
+        .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+        :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+        .od-tile { display: grid; grid-template-rows: auto 1fr; }
+        :where(.od-tile) > :where(*) { display: block; }
+
+        /* media keeps its intrinsic ratio by default; never a distorted or cropped
+           cover by accident. height:auto lets the ratio win over an <img height="…">
+           attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+           AND add .od-media-cover together (per the core rule, only where a crop is
+           deliberate — tile thumbs, decorative fills — never on full-frame content). */
+        .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+        .od-media-cover { object-fit: cover; }
+
+        /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+        .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+        /* data text only — authored copy is rewritten to its budget instead */
+        .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+        .od-clamp-2 { -webkit-line-clamp: 2; }
+        .od-clamp-3 { -webkit-line-clamp: 3; }
+        .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+        .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+        .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+        /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+        .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+        .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+        /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+        .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+                   padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+        .od-rail::-webkit-scrollbar { display: none; }
+        :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+        :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+        .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+        .od-touch  { min-width: 44px; min-height: 44px; }
+      }
+      :root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+      /* /OD-LAYOUT-PRIMITIVES v1 */
+
+      /* ── Tokens ─────────────────────────────────────────────────── */
+      :root {
+        --cx-font-ui:
+          -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+          "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+        --cx-font-display:
+          "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+          "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+        --cx-font-mono:
+          "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+          Menlo, Consolas, monospace;
+
+        --cx-text-display: 22px;
+        --cx-text-title: 17px;
+        --cx-text-subhead: 15px;
+        --cx-text-body: 13px;
+        --cx-text-label: 12px;
+        --cx-text-caption: 11.5px;
+        --cx-text-section: 11px;
+        --cx-text-micro: 10.5px;
+        --cx-text-mono: 12px;
+
+        --cx-space-1: 4px;
+        --cx-space-2: 8px;
+        --cx-space-3: 12px;
+        --cx-space-4: 16px;
+        --cx-space-5: 20px;
+        --cx-space-6: 24px;
+        --cx-space-8: 32px;
+        --cx-space-10: 40px;
+        --cx-space-12: 48px;
+        --cx-space-16: 64px;
+
+        --cx-radius-window: 24px;
+        --cx-radius-panel: 16px;
+        --cx-radius-menu: 14px;
+        --cx-radius-control: 10px;
+        --cx-radius-capsule: 999px;
+        --cx-icon-tile-ratio: 0.225;
+
+        --cx-window-width: 720px;
+        --cx-window-padding: 20px;
+        --cx-search-height: 56px;
+        --cx-grid-columns: 7;
+        --cx-grid-gap: 8px;
+        --cx-cell-height: 76px;
+        --cx-icon-result: 48px;
+        --cx-icon-compact: 44px;
+        --cx-topbar-height: 44px;
+        --cx-toolbar-height: 36px;
+        --cx-footer-height: 32px;
+        --cx-detail-width: 320px;
+        --cx-plugin-min-width: 720px;
+        --cx-plugin-min-height: 560px;
+        --cx-plugin-rec-width: 960px;
+        --cx-plugin-rec-height: 680px;
+        --cx-plugin-max-width: 1100px;
+
+        --cx-focus-width: 2px;
+        --cx-focus-offset: 2px;
+        --cx-hit-min: 28px;
+
+        --cx-dur-fast: 140ms;
+        --cx-dur-base: 180ms;
+        --cx-dur-slow: 220ms;
+        --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+        --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+        --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+      }
+
+      :root[data-theme="dark"] {
+        --cx-window: rgba(22, 22, 24, 0.72);
+        --cx-window-tint: rgba(255, 255, 255, 0.05);
+        --cx-panel: #1c1c1e;
+        --cx-panel-raised: #2c2c2e;
+        --cx-menu: rgba(40, 40, 44, 0.82);
+        --cx-control: rgba(255, 255, 255, 0.08);
+        --cx-control-hover: rgba(255, 255, 255, 0.12);
+        --cx-control-active: rgba(255, 255, 255, 0.16);
+        --cx-border: rgba(255, 255, 255, 0.10);
+        --cx-border-strong: rgba(255, 255, 255, 0.20);
+        --cx-border-soft: rgba(255, 255, 255, 0.06);
+        --cx-hover: rgba(255, 255, 255, 0.04);
+        --cx-selection: rgba(255, 255, 255, 0.08);
+        --cx-selection-strong: rgba(10, 132, 255, 0.60);
+        --cx-text-primary: rgba(255, 255, 255, 0.96);
+        --cx-text-secondary: rgba(235, 235, 245, 0.66);
+        --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+        --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+        --cx-accent: #0a84ff;
+        --cx-accent-hover: #2e9bff;
+        --cx-accent-active: #0070d8;
+        --cx-accent-ink: #4aa5ff;
+        --cx-accent-fg: #ffffff;
+        --cx-success: #4cb782;
+        --cx-warn: #e0a23c;
+        --cx-danger: #e5645a;
+        --cx-danger-bg: rgba(229, 100, 90, 0.15);
+        --cx-scrim: rgba(0, 0, 0, 0.36);
+        --cx-glass-blur: 20px;
+        --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+        --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+        --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+        color-scheme: dark;
+      }
+
+      :root,
+      :root[data-theme="light"] {
+        --cx-window: rgba(246, 246, 248, 0.80);
+        --cx-window-tint: rgba(255, 255, 255, 0.50);
+        --cx-panel: #ffffff;
+        --cx-panel-raised: #f5f5f7;
+        --cx-menu: rgba(250, 250, 252, 0.84);
+        --cx-control: rgba(0, 0, 0, 0.05);
+        --cx-control-hover: rgba(0, 0, 0, 0.08);
+        --cx-control-active: rgba(0, 0, 0, 0.12);
+        --cx-border: rgba(0, 0, 0, 0.10);
+        --cx-border-strong: rgba(0, 0, 0, 0.20);
+        --cx-border-soft: rgba(0, 0, 0, 0.06);
+        --cx-hover: rgba(0, 0, 0, 0.04);
+        --cx-selection: rgba(0, 0, 0, 0.08);
+        --cx-selection-strong: rgba(0, 122, 255, 0.55);
+        --cx-text-primary: #1d1d1f;
+        --cx-text-secondary: #5c5c61;
+        --cx-text-tertiary: #6e6e73;
+        --cx-text-quaternary: #aeaeb2;
+        --cx-accent: #007aff;
+        --cx-accent-hover: #1a86ff;
+        --cx-accent-active: #0062d6;
+        --cx-accent-ink: #0062d6;
+        --cx-accent-fg: #ffffff;
+        --cx-success: #2b7a52;
+        --cx-warn: #8a6410;
+        --cx-danger: #b83a32;
+        --cx-danger-bg: rgba(184, 58, 50, 0.10);
+        --cx-scrim: rgba(0, 0, 0, 0.20);
+        --cx-glass-blur: 20px;
+        --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+        --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.14);
+        --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.22);
+        color-scheme: light;
+      }
+
+      /* ── Base ───────────────────────────────────────────────────── */
+      *,
+      *::before,
+      *::after { box-sizing: border-box; }
+
+      html,
+      body { height: 100%; }
+
+      html { background: #0b1017; }
+
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #0b1017;
+        color: var(--cx-text-primary);
+        font-family: var(--cx-font-ui);
+        font-size: var(--cx-text-body);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      button,
+      input { font: inherit; color: inherit; }
+
+      :where(a, button, input, [tabindex]):focus-visible {
+        outline: var(--cx-focus-width) solid var(--cx-accent);
+        outline-offset: var(--cx-focus-offset);
+      }
+
+      /* ── Wallpaper ──────────────────────────────────────────────── */
+      .wallpaper {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        background:
+          radial-gradient(1200px 820px at 18% -10%, rgba(62, 88, 118, 0.55), rgba(62, 88, 118, 0) 62%),
+          radial-gradient(920px 720px at 88% 18%, rgba(54, 86, 120, 0.36), rgba(54, 86, 120, 0) 66%),
+          radial-gradient(1100px 900px at 10% 94%, rgba(34, 52, 76, 0.70), rgba(34, 52, 76, 0) 68%),
+          radial-gradient(720px 520px at 58% 56%, rgba(56, 82, 110, 0.28), rgba(56, 82, 110, 0) 70%),
+          linear-gradient(160deg, #111823 0%, #0e141d 42%, #0a0f16 100%);
+      }
+
+      .wallpaper::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          130% 110% at 50% 42%,
+          transparent 52%,
+          rgba(0, 0, 0, 0.34) 100%
+        );
+        pointer-events: none;
+      }
+
+      .stage {
+        position: relative;
+        z-index: 1;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: var(--cx-space-8);
+      }
+
+      /* ── Window glass ───────────────────────────────────────────── */
+      .chassis-window {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        width: var(--cx-plugin-rec-width);
+        height: 720px;
+        max-width: calc(100vw - 64px);
+        max-height: calc(100vh - 64px);
+        display: flex;
+        flex-direction: column;
+        border-radius: var(--cx-radius-window);
+        border: 1px solid var(--cx-border);
+        box-shadow: var(--cx-shadow-window-fallback);
+      }
+
+      .chassis-window::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: var(--cx-window);
+        -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+        backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+      }
+
+      /* ── Plugin top bar ─────────────────────────────────────────── */
+      .plugin-topbar {
+        flex: none;
+        height: var(--cx-topbar-height);
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+        padding: 0 var(--cx-space-3);
+        background: var(--cx-window-tint);
+        border-bottom: 1px solid var(--cx-border-soft);
+      }
+
+      .plugin-icon { color: var(--cx-text-secondary); }
+
+      .plugin-title {
+        font-size: var(--cx-text-body);
+        font-weight: 600;
+        color: var(--cx-text-primary);
+        letter-spacing: 0;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 9px;
+        border-radius: var(--cx-radius-capsule);
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        color: var(--cx-text-tertiary);
+        white-space: nowrap;
+      }
+
+      .status-dot {
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--cx-success);
+        flex: none;
+      }
+
+      .topbar-actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+      }
+
+      /* ── Body: nav + content ────────────────────────────────────── */
+      .plugin-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+      }
+
+      .settings-nav {
+        flex: none;
+        width: 200px;
+        padding: var(--cx-space-2);
+        border-right: 1px solid var(--cx-border);
+        background: var(--cx-window-tint);
+        overflow-y: auto;
+        scrollbar-width: none;
+      }
+
+      .settings-nav::-webkit-scrollbar { display: none; }
+
+      .nav-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+        width: 100%;
+        height: 36px;
+        padding: 0 var(--cx-space-2) 0 calc(var(--cx-space-2) + 2px);
+        border: 0;
+        border-radius: var(--cx-space-2);
+        background: transparent;
+        color: var(--cx-text-secondary);
+        font-size: var(--cx-text-body);
+        font-weight: 400;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .nav-item .od-icon { color: var(--cx-text-tertiary); }
+
+      .nav-item:hover { background: var(--cx-hover); }
+
+      .nav-item[aria-current="true"] {
+        background: var(--cx-selection);
+        color: var(--cx-text-primary);
+        font-weight: 500;
+        box-shadow: inset 0 0 0 1px var(--cx-accent);
+      }
+
+      .settings-scroll {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: var(--cx-space-5);
+        background: var(--cx-panel);
+        scrollbar-width: none;
+        scroll-behavior: auto;
+      }
+
+      .settings-scroll::-webkit-scrollbar { width: 0; height: 0; }
+
+      /* ── Settings groups ────────────────────────────────────────── */
+      .group + .group { margin-top: var(--cx-space-6); }
+
+      .group-title {
+        margin: 0 0 var(--cx-space-1);
+        font-size: var(--cx-text-section);
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: 0;
+        color: var(--cx-text-tertiary);
+      }
+
+      .srow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-4);
+        min-height: 44px;
+      }
+
+      .srow + .srow { border-top: 1px solid var(--cx-border-soft); }
+
+      .srow-label {
+        font-size: var(--cx-text-body);
+        color: var(--cx-text-primary);
+        flex: none;
+      }
+
+      .srow-value {
+        font-family: var(--cx-font-mono);
+        font-size: var(--cx-text-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--cx-text-secondary);
+        text-align: right;
+      }
+
+      .srow-value.path {
+        font-size: var(--cx-text-caption);
+        max-width: 360px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .row-buttons {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+      }
+
+      .path-wrap {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-1);
+        min-width: 0;
+      }
+
+      /* ── Buttons ────────────────────────────────────────────────── */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: var(--cx-hit-min);
+        padding: 0 14px;
+        border: 1px solid transparent;
+        border-radius: var(--cx-radius-capsule);
+        font-size: var(--cx-text-label);
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          border-color var(--cx-dur-fast) var(--cx-ease-standard),
+          transform var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .btn:active { transform: scale(0.98); }
+
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+        pointer-events: none;
+      }
+
+      .btn-primary {
+        background: var(--cx-accent);
+        color: var(--cx-accent-fg);
+      }
+
+      .btn-primary:hover { background: var(--cx-accent-hover); }
+      .btn-primary:active { background: var(--cx-accent-active); }
+
+      .btn-secondary {
+        background: var(--cx-control);
+        border-color: var(--cx-border);
+        color: var(--cx-text-primary);
+      }
+
+      .btn-secondary:hover {
+        background: var(--cx-control-hover);
+        border-color: var(--cx-border-strong);
+      }
+
+      .btn-danger {
+        background: var(--cx-danger);
+        color: var(--cx-accent-fg);
+      }
+
+      .btn-danger:hover { background: var(--cx-danger); filter: brightness(1.08); }
+
+      .btn-text-danger {
+        display: inline-flex;
+        align-items: center;
+        height: var(--cx-hit-min);
+        padding: 0 var(--cx-space-2);
+        border: 0;
+        border-radius: var(--cx-radius-control);
+        background: transparent;
+        color: var(--cx-danger);
+        font-size: var(--cx-text-body);
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .btn-text-danger:hover { background: var(--cx-danger-bg); }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--cx-hit-min);
+        height: var(--cx-hit-min);
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--cx-text-secondary);
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .icon-btn:hover {
+        background: var(--cx-control-hover);
+        color: var(--cx-text-primary);
+      }
+
+      .icon-btn:active { background: var(--cx-control-active); }
+
+      /* ── Text input (hotkey) ────────────────────────────────────── */
+      .text-input {
+        width: 160px;
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-control);
+        background: var(--cx-control);
+        color: var(--cx-text-primary);
+        font-family: var(--cx-font-mono);
+        font-size: var(--cx-text-mono);
+        letter-spacing: 0;
+        text-align: left;
+        outline: none;
+        cursor: default;
+        transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .text-input:hover { border-color: var(--cx-border-strong); }
+
+      .text-input:focus-visible {
+        border-color: var(--cx-accent);
+        outline: var(--cx-focus-width) solid var(--cx-accent);
+        outline-offset: var(--cx-focus-offset);
+      }
+
+      /* ── Switch ─────────────────────────────────────────────────── */
+      .switch {
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--cx-radius-capsule);
+        background: var(--cx-control-active);
+        cursor: pointer;
+        transition: background-color var(--cx-dur-base) var(--cx-ease-emphasized);
+      }
+
+      .switch::before {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: var(--cx-radius-capsule);
+      }
+
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--cx-accent-fg);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.20);
+        transition: transform var(--cx-dur-base) var(--cx-ease-emphasized);
+      }
+
+      .switch[aria-checked="true"] { background: var(--cx-accent); }
+      .switch[aria-checked="true"]::after { transform: translateX(14px); }
+
+      /* ── Segmented control ──────────────────────────────────────── */
+      .segmented {
+        display: inline-flex;
+        align-items: center;
+        height: 28px;
+        padding: 2px;
+        border-radius: var(--cx-radius-capsule);
+        background: var(--cx-control);
+      }
+
+      .segmented button {
+        height: 24px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: var(--cx-radius-capsule);
+        background: transparent;
+        color: var(--cx-text-secondary);
+        font-size: var(--cx-text-label);
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-base) var(--cx-ease-emphasized),
+          color var(--cx-dur-base) var(--cx-ease-emphasized);
+      }
+
+      .segmented button:hover { color: var(--cx-text-primary); }
+
+      .segmented button[aria-pressed="true"] {
+        background: var(--cx-panel-raised);
+        color: var(--cx-text-primary);
+      }
+
+      /* ── Color swatches ─────────────────────────────────────────── */
+      .swatches {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--cx-space-2);
+      }
+
+      .swatch-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .swatch {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--cx-hit-min);
+        height: var(--cx-hit-min);
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .swatch-fill {
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: var(--sw, var(--cx-control-active));
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+        transition: outline-color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .swatch[aria-checked="true"] .swatch-fill {
+        outline: 2px solid var(--cx-accent);
+        outline-offset: 2px;
+      }
+
+      .swatch-check {
+        position: absolute;
+        color: var(--cx-accent-fg);
+        opacity: 0;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+        pointer-events: none;
+      }
+
+      .swatch[aria-checked="true"] .swatch-check { opacity: 1; }
+
+      .swatch-name {
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        color: var(--cx-text-tertiary);
+        white-space: nowrap;
+      }
+
+      .swatch--custom .swatch-fill {
+        background: transparent;
+        border: 1px dashed var(--cx-border-strong);
+        box-shadow: none;
+      }
+
+      .swatch--custom .swatch-plus {
+        position: absolute;
+        color: var(--cx-text-tertiary);
+        pointer-events: none;
+      }
+
+      .swatch--custom[data-chosen="true"] .swatch-fill {
+        background: var(--sw);
+        border-color: transparent;
+      }
+
+      .swatch--custom[data-chosen="true"] .swatch-plus { display: none; }
+
+      .sw--blue { --sw: #0A84FF; }
+      .sw--graphite { --sw: #8E8E93; }
+      .sw--green { --sw: #30D158; }
+      .sw--pink { --sw: #FF375F; }
+      .sw--orange { --sw: #FF9F0A; }
+
+      .color-input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* ── Range ──────────────────────────────────────────────────── */
+      .range-wrap {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-3);
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 180px;
+        height: 4px;
+        margin: 0;
+        border-radius: var(--cx-radius-capsule);
+        background: linear-gradient(
+          to right,
+          var(--cx-accent) 0 var(--fill, 21%),
+          var(--cx-control-active) var(--fill, 21%) 100%
+        );
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--cx-accent-fg);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border: 0;
+        border-radius: 50%;
+        background: var(--cx-accent-fg);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+      }
+
+      .range-value {
+        min-width: 52px;
+        text-align: right;
+        font-family: var(--cx-font-mono);
+        font-size: var(--cx-text-mono);
+        font-variant-numeric: tabular-nums;
+        color: var(--cx-text-secondary);
+      }
+
+      /* ── Dropdown ───────────────────────────────────────────────── */
+      .select { position: relative; }
+
+      .select-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-control);
+        background: var(--cx-control);
+        color: var(--cx-text-primary);
+        font-size: var(--cx-text-body);
+        font-weight: 400;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          border-color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .select-trigger:hover {
+        background: var(--cx-control-hover);
+        border-color: var(--cx-border-strong);
+      }
+
+      .select-trigger .od-icon { color: var(--cx-text-tertiary); }
+
+      .select-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 30;
+        min-width: 156px;
+        padding: 6px;
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-menu);
+        background: var(--cx-menu);
+        -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+        backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+        box-shadow: var(--cx-shadow-menu);
+      }
+
+      .select-menu [role="option"] {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-3);
+        width: 100%;
+        height: 28px;
+        padding: 0 var(--cx-space-2);
+        border: 0;
+        border-radius: var(--cx-space-2);
+        background: transparent;
+        color: var(--cx-text-primary);
+        font-size: var(--cx-text-body);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .select-menu [role="option"]:hover,
+      .select-menu [role="option"]:focus-visible {
+        background: var(--cx-control-hover);
+      }
+
+      .opt-check {
+        color: var(--cx-text-secondary);
+        opacity: 0;
+      }
+
+      .select-menu [role="option"][aria-selected="true"] .opt-check { opacity: 1; }
+
+      /* ── Update card ────────────────────────────────────────────── */
+      .update-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-4);
+        margin: var(--cx-space-3) 0;
+        padding: var(--cx-space-3) var(--cx-space-4);
+        border: 1px solid color-mix(in oklab, var(--cx-accent), transparent 70%);
+        border-radius: var(--cx-radius-panel);
+        background: var(--cx-panel-raised);
+      }
+
+      .update-title {
+        margin: 0;
+        font-size: var(--cx-text-body);
+        font-weight: 600;
+        color: var(--cx-text-primary);
+      }
+
+      .update-meta {
+        margin: 2px 0 0;
+        font-family: var(--cx-font-mono);
+        font-size: var(--cx-text-caption);
+        font-variant-numeric: tabular-nums;
+        color: var(--cx-text-tertiary);
+      }
+
+      .spinner {
+        width: 12px;
+        height: 12px;
+        border: 1.5px solid color-mix(in srgb, var(--cx-accent-fg), transparent 60%);
+        border-top-color: var(--cx-accent-fg);
+        border-radius: 50%;
+        animation: cx-spin 800ms linear infinite;
+      }
+
+      @keyframes cx-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      /* ── Pinned shortcuts ───────────────────────────────────────── */
+      .group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-3);
+        margin-bottom: 2px;
+      }
+
+      .group-head .group-title { margin: 0; }
+
+      .text-btn {
+        display: inline-flex;
+        align-items: center;
+        height: var(--cx-hit-min);
+        padding: 0 4px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--cx-text-secondary);
+        font-size: var(--cx-text-caption);
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .text-btn:hover { color: var(--cx-text-primary); }
+
+      .group-desc {
+        margin: 2px 0 var(--cx-space-3);
+        font-size: var(--cx-text-caption);
+        line-height: 1.45;
+        color: var(--cx-text-tertiary);
+      }
+
+      .shortcut-preview {
+        padding: 10px 12px 12px;
+        border: 1px solid var(--cx-border-soft);
+        border-radius: var(--cx-radius-control);
+        background: var(--cx-panel-raised);
+      }
+
+      .preview-label {
+        display: block;
+        margin-bottom: var(--cx-space-2);
+        font-size: var(--cx-text-section);
+        font-weight: 500;
+        line-height: 1.2;
+        color: var(--cx-text-tertiary);
+      }
+
+      .preview-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--cx-space-2);
+        min-width: 0;
+      }
+
+      .preview-search {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-2);
+        flex: none;
+        width: 300px;
+        max-width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-capsule);
+        background: var(--cx-control);
+        color: var(--cx-text-tertiary);
+      }
+
+      .preview-search .od-icon { color: var(--cx-text-tertiary); }
+
+      .preview-search span {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: var(--cx-text-caption);
+      }
+
+      .pin-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: var(--cx-hit-min);
+        height: var(--cx-hit-min);
+        padding: 0;
+        border: 1px solid var(--cx-border);
+        border-radius: 50%;
+        background: var(--cx-control);
+        color: var(--cx-text-secondary);
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          border-color var(--cx-dur-fast) var(--cx-ease-standard),
+          color var(--cx-dur-fast) var(--cx-ease-standard),
+          transform var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .pin-btn:hover {
+        background: var(--cx-control-hover);
+        border-color: var(--cx-border-strong);
+        color: var(--cx-text-primary);
+      }
+
+      .pin-btn:active { background: var(--cx-control-active); transform: scale(0.96); }
+
+      .preview-sep {
+        flex: none;
+        width: 1px;
+        height: 16px;
+        margin: 0 2px;
+        background: var(--cx-border);
+      }
+
+      .pin-btn.is-settings {
+        margin-left: 4px;
+        border-color: var(--cx-border);
+        background: var(--cx-control);
+        color: var(--cx-text-tertiary);
+      }
+
+      .pin-btn.is-settings:hover {
+        border-color: var(--cx-border-strong);
+        background: var(--cx-control-hover);
+      }
+
+      .preview-sep { display: none; }
+
+      .preview-disclosure {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        color: var(--cx-text-tertiary);
+      }
+      .preview-disclosure svg { width: 12px; height: 12px; }
+
+      .slot-list { margin-top: var(--cx-space-4); }
+
+      .slot-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 44px;
+        padding-right: 4px;
+      }
+
+      .slot-row + .slot-row { border-top: 1px solid var(--cx-border-soft); }
+
+      .slot-handle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 20px;
+        height: 28px;
+        color: var(--cx-text-tertiary);
+        cursor: grab;
+      }
+
+      .slot-row:hover .slot-handle { color: var(--cx-text-secondary); }
+
+      .slot-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: 24px;
+        height: 24px;
+        color: var(--cx-text-secondary);
+      }
+
+      .slot-name {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: 12.5px;
+        font-weight: 400;
+        color: var(--cx-text-primary);
+      }
+
+      .slot-remove {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+        width: var(--cx-hit-min);
+        height: var(--cx-hit-min);
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--cx-text-tertiary);
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .slot-remove:hover {
+        background: var(--cx-control-hover);
+        color: var(--cx-text-primary);
+      }
+
+      .slot-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-3);
+        margin-top: var(--cx-space-3);
+      }
+
+      .slot-limit {
+        font-size: var(--cx-text-section);
+        font-weight: 400;
+        color: var(--cx-text-tertiary);
+        white-space: nowrap;
+      }
+
+      /* ── Host footer ────────────────────────────────────────────── */
+      .host-footer {
+        flex: none;
+        height: var(--cx-footer-height);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cx-space-3);
+        padding: 0 var(--cx-space-3);
+        background: var(--cx-window-tint);
+        border-top: 1px solid var(--cx-border-soft);
+      }
+
+      .footer-left,
+      .footer-right {
+        display: flex;
+        align-items: center;
+        gap: var(--cx-space-3);
+        min-width: 0;
+      }
+
+      .footer-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: var(--cx-hit-min);
+        padding: 0 var(--cx-space-2);
+        border: 0;
+        border-radius: var(--cx-space-2);
+        background: transparent;
+        color: var(--cx-text-secondary);
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          background-color var(--cx-dur-fast) var(--cx-ease-standard),
+          color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .footer-back:hover {
+        background: var(--cx-control-hover);
+        color: var(--cx-text-primary);
+      }
+
+      .footer-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        color: var(--cx-text-tertiary);
+        white-space: nowrap;
+      }
+
+      .footer-sep { color: var(--cx-text-quaternary); }
+
+      .footer-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 8px;
+        border-radius: var(--cx-radius-capsule);
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        color: var(--cx-text-tertiary);
+        white-space: nowrap;
+        transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+      }
+
+      .footer-status:hover { background: var(--cx-control-hover); }
+
+      .footer-status .stat-num {
+        font-family: var(--cx-font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      kbd {
+        display: inline-flex;
+        align-items: center;
+        height: 16px;
+        padding: 0 5px;
+        border: 1px solid var(--cx-border);
+        border-radius: 5px;
+        background: var(--cx-control);
+        color: var(--cx-text-secondary);
+        font-family: var(--cx-font-mono);
+        font-size: var(--cx-text-micro);
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+      }
+
+      /* ── Toast ──────────────────────────────────────────────────── */
+      .toast {
+        position: absolute;
+        left: 50%;
+        bottom: calc(var(--cx-footer-height) + var(--cx-space-4));
+        z-index: 40;
+        max-width: 480px;
+        min-height: 36px;
+        padding: 10px var(--cx-space-4);
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-control);
+        background: var(--cx-menu);
+        -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+        backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+        box-shadow: var(--cx-shadow-menu);
+        color: var(--cx-text-primary);
+        font-size: var(--cx-text-body);
+        font-weight: 500;
+        line-height: 1.4;
+        white-space: nowrap;
+        opacity: 0;
+        transform: translate(-50%, 8px);
+        transition:
+          opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+          transform var(--cx-dur-base) var(--cx-ease-emphasized);
+        pointer-events: none;
+      }
+
+      .toast.is-visible {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      /* ── Dialog ─────────────────────────────────────────────────── */
+      .confirm-dialog {
+        width: 360px;
+        max-width: calc(100vw - 48px);
+        padding: 0;
+        border: 1px solid var(--cx-border);
+        border-radius: var(--cx-radius-panel);
+        background: var(--cx-panel);
+        color: var(--cx-text-primary);
+        box-shadow: var(--cx-shadow-overlay);
+      }
+
+      .confirm-dialog::backdrop {
+        background: var(--cx-scrim);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+      }
+
+      .dialog-body { padding: var(--cx-space-5); }
+
+      .dialog-title {
+        margin: 0;
+        font-size: var(--cx-text-subhead);
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--cx-text-primary);
+      }
+
+      .dialog-text {
+        margin: var(--cx-space-2) 0 0;
+        font-size: var(--cx-text-body);
+        line-height: 1.5;
+        color: var(--cx-text-secondary);
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--cx-space-2);
+        margin-top: var(--cx-space-5);
+      }
+
+      /* ── Icon size modifiers ────────────────────────────────────── */
+      .i-24 { --od-icon-size: 24px; }
+      .i-16 { --od-icon-size: 16px; }
+      .i-15 { --od-icon-size: 15px; }
+      .i-14 { --od-icon-size: 14px; }
+      .i-12 { --od-icon-size: 12px; }
+      .i-10 { --od-icon-size: 10px; }
+
+      /* ── Narrow window fallback ─────────────────────────────────── */
+      @media (max-width: 760px) {
+        .stage { padding: var(--cx-space-3); }
+
+        .chassis-window {
+          width: calc(100vw - 24px);
+          height: calc(100vh - 24px);
+          max-width: none;
+          max-height: none;
+        }
+
+        .plugin-body { flex-direction: column; }
+
+        .settings-nav {
+          width: auto;
+          display: flex;
+          gap: var(--cx-space-1);
+          padding: var(--cx-space-2);
+          border-right: 0;
+          border-bottom: 1px solid var(--cx-border);
+          overflow-x: auto;
+          flex: none;
+        }
+
+        .nav-item {
+          width: auto;
+          padding: 0 var(--cx-space-3);
+          flex: none;
+          height: 32px;
+        }
+
+        .settings-scroll { padding: var(--cx-space-4); }
+
+        .srow { flex-wrap: wrap; padding: var(--cx-space-2) 0; }
+
+        .swatches { flex-wrap: wrap; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 120ms !important;
+          animation-duration: 120ms !important;
+        }
+
+        .spinner { animation: none; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="stage">
+      <div class="chassis-window">
+        <header class="plugin-topbar">
+          <svg class="od-icon i-16 plugin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span class="plugin-title">设置</span>
+          <span class="status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            已启用
+          </span>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-secondary" id="btnManagePlugins">插件管理</button>
+          </div>
+        </header>
+
+        <div class="plugin-body">
+          <nav class="settings-nav" id="settingsNav" aria-label="设置分组">
+            <button type="button" class="nav-item" data-target="sec-general" aria-current="true">
+              <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="21" x2="14" y1="4" y2="4"/>
+                <line x1="10" x2="3" y1="4" y2="4"/>
+                <line x1="21" x2="12" y1="12" y2="12"/>
+                <line x1="8" x2="3" y1="12" y2="12"/>
+                <line x1="21" x2="16" y1="20" y2="20"/>
+                <line x1="12" x2="3" y1="20" y2="20"/>
+                <line x1="14" x2="14" y1="2" y2="6"/>
+                <line x1="8" x2="8" y1="10" y2="14"/>
+                <line x1="16" x2="16" y1="18" y2="22"/>
+              </svg>
+              <span>通用</span>
+            </button>
+
+            <button type="button" class="nav-item" data-target="sec-appearance" aria-current="false">
+              <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+              <span>外观</span>
+            </button>
+
+            <button type="button" class="nav-item" data-action="plugins" aria-current="false">
+              <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/>
+              </svg>
+              <span>插件</span>
+            </button>
+
+            <button type="button" class="nav-item" data-target="sec-data" aria-current="false">
+              <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                <path d="M3 5v14a9 3 0 0 0 18 0V5"/>
+                <path d="M3 12a9 3 0 0 0 18 0"/>
+              </svg>
+              <span>数据</span>
+            </button>
+
+            <button type="button" class="nav-item" data-target="sec-about" aria-current="false">
+              <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 16v-4"/>
+                <path d="M12 8h.01"/>
+              </svg>
+              <span>关于</span>
+            </button>
+          </nav>
+
+          <main class="settings-scroll" id="settingsScroll">
+            <section class="group" id="sec-general" aria-labelledby="h-general">
+              <h2 class="group-title" id="h-general">通用</h2>
+              <div class="rows">
+                <div class="srow">
+                  <label class="srow-label" for="hotkey">全局热键</label>
+                  <input class="text-input" id="hotkey" type="text" value="Alt+Space" readonly spellcheck="false" />
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-autostart">开机自启</span>
+                  <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="l-autostart"></button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-autohide">失焦自动隐藏</span>
+                  <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="l-autohide"></button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-keepinput">唤出时保留上次输入</span>
+                  <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="l-keepinput"></button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-language">语言</span>
+                  <div class="select" id="langSelect">
+                    <button type="button" class="select-trigger" id="langTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l-language langLabel">
+                      <span id="langLabel">简体中文</span>
+                      <svg class="od-icon i-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6"/>
+                      </svg>
+                    </button>
+
+                    <div class="select-menu" id="langMenu" role="listbox" aria-labelledby="l-language" hidden>
+                      <button type="button" role="option" aria-selected="true" data-label="简体中文">
+                        <span>简体中文</span>
+                        <svg class="od-icon i-12 opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <button type="button" role="option" aria-selected="false" data-label="English">
+                        <span>English</span>
+                        <svg class="od-icon i-12 opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <button type="button" role="option" aria-selected="false" data-label="日本語">
+                        <span>日本語</span>
+                        <svg class="od-icon i-12 opt-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" id="sec-appearance" aria-labelledby="h-appearance">
+              <h2 class="group-title" id="h-appearance">外观</h2>
+              <div class="rows">
+                <div class="srow">
+                  <span class="srow-label" id="l-theme">主题</span>
+                  <div class="segmented" role="group" aria-labelledby="l-theme" data-segment="theme">
+                    <button type="button" data-value="system" aria-pressed="true">跟随系统</button>
+                    <button type="button" data-value="light" aria-pressed="false">浅色</button>
+                    <button type="button" data-value="dark" aria-pressed="false">深色</button>
+                  </div>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-accent">主题色</span>
+                  <div class="swatches" role="radiogroup" aria-labelledby="l-accent" id="accentGroup">
+                    <div class="swatch-item">
+                      <button type="button" class="swatch" role="radio" aria-checked="true" aria-label="系统蓝" data-accent="#0A84FF">
+                        <span class="swatch-fill sw--blue"></span>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">系统蓝</span>
+                    </div>
+
+                    <div class="swatch-item">
+                      <button type="button" class="swatch" role="radio" aria-checked="false" aria-label="石墨" data-accent="#8E8E93">
+                        <span class="swatch-fill sw--graphite"></span>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">石墨</span>
+                    </div>
+
+                    <div class="swatch-item">
+                      <button type="button" class="swatch" role="radio" aria-checked="false" aria-label="绿" data-accent="#30D158">
+                        <span class="swatch-fill sw--green"></span>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">绿</span>
+                    </div>
+
+                    <div class="swatch-item">
+                      <button type="button" class="swatch" role="radio" aria-checked="false" aria-label="粉" data-accent="#FF375F">
+                        <span class="swatch-fill sw--pink"></span>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">粉</span>
+                    </div>
+
+                    <div class="swatch-item">
+                      <button type="button" class="swatch" role="radio" aria-checked="false" aria-label="橙" data-accent="#FF9F0A">
+                        <span class="swatch-fill sw--orange"></span>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">橙</span>
+                    </div>
+
+                    <div class="swatch-item">
+                      <button type="button" class="swatch swatch--custom" role="radio" aria-checked="false" aria-label="自定义颜色" data-accent="custom">
+                        <span class="swatch-fill"></span>
+                        <svg class="od-icon i-10 swatch-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 5v14M5 12h14"/>
+                        </svg>
+                        <svg class="od-icon i-12 swatch-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5"/>
+                        </svg>
+                      </button>
+                      <span class="swatch-name">自定义</span>
+                    </div>
+                  </div>
+                  <input class="color-input" id="accentCustom" type="color" value="#0A84FF" aria-label="自定义主题色" tabindex="-1" />
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-density">结果密度</span>
+                  <div class="segmented" role="group" aria-labelledby="l-density" data-segment="density">
+                    <button type="button" data-value="comfortable" aria-pressed="true">宽松</button>
+                    <button type="button" data-value="compact" aria-pressed="false">紧凑</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" id="sec-shortcuts" aria-labelledby="h-shortcuts">
+              <div class="group-head">
+                <h2 class="group-title" id="h-shortcuts">快捷入口</h2>
+                <button type="button" class="text-btn" id="resetShortcuts">恢复推荐</button>
+              </div>
+              <p class="group-desc">选 0–6 个已启用插件，按顺序显示在搜索框右侧；0 个时搜索框占满整行。</p>
+
+              <div class="shortcut-preview" aria-label="搜索行快捷入口预览">
+                <span class="preview-label">预览</span>
+                <div class="preview-row">
+                  <div class="preview-search">
+                    <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7"/>
+                      <path d="m20 20-3.2-3.2"/>
+                    </svg>
+                    <span>聚焦搜索</span>
+                    <span class="preview-disclosure" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+                    </span>
+                  </div>
+
+                  <button type="button" class="pin-btn" aria-label="应用启动器">
+                    <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="4" width="6" height="6" rx="1.5"/>
+                      <rect x="14" y="4" width="6" height="6" rx="1.5"/>
+                      <rect x="4" y="14" width="6" height="6" rx="1.5"/>
+                      <rect x="14" y="14" width="6" height="6" rx="1.5"/>
+                    </svg>
+                  </button>
+
+                  <button type="button" class="pin-btn" aria-label="文件搜索">
+                    <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1"/>
+                      <path d="m21 21-1.9-1.9"/>
+                      <circle cx="17" cy="17" r="3"/>
+                    </svg>
+                  </button>
+
+                  <button type="button" class="pin-btn" aria-label="备忘快贴">
+                    <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9.5L21 14.5V5a2 2 0 0 0-2-2Z"/>
+                      <path d="M15.5 3v6.5H21"/>
+                      <path d="M7 9.5h4.5M7 13h3"/>
+                    </svg>
+                  </button>
+
+                  <span class="preview-sep" aria-hidden="true"></span>
+
+                  <button type="button" class="pin-btn is-settings" aria-label="打开设置">
+                    <svg class="od-icon i-15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+
+                </div>
+              </div>
+
+              <div class="slot-list" role="list" aria-label="已固定的快捷入口">
+                <div class="slot-row" role="listitem">
+                  <span class="slot-handle" role="button" tabindex="0" aria-label="拖动调整应用启动器的顺序">
+                    <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+                      <circle cx="3" cy="3" r="1.2"/>
+                      <circle cx="7" cy="3" r="1.2"/>
+                      <circle cx="3" cy="8" r="1.2"/>
+                      <circle cx="7" cy="8" r="1.2"/>
+                      <circle cx="3" cy="13" r="1.2"/>
+                      <circle cx="7" cy="13" r="1.2"/>
+                    </svg>
+                  </span>
+                  <span class="slot-icon">
+                    <svg class="od-icon i-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="4" width="6" height="6" rx="1.5"/>
+                      <rect x="14" y="4" width="6" height="6" rx="1.5"/>
+                      <rect x="4" y="14" width="6" height="6" rx="1.5"/>
+                      <rect x="14" y="14" width="6" height="6" rx="1.5"/>
+                    </svg>
+                  </span>
+                  <span class="slot-name">应用启动器</span>
+                  <button type="button" class="slot-remove" aria-label="移除应用启动器">
+                    <svg class="od-icon i-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18M6 6l12 12"/>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-row" role="listitem">
+                  <span class="slot-handle" role="button" tabindex="0" aria-label="拖动调整文件搜索的顺序">
+                    <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+                      <circle cx="3" cy="3" r="1.2"/>
+                      <circle cx="7" cy="3" r="1.2"/>
+                      <circle cx="3" cy="8" r="1.2"/>
+                      <circle cx="7" cy="8" r="1.2"/>
+                      <circle cx="3" cy="13" r="1.2"/>
+                      <circle cx="7" cy="13" r="1.2"/>
+                    </svg>
+                  </span>
+                  <span class="slot-icon">
+                    <svg class="od-icon i-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M10.7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v4.1"/>
+                      <path d="m21 21-1.9-1.9"/>
+                      <circle cx="17" cy="17" r="3"/>
+                    </svg>
+                  </span>
+                  <span class="slot-name">文件搜索</span>
+                  <button type="button" class="slot-remove" aria-label="移除文件搜索">
+                    <svg class="od-icon i-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18M6 6l12 12"/>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-row" role="listitem">
+                  <span class="slot-handle" role="button" tabindex="0" aria-label="拖动调整备忘快贴的顺序">
+                    <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+                      <circle cx="3" cy="3" r="1.2"/>
+                      <circle cx="7" cy="3" r="1.2"/>
+                      <circle cx="3" cy="8" r="1.2"/>
+                      <circle cx="7" cy="8" r="1.2"/>
+                      <circle cx="3" cy="13" r="1.2"/>
+                      <circle cx="7" cy="13" r="1.2"/>
+                    </svg>
+                  </span>
+                  <span class="slot-icon">
+                    <svg class="od-icon i-24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9.5L21 14.5V5a2 2 0 0 0-2-2Z"/>
+                      <path d="M15.5 3v6.5H21"/>
+                      <path d="M7 9.5h4.5M7 13h3"/>
+                    </svg>
+                  </span>
+                  <span class="slot-name">备忘快贴</span>
+                  <button type="button" class="slot-remove" aria-label="移除备忘快贴">
+                    <svg class="od-icon i-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 6 6 18M6 6l12 12"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="slot-actions">
+                <button type="button" class="btn btn-secondary" id="addShortcut">
+                  <svg class="od-icon i-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14"/>
+                  </svg>
+                  <span>添加插件</span>
+                </button>
+                <span class="slot-limit">最多 6 个快捷入口</span>
+              </div>
+            </section>
+
+            <section class="group" id="sec-data" aria-labelledby="h-data">
+              <h2 class="group-title" id="h-data">数据</h2>
+              <div class="rows">
+                <div class="srow">
+                  <label class="srow-label" for="historyLimit">历史上限</label>
+                  <div class="range-wrap">
+                    <input id="historyLimit" type="range" min="100" max="2000" step="100" value="500" aria-valuetext="500 条" />
+                    <output class="range-value" id="historyValue" for="historyLimit">500 条</output>
+                  </div>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-recentsearch">最近使用参与搜索</span>
+                  <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="l-recentsearch"></button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label">清空最近使用</span>
+                  <button type="button" class="btn btn-secondary" id="clearRecent">清空</button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label">清空审计日志</span>
+                  <button type="button" class="btn-text-danger" id="clearAudit">清空日志</button>
+                </div>
+
+                <div class="srow">
+                  <span class="srow-label" id="l-datadir">数据目录</span>
+                  <div class="path-wrap">
+                    <span class="srow-value path" title="~/Library/Application Support/Chassis">~/Library/Application Support/Chassis</span>
+                    <button type="button" class="icon-btn" id="copyPath" aria-label="复制数据目录">
+                      <svg class="od-icon i-14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="13" height="13" x="9" y="9" rx="2" ry="2"/>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" id="sec-about" aria-labelledby="h-about">
+              <h2 class="group-title" id="h-about">关于</h2>
+              <div class="rows">
+                <div class="srow">
+                  <span class="srow-label">应用</span>
+                  <span class="srow-value">v0.1.19</span>
+                </div>
+                <div class="srow">
+                  <span class="srow-label">内核</span>
+                  <span class="srow-value">v0.1.11</span>
+                </div>
+                <div class="srow">
+                  <span class="srow-label">平台</span>
+                  <span class="srow-value">macOS 15.1</span>
+                </div>
+                <div class="srow">
+                  <span class="srow-label">安装位置</span>
+                  <span class="srow-value path" title="/Applications/Chassis.app">/Applications/Chassis.app</span>
+                </div>
+              </div>
+
+              <div class="update-card">
+                <div>
+                  <p class="update-title">有新版本可用</p>
+                  <p class="update-meta">v0.1.20</p>
+                </div>
+                <button type="button" class="btn btn-primary" id="updateBtn">更新应用</button>
+              </div>
+
+              <div class="rows">
+                <div class="srow">
+                  <span class="srow-label">诊断日志</span>
+                  <div class="row-buttons">
+                    <button type="button" class="btn btn-secondary" id="btnSessionLog">最近一次会话</button>
+                    <button type="button" class="btn btn-secondary" id="btnAllLogs">全部日志</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </main>
+        </div>
+
+        <footer class="host-footer">
+          <div class="footer-left">
+            <button type="button" class="footer-back" id="footBack">
+              <svg class="od-icon i-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6"/>
+              </svg>
+              <span>返回</span>
+            </button>
+            <div class="footer-group">
+              <kbd>Esc</kbd>
+              <span class="footer-sep">/</span>
+              <kbd>⌘W</kbd>
+            </div>
+          </div>
+
+          <div class="footer-right">
+            <div class="footer-status" aria-label="系统状态：CPU 12%，内存 38%">
+              <span>CPU</span>
+              <span class="stat-num">12%</span>
+              <span class="footer-sep" aria-hidden="true">·</span>
+              <span>MEM</span>
+              <span class="stat-num">38%</span>
+            </div>
+          </div>
+        </footer>
+
+        <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+        <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="dlgTitle" aria-describedby="dlgText">
+          <div class="dialog-body">
+            <h2 class="dialog-title" id="dlgTitle">确认操作</h2>
+            <p class="dialog-text" id="dlgText"></p>
+            <div class="dialog-actions">
+              <button type="button" class="btn btn-secondary" id="dlgCancel">取消</button>
+              <button type="button" class="btn btn-danger" id="dlgConfirm">确认</button>
+            </div>
+          </div>
+        </dialog>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const $ = (selector, root) => (root || document).querySelector(selector);
+        const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
+
+        const root = document.documentElement;
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const scrollBehavior = reducedMotion ? 'auto' : 'smooth';
+
+        /* Toast */
+        const toast = $('#toast');
+        let toastTimer = null;
+
+        function showToast(text) {
+          toast.textContent = text;
+          toast.hidden = false;
+          requestAnimationFrame(() => toast.classList.add('is-visible'));
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.classList.remove('is-visible');
+            toastTimer = setTimeout(() => {
+              toast.hidden = true;
+            }, 160);
+          }, 2200);
+        }
+
+        /* Sidebar navigation */
+        const content = $('#settingsScroll');
+        const nav = $('#settingsNav');
+        const navItems = $$('.nav-item', nav);
+        const sections = $$('.group', content);
+
+        function setCurrent(id) {
+          navItems.forEach((item) => {
+            if (item.dataset.target) {
+              item.setAttribute('aria-current', String(item.dataset.target === id));
+            }
+          });
+        }
+
+        navItems.forEach((item) => {
+          item.addEventListener('click', () => {
+            const id = item.dataset.target;
+            if (!id) {
+              showToast('插件管理已打开');
+              return;
+            }
+            const section = document.getElementById(id);
+            if (!section) return;
+            const delta = section.getBoundingClientRect().top - content.getBoundingClientRect().top;
+            content.scrollTo({ top: content.scrollTop + delta - 20, behavior: scrollBehavior });
+            setCurrent(id);
+          });
+        });
+
+        nav.addEventListener('keydown', (event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          const index = navItems.indexOf(document.activeElement);
+          if (index === -1) return;
+          event.preventDefault();
+          const dir = event.key === 'ArrowDown' ? 1 : -1;
+          navItems[(index + dir + navItems.length) % navItems.length].focus();
+        });
+
+        let scrollTick = false;
+        content.addEventListener('scroll', () => {
+          if (scrollTick) return;
+          scrollTick = true;
+          requestAnimationFrame(() => {
+            const contentTop = content.getBoundingClientRect().top;
+            let currentId = sections.length ? sections[0].id : null;
+            sections.forEach((section) => {
+              if (section.getBoundingClientRect().top - contentTop <= 24) currentId = section.id;
+            });
+            if (currentId === 'sec-shortcuts') currentId = 'sec-appearance';
+            if (currentId) setCurrent(currentId);
+            scrollTick = false;
+          });
+        });
+
+        /* Switches */
+        $$('.switch').forEach((sw) => {
+          sw.addEventListener('click', () => {
+            sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+          });
+        });
+
+        /* Segmented controls */
+        $$('[data-segment]').forEach((group) => {
+          group.addEventListener('click', (event) => {
+            const btn = event.target.closest('button[data-value]');
+            if (!btn) return;
+            $$('button[data-value]', group).forEach((b) => {
+              b.setAttribute('aria-pressed', String(b === btn));
+            });
+            if (group.dataset.segment === 'theme') {
+              const value = btn.dataset.value;
+              if (value === 'system') {
+                root.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              } else {
+                root.dataset.theme = value;
+              }
+            }
+          });
+
+          group.addEventListener('keydown', (event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            const buttons = $$('button[data-value]', group);
+            const index = buttons.indexOf(document.activeElement);
+            if (index === -1) return;
+            event.preventDefault();
+            const dir = event.key === 'ArrowRight' ? 1 : -1;
+            const next = buttons[(index + dir + buttons.length) % buttons.length];
+            next.focus();
+            next.click();
+          });
+        });
+
+        /* Accent color */
+        const swatches = $$('.swatch', $('#accentGroup'));
+        const customInput = $('#accentCustom');
+        const customSwatch = $('.swatch[data-accent="custom"]');
+
+        function setAccent(hex) {
+          root.style.setProperty('--cx-accent', hex);
+          root.style.setProperty('--cx-accent-hover', 'color-mix(in oklab, ' + hex + ', white 16%)');
+          root.style.setProperty('--cx-accent-active', 'color-mix(in oklab, ' + hex + ', black 14%)');
+        }
+
+        function selectSwatch(target) {
+          swatches.forEach((swatch) => {
+            swatch.setAttribute('aria-checked', String(swatch === target));
+          });
+        }
+
+        swatches.forEach((swatch) => {
+          swatch.addEventListener('click', () => {
+            if (swatch.dataset.accent === 'custom') {
+              customInput.click();
+              return;
+            }
+            selectSwatch(swatch);
+            setAccent(swatch.dataset.accent);
+          });
+        });
+
+        customInput.addEventListener('input', () => {
+          const color = customInput.value.toUpperCase();
+          customSwatch.dataset.chosen = 'true';
+          $('.swatch-fill', customSwatch).style.setProperty('--sw', color);
+          selectSwatch(customSwatch);
+          setAccent(color);
+        });
+
+        /* History limit slider */
+        const range = $('#historyLimit');
+        const rangeValue = $('#historyValue');
+
+        function syncRange() {
+          const min = Number(range.min);
+          const max = Number(range.max);
+          const value = Number(range.value);
+          const pct = ((value - min) / (max - min)) * 100;
+          range.style.setProperty('--fill', pct + '%');
+          rangeValue.textContent = value + ' 条';
+          range.setAttribute('aria-valuetext', value + ' 条');
+        }
+
+        range.addEventListener('input', syncRange);
+        syncRange();
+
+        /* Language dropdown */
+        const langBtn = $('#langTrigger');
+        const langMenu = $('#langMenu');
+        const langLabel = $('#langLabel');
+
+        function openLang() {
+          langMenu.hidden = false;
+          langBtn.setAttribute('aria-expanded', 'true');
+          const selected = $('[role="option"][aria-selected="true"]', langMenu) || $('[role="option"]', langMenu);
+          if (selected) selected.focus();
+        }
+
+        function closeLang() {
+          langMenu.hidden = true;
+          langBtn.setAttribute('aria-expanded', 'false');
+        }
+
+        langBtn.addEventListener('click', () => {
+          if (langMenu.hidden) openLang();
+          else closeLang();
+        });
+
+        langBtn.addEventListener('keydown', (event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            openLang();
+          } else if (event.key === 'Escape' && !langMenu.hidden) {
+            closeLang();
+          }
+        });
+
+        langMenu.addEventListener('click', (event) => {
+          const option = event.target.closest('[role="option"]');
+          if (!option) return;
+          $$('[role="option"]', langMenu).forEach((item) => {
+            item.setAttribute('aria-selected', String(item === option));
+          });
+          langLabel.textContent = option.dataset.label;
+          closeLang();
+          langBtn.focus();
+        });
+
+        langMenu.addEventListener('keydown', (event) => {
+          const options = $$('[role="option"]', langMenu);
+          const index = options.indexOf(document.activeElement);
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const dir = event.key === 'ArrowDown' ? 1 : -1;
+            options[(index + dir + options.length) % options.length].focus();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeLang();
+            langBtn.focus();
+          }
+        });
+
+        document.addEventListener('click', (event) => {
+          if (!event.target.closest('#langSelect')) closeLang();
+        });
+
+        /* Confirmation dialog */
+        const dialog = $('#confirmDialog');
+        const dlgTitle = $('#dlgTitle');
+        const dlgText = $('#dlgText');
+        const dlgConfirm = $('#dlgConfirm');
+        const dlgCancel = $('#dlgCancel');
+        let pendingAction = null;
+
+        function askConfirm(title, text, label, action) {
+          dlgTitle.textContent = title;
+          dlgText.textContent = text;
+          dlgConfirm.textContent = label;
+          pendingAction = action;
+          dialog.showModal();
+          dlgCancel.focus();
+        }
+
+        dlgCancel.addEventListener('click', () => dialog.close());
+        dlgConfirm.addEventListener('click', () => {
+          const action = pendingAction;
+          dialog.close();
+          if (action) action();
+        });
+        dialog.addEventListener('close', () => {
+          pendingAction = null;
+        });
+
+        $('#clearRecent').addEventListener('click', () => {
+          askConfirm('清空最近使用？', '将移除全部最近使用记录，此操作无法撤销。', '清空', () => {
+            showToast('最近使用已清空');
+          });
+        });
+
+        $('#clearAudit').addEventListener('click', () => {
+          askConfirm('清空审计日志？', '审计日志用于排查问题，清空后无法恢复。', '清空日志', () => {
+            showToast('审计日志已清空');
+          });
+        });
+
+        /* Update flow */
+        const updateBtn = $('#updateBtn');
+        updateBtn.addEventListener('click', () => {
+          if (updateBtn.disabled) return;
+          updateBtn.disabled = true;
+          updateBtn.setAttribute('aria-busy', 'true');
+          updateBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>正在下载…</span>';
+          setTimeout(() => {
+            updateBtn.disabled = false;
+            updateBtn.removeAttribute('aria-busy');
+            updateBtn.textContent = '更新应用';
+            showToast('v0.1.20 已下载完成');
+          }, 1600);
+        });
+
+        /* Copy data directory */
+        $('#copyPath').addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText('~/Library/Application Support/Chassis');
+            showToast('已复制数据目录');
+          } catch (error) {
+            showToast('无法访问剪贴板，请手动复制');
+          }
+        });
+
+        /* Pinned shortcuts */
+        $('#resetShortcuts').addEventListener('click', () => showToast('已恢复推荐快捷入口'));
+        $('#addShortcut').addEventListener('click', () => showToast('已展开可添加的插件列表'));
+
+        $$('.slot-remove').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const row = btn.closest('.slot-row');
+            const name = row ? $('.slot-name', row).textContent : '该快捷入口';
+            showToast('已移除' + name);
+          });
+        });
+
+        $$('.pin-btn:not(.is-settings)').forEach((btn) => {
+          btn.addEventListener('click', () => showToast('已打开' + btn.getAttribute('aria-label')));
+        });
+
+        /* Host-style actions */
+        $('#btnManagePlugins').addEventListener('click', () => showToast('插件管理已打开'));
+        $('#footBack').addEventListener('click', () => showToast('已返回启动台'));
+        $('#btnSessionLog').addEventListener('click', () => showToast('已打开最近一次会话日志'));
+        $('#btnAllLogs').addEventListener('click', () => showToast('已打开日志目录'));
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1039 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ToDo 待办 · Chassis</title>
+<style>
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0a0b0d;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  :where(button, [tabindex], a):focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .mono {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* ── 舞台与壁纸 ─────────────────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1150px 780px at 16% 8%, rgba(52, 68, 94, 0.55) 0%, rgba(52, 68, 94, 0) 62%),
+      radial-gradient(920px 660px at 88% 92%, rgba(30, 42, 60, 0.90) 0%, rgba(30, 42, 60, 0) 68%),
+      radial-gradient(760px 560px at 74% 18%, rgba(40, 54, 76, 0.45) 0%, rgba(40, 54, 76, 0) 70%),
+      linear-gradient(158deg, #151920 0%, #101419 46%, #0b0e12 100%);
+    box-shadow: inset 0 0 260px rgba(0, 0, 0, 0.55);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.35;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.30) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: var(--cx-plugin-rec-width);
+    height: 640px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 插件顶栏 44 ────────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cx-text-secondary);
+    flex: 0 0 auto;
+  }
+
+  .topbar-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-danger);
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+
+  .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    flex: 0 0 4px;
+  }
+  .dot-danger { background: var(--cx-danger); }
+  .dot-success { background: var(--cx-success); }
+
+  /* ── 按钮 ──────────────────────────────────────────────── */
+  .btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--cx-radius-capsule);
+    height: 28px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary {
+    background: var(--cx-accent);
+    color: var(--cx-accent-fg);
+  }
+  .btn-primary:hover { background: var(--cx-accent-hover); }
+  .btn-primary:active { background: var(--cx-accent-active); }
+  .btn-secondary {
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    border-color: var(--cx-border);
+  }
+  .btn-secondary:hover { background: var(--cx-control-hover); }
+  .btn-secondary:active { background: var(--cx-control-active); }
+  .btn-ghost {
+    background: transparent;
+    color: var(--cx-text-secondary);
+  }
+  .btn-ghost:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .btn svg { flex: 0 0 auto; }
+
+  /* ── 主体 ──────────────────────────────────────────────── */
+  .content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    background: var(--cx-panel);
+  }
+
+  .left-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── 新增行 ────────────────────────────────────────────── */
+  .add-row {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: var(--cx-space-4) var(--cx-space-4) 0;
+  }
+
+  .input-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 10px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .input-wrap:hover { border-color: var(--cx-border-strong); }
+  .input-wrap:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .input-wrap svg { color: var(--cx-text-tertiary); flex: 0 0 auto; }
+  .input-wrap input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+  .input-wrap input:focus,
+  .input-wrap input:focus-visible { outline: none; }
+  .input-wrap input::placeholder { color: var(--cx-text-tertiary); }
+
+  .select-trigger {
+    appearance: none;
+    height: 28px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .select-trigger:hover { background: var(--cx-control-hover); }
+  .select-trigger:active { background: var(--cx-control-active); }
+  .select-trigger .lead { color: var(--cx-text-tertiary); flex: 0 0 auto; }
+  .select-trigger .chev { color: var(--cx-text-tertiary); flex: 0 0 auto; margin-left: 2px; }
+
+  /* ── 标签栏 ────────────────────────────────────────────── */
+  .tabbar {
+    flex: 0 0 auto;
+    height: 33px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+    margin-top: var(--cx-space-3);
+    padding: 0 var(--cx-space-4);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .tab {
+    appearance: none;
+    position: relative;
+    height: 32px;
+    padding: 0 var(--cx-space-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .tab:hover { color: var(--cx-text-primary); }
+  .tab.is-active { color: var(--cx-text-primary); }
+  .tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--cx-accent-ink);
+  }
+  .tab-count {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    color: var(--cx-text-tertiary);
+  }
+
+  .tab-hint {
+    margin-left: auto;
+    font-size: var(--cx-text-section);
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  /* ── 列表 ──────────────────────────────────────────────── */
+  .list-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--cx-space-2) var(--cx-space-4) var(--cx-space-3);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cx-text-tertiary) 40%, transparent) transparent;
+  }
+  .list-scroll::-webkit-scrollbar { width: 10px; }
+  .list-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cx-text-tertiary) 35%, transparent);
+    border-radius: var(--cx-radius-capsule);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .todo-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .todo-row {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+    height: 48px;
+    padding: 0 10px;
+    border-radius: var(--cx-radius-control);
+    border: 1px solid transparent;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .todo-row:hover { background: var(--cx-hover); }
+  .todo-row.is-selected {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+  }
+  .todo-row.is-selected:hover { background: var(--cx-selection); }
+
+  .check {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    border-radius: 50%;
+    border: 1px solid var(--cx-border-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cx-accent-fg);
+  }
+  .check.is-done {
+    background: var(--cx-accent);
+    border-color: var(--cx-accent);
+  }
+  .check svg { display: block; }
+
+  .row-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .row-line {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    min-width: 0;
+  }
+
+  .todo-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .todo-title.is-done {
+    color: var(--cx-text-tertiary);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--cx-text-quaternary);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: var(--cx-radius-capsule);
+    font-size: var(--cx-text-micro);
+    line-height: 1;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .chip-urgent {
+    background: var(--cx-danger-bg);
+    color: var(--cx-danger);
+    font-weight: 600;
+  }
+  .chip-important {
+    background: var(--cx-control);
+    color: var(--cx-accent-ink);
+    font-weight: 500;
+  }
+
+  .row-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--cx-text-section);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta-sep { color: var(--cx-text-quaternary); flex: 0 0 auto; }
+  .meta-danger {
+    color: var(--cx-danger);
+    font-weight: 500;
+  }
+  .meta-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── 番茄钟 ────────────────────────────────────────────── */
+  .pomo {
+    flex: 0 0 228px;
+    width: 228px;
+    border-left: 1px solid var(--cx-border);
+    background: var(--cx-panel);
+    padding: var(--cx-space-5);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pomo-head {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+  .pomo-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+  .timer-chip {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 20px;
+    padding: 0 var(--cx-space-2);
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+  }
+
+  .pomo-time {
+    margin-top: 14px;
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    font-size: 40px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    color: var(--cx-text-primary);
+  }
+
+  .progress {
+    margin-top: 14px;
+    height: 1px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control-active);
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 4%;
+    background: var(--cx-accent);
+  }
+
+  .pomo-task {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--cx-border-soft);
+  }
+  .task-label {
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+  .task-title {
+    margin: 4px 0 0;
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+
+  .pomo-actions {
+    margin-top: var(--cx-space-4);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+  .pomo-actions .btn { padding: 0 10px; }
+  .pomo-start { flex: 1 1 auto; color: var(--cx-accent-ink); }
+
+  .pomo-settings {
+    margin-top: auto;
+    padding-top: var(--cx-space-3);
+    border-top: 1px solid var(--cx-border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-2);
+  }
+  .setting-trigger {
+    appearance: none;
+    width: 100%;
+    height: 28px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .setting-trigger:hover { background: var(--cx-control-hover); }
+  .setting-trigger:active { background: var(--cx-control-active); }
+  .setting-trigger .chev { margin-left: auto; color: var(--cx-text-tertiary); }
+
+  /* ── 宿主底栏 32 ───────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-right { gap: var(--cx-space-3); }
+  .footer-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-sep { color: var(--cx-text-quaternary); }
+  .footer-local { color: var(--cx-text-tertiary); }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 120ms !important;
+      animation-duration: 0ms !important;
+    }
+    .btn:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="ToDo 待办">
+
+        <header class="plugin-topbar">
+          <span class="topbar-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="4" y="4" width="16" height="16" rx="4" />
+              <path d="M8.4 12.2l2.3 2.3 4.9-5.1" />
+            </svg>
+          </span>
+          <h1 class="topbar-title">ToDo 待办</h1>
+          <span class="status-chip">
+            <span class="dot dot-danger" aria-hidden="true"></span>
+            逾期 <span class="mono">2</span>
+          </span>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-secondary" aria-haspopup="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="13" r="7.5" />
+                <path d="M12 9.5V13l2.6 1.6" />
+                <path d="M9.5 2.5h5" />
+              </svg>
+              番茄钟
+            </button>
+            <button type="button" class="btn btn-ghost">清空已完成</button>
+          </div>
+        </header>
+
+        <main class="content">
+
+          <section class="left-pane" aria-label="待办列表">
+
+            <div class="add-row">
+              <div class="input-wrap">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <input type="text" placeholder="要做什么？回车加入" aria-label="新任务" />
+              </div>
+              <button type="button" class="select-trigger" aria-haspopup="listbox" aria-label="优先级：重要">
+                <svg class="lead" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M5 21V4" />
+                  <path d="M5 4h11l-1.5 3.2H19l-2 4.3 2 4.3H5" />
+                </svg>
+                重要
+                <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <button type="button" class="select-trigger" aria-haspopup="dialog" aria-label="截止时间：明天">
+                <svg class="lead" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <rect x="4" y="6" width="16" height="14" rx="2.5" />
+                  <path d="M8 3.5v4M16 3.5v4M4 11h16" />
+                </svg>
+                明天
+                <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <button type="button" class="btn btn-primary">添加</button>
+            </div>
+
+            <div class="tabbar" role="tablist" aria-label="任务筛选">
+              <button type="button" class="tab is-active" role="tab" aria-selected="true">
+                全部 <span class="tab-count">12</span>
+              </button>
+              <button type="button" class="tab" role="tab" aria-selected="false">
+                今天 <span class="tab-count">4</span>
+              </button>
+              <button type="button" class="tab" role="tab" aria-selected="false">
+                待办 <span class="tab-count">8</span>
+              </button>
+              <button type="button" class="tab" role="tab" aria-selected="false">
+                已完成 <span class="tab-count">4</span>
+              </button>
+              <span class="tab-hint">↑↓ 选择 · 空格完成</span>
+            </div>
+
+            <div class="list-scroll">
+              <ul class="todo-list" role="listbox" aria-label="任务">
+
+                <li class="todo-row is-selected" role="option" aria-selected="true" tabindex="0">
+                  <span class="check" aria-hidden="true"></span>
+                  <div class="row-main">
+                    <div class="row-line">
+                      <span class="todo-title">整理插件页骨架</span>
+                      <span class="chip chip-important">重要</span>
+                    </div>
+                    <div class="row-meta">
+                      <span>今天</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="mono">2</span><span>番茄</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="meta-truncate">备注：先出骨架再补交互</span>
+                    </div>
+                  </div>
+                </li>
+
+                <li class="todo-row" role="option" aria-selected="false" tabindex="-1">
+                  <span class="check" aria-hidden="true"></span>
+                  <div class="row-main">
+                    <div class="row-line">
+                      <span class="todo-title">回复设计评审意见</span>
+                      <span class="chip chip-urgent">紧急</span>
+                    </div>
+                    <div class="row-meta">
+                      <span class="meta-danger">逾期 1 天</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="meta-truncate">备注：待回复 3 条</span>
+                    </div>
+                  </div>
+                </li>
+
+                <li class="todo-row" role="option" aria-selected="false" tabindex="-1">
+                  <span class="check" aria-hidden="true"></span>
+                  <div class="row-main">
+                    <div class="row-line">
+                      <span class="todo-title">补 Keepass 合并用例</span>
+                    </div>
+                    <div class="row-meta">
+                      <span>周四</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="mono">2</span><span>番茄</span>
+                    </div>
+                  </div>
+                </li>
+
+                <li class="todo-row" role="option" aria-selected="false" tabindex="-1">
+                  <span class="check is-done" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                      <path d="M5 12.5l4.5 4.5L19 7.5" />
+                    </svg>
+                  </span>
+                  <div class="row-main">
+                    <div class="row-line">
+                      <span class="todo-title is-done">写 0.2.0 变更记录</span>
+                      <span class="sr-only">已完成</span>
+                    </div>
+                    <div class="row-meta">
+                      <span>昨天完成</span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="mono">4</span><span>番茄</span>
+                    </div>
+                  </div>
+                </li>
+
+                <li class="todo-row" role="option" aria-selected="false" tabindex="-1">
+                  <span class="check" aria-hidden="true"></span>
+                  <div class="row-main">
+                    <div class="row-line">
+                      <span class="todo-title">预订周五会议室</span>
+                    </div>
+                    <div class="row-meta">
+                      <span>周五 <span class="mono">13:30</span></span>
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="meta-truncate">备注：3 人</span>
+                    </div>
+                  </div>
+                </li>
+
+              </ul>
+            </div>
+          </section>
+
+          <aside class="pomo" aria-label="番茄钟">
+            <div class="pomo-head">
+              <h2 class="pomo-title">专注中</h2>
+              <span class="timer-chip">
+                <span class="dot dot-success" aria-hidden="true"></span>
+                计时中
+              </span>
+            </div>
+
+            <div class="pomo-time">24:13</div>
+
+            <div class="progress" role="progressbar" aria-label="当前专注进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="4">
+              <div class="progress-fill"></div>
+            </div>
+
+            <div class="pomo-task">
+              <div class="task-label">当前任务</div>
+              <p class="task-title">整理插件页骨架</p>
+            </div>
+
+            <div class="pomo-actions">
+              <button type="button" class="btn btn-secondary pomo-start">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M8 5.5l10 6.5-10 6.5z" />
+                </svg>
+                开始
+              </button>
+              <button type="button" class="btn btn-secondary">重置</button>
+              <button type="button" class="btn btn-ghost">跳过</button>
+            </div>
+
+            <div class="pomo-settings">
+              <button type="button" class="setting-trigger" aria-haspopup="listbox" aria-label="专注时长：25 分钟">
+                专注 <span class="mono">25</span> 分钟
+                <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <button type="button" class="setting-trigger" aria-haspopup="listbox" aria-label="休息时长：5 分钟">
+                休息 <span class="mono">5</span> 分钟
+                <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+          </aside>
+
+        </main>
+
+        <footer class="host-footer">
+          <span class="footer-left">
+            返回
+            <kbd>Esc</kbd>
+            <span class="footer-sep" aria-hidden="true">/</span>
+            <kbd>⌘W</kbd>
+          </span>
+          <span class="footer-right">
+            <span class="footer-hint"><kbd>Enter</kbd> 完成</span>
+            <span class="footer-hint"><kbd>⌘N</kbd> 新建</span>
+            <span class="footer-hint"><kbd>⌘P</kbd> 番茄钟</span>
+            <span class="footer-sep" aria-hidden="true">·</span>
+            <span class="footer-local">数据保存在本机</span>
+          </span>
+        </footer>
+
+      </section>
+    </div>
+  </div>
+</body>
+</html>

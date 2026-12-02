@@ -1,0 +1,1238 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>密码库 · Chassis</title>
+<style>
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0a0b0d;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  :where(button, [tabindex], a):focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1150px 780px at 16% 8%, rgba(52, 68, 94, 0.55) 0%, rgba(52, 68, 94, 0) 62%),
+      radial-gradient(920px 660px at 88% 92%, rgba(30, 42, 60, 0.90) 0%, rgba(30, 42, 60, 0) 68%),
+      radial-gradient(760px 560px at 74% 18%, rgba(40, 54, 76, 0.45) 0%, rgba(40, 54, 76, 0) 70%),
+      linear-gradient(158deg, #151920 0%, #101419 46%, #0b0e12 100%);
+    box-shadow: inset 0 0 260px rgba(0, 0, 0, 0.55);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.35;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.30) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: var(--cx-plugin-max-width);
+    height: 720px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 插件顶栏 44 ─────────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cx-text-secondary);
+    flex: 0 0 auto;
+  }
+
+  .topbar-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .vault-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .topbar-search {
+    flex: 0 1 340px;
+    min-width: 220px;
+    height: 30px;
+    margin-left: auto;
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 10px;
+    border-radius: var(--cx-radius-control);
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-tertiary);
+    transition:
+      border-color var(--cx-dur-fast) var(--cx-ease-standard),
+      box-shadow var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .topbar-search:hover { border-color: var(--cx-border-strong); }
+  .topbar-search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .topbar-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    letter-spacing: 0;
+  }
+  .topbar-search input::placeholder { color: var(--cx-text-tertiary); }
+
+  .topbar-actions {
+    margin-left: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    flex: 0 0 auto;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--cx-radius-capsule);
+    height: 28px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-secondary {
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    border-color: var(--cx-border);
+  }
+  .btn-secondary:hover { background: var(--cx-control-hover); }
+  .btn-secondary:active { background: var(--cx-control-active); }
+  .btn-chevron { color: var(--cx-text-tertiary); margin-left: 2px; }
+
+  .icon-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    color: var(--cx-text-secondary);
+    cursor: pointer;
+    flex: 0 0 auto;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:active { background: var(--cx-control-active); }
+
+  /* ── 主体三栏 ──────────────────────────────────────────── */
+  .workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    background: var(--cx-panel);
+  }
+
+  /* 左栏：分组树 220 */
+  .sidebar {
+    flex: 0 0 220px;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--cx-space-2);
+    background: var(--cx-panel);
+    border-right: 1px solid var(--cx-border);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cx-text-tertiary) 40%, transparent) transparent;
+  }
+  .sidebar::-webkit-scrollbar { width: 10px; }
+  .sidebar::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cx-text-tertiary) 35%, transparent);
+    border-radius: var(--cx-radius-capsule);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .group-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .group-item {
+    appearance: none;
+    border: none;
+    background: transparent;
+    width: 100%;
+    height: 30px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--cx-radius-control);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    cursor: default;
+    text-align: left;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .group-item:hover { background: var(--cx-hover); color: var(--cx-text-primary); }
+  .group-item.is-selected {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-border-strong);
+    color: var(--cx-text-primary);
+  }
+  .group-item.is-selected:hover { background: var(--cx-selection); }
+
+  .group-icon {
+    flex: 0 0 16px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--cx-text-tertiary);
+  }
+  .group-item:hover .group-icon,
+  .group-item.is-selected .group-icon { color: var(--cx-text-primary); }
+
+  .group-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .group-count {
+    flex: 0 0 auto;
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+  }
+  .group-item.is-selected .group-count { color: var(--cx-text-secondary); }
+
+  .group-sep {
+    height: 1px;
+    margin: var(--cx-space-2) var(--cx-space-1);
+    background: var(--cx-border-soft);
+  }
+
+  /* 中栏：条目表 */
+  .entry-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--cx-panel);
+  }
+
+  .entry-table {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .entry-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.15fr) 52px;
+    column-gap: var(--cx-space-3);
+    align-items: center;
+    padding: 0 var(--cx-space-3);
+  }
+
+  .entry-head {
+    flex: 0 0 32px;
+    height: 32px;
+    border-bottom: 1px solid var(--cx-border-strong);
+    background: var(--cx-panel);
+  }
+  .entry-head .col {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--cx-text-section);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .entry-head .col-date { justify-content: flex-end; }
+  .sort-arrow { color: var(--cx-text-quaternary); flex: 0 0 auto; }
+
+  .entry-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cx-text-tertiary) 40%, transparent) transparent;
+  }
+  .entry-list::-webkit-scrollbar { width: 10px; }
+  .entry-list::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cx-text-tertiary) 35%, transparent);
+    border-radius: var(--cx-radius-capsule);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .entry-row {
+    height: 40px;
+    border-bottom: 1px solid var(--cx-border-soft);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .entry-row:focus-visible { outline-offset: -2px; }
+  .entry-row:hover { background: var(--cx-hover); }
+  .entry-row.is-selected {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+  }
+  .entry-row.is-selected:hover { background: var(--cx-selection); }
+
+  .cell-title {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    min-width: 0;
+  }
+  .row-icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cx-text-secondary);
+  }
+  .cell-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--cx-text-primary);
+  }
+  .entry-row.is-selected .cell-name { font-weight: 500; }
+
+  .cell-user,
+  .cell-url,
+  .cell-date {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
+  }
+  .cell-user { font-size: var(--cx-text-body); color: var(--cx-text-secondary); }
+  .cell-url { font-size: var(--cx-text-label); color: var(--cx-text-tertiary); }
+  .cell-date {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-caption);
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+    text-align: right;
+  }
+
+  /* 右栏：详情 300 */
+  .detail-pane {
+    flex: 0 0 300px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--cx-panel);
+    border-left: 1px solid var(--cx-border);
+  }
+
+  .detail-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--cx-space-5);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cx-text-tertiary) 40%, transparent) transparent;
+  }
+  .detail-scroll::-webkit-scrollbar { width: 10px; }
+  .detail-scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cx-text-tertiary) 35%, transparent);
+    border-radius: var(--cx-radius-capsule);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+  }
+
+  .detail-icon {
+    --cx-icon-size: 36px;
+    flex: 0 0 var(--cx-icon-size);
+    width: var(--cx-icon-size);
+    height: var(--cx-icon-size);
+    border-radius: calc(var(--cx-icon-size) * var(--cx-icon-tile-ratio));
+    background: var(--cx-control);
+    display: inline-grid;
+    place-items: center;
+    color: var(--cx-text-primary);
+  }
+
+  .detail-title {
+    margin: 0;
+    font-family: var(--cx-font-display);
+    font-size: var(--cx-text-title);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--cx-text-primary);
+  }
+  .detail-sub {
+    margin: 2px 0 0;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+
+  .detail-fields {
+    margin-top: var(--cx-space-4);
+  }
+
+  .drow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--cx-space-2);
+    padding: 9px 0;
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+  .drow:last-child { border-bottom: none; }
+
+  .dlabel {
+    margin: 0 0 1px;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+  .dvalue {
+    margin: 0;
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dvalue.is-secret {
+    font-family: var(--cx-font-mono);
+    letter-spacing: 1.5px;
+    color: var(--cx-text-secondary);
+  }
+  .dvalue.is-code {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-subhead);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.5px;
+  }
+
+  .drow-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+  }
+  .field-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    color: var(--cx-text-tertiary);
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .field-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .field-btn:active { background: var(--cx-control-active); }
+
+  .totp-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .totp-ring { display: block; flex: 0 0 26px; }
+  .totp-left {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    min-width: 20px;
+    text-align: right;
+  }
+
+  .detail-section { margin-top: var(--cx-space-4); }
+
+  .section-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+  .section-count {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+  }
+
+  .note-text {
+    margin: 0;
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+  }
+
+  .attach-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .attach-item {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    height: 26px;
+    min-width: 0;
+    color: var(--cx-text-tertiary);
+  }
+  .attach-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--cx-text-label);
+    line-height: 1.3;
+    color: var(--cx-text-secondary);
+  }
+  .attach-size {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+  }
+
+  .detail-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: var(--cx-space-3) var(--cx-space-5);
+    border-top: 1px solid var(--cx-border-soft);
+  }
+  .btn-primary {
+    flex: 1 1 auto;
+    background: var(--cx-accent);
+    color: var(--cx-accent-fg);
+  }
+  .btn-primary:hover { background: var(--cx-accent-hover); }
+  .btn-primary:active { background: var(--cx-accent-active); }
+
+  .btn-danger-text {
+    background: transparent;
+    color: var(--cx-danger);
+    border-color: transparent;
+    padding: 0 10px;
+  }
+  .btn-danger-text:hover { background: var(--cx-danger-bg); }
+  .btn-danger-text:active { background: var(--cx-danger-bg); }
+
+  /* ── 宿主底栏 32 ───────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-right { gap: var(--cx-space-3); }
+  .footer-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-sep { color: var(--cx-text-quaternary); }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 120ms !important;
+      animation-duration: 0ms !important;
+    }
+    .btn:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="密码库">
+
+        <header class="plugin-topbar">
+          <span class="topbar-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+            </svg>
+          </span>
+          <h1 class="topbar-title">密码库</h1>
+          <span class="vault-chip">work.kdbx</span>
+
+          <label class="topbar-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.4-3.4" />
+            </svg>
+            <input type="text" placeholder="搜索条目、用户名或网址" aria-label="搜索条目、用户名或网址" />
+          </label>
+
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-secondary" aria-haspopup="menu">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+              </svg>
+              工具
+              <svg class="btn-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" aria-label="锁定密码库" title="锁定密码库">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <main class="workspace">
+
+          <aside class="sidebar" aria-label="分组">
+            <nav class="group-list" aria-label="密码库分组">
+              <button type="button" class="group-item is-selected" aria-current="true">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                </span>
+                <span class="group-label">全部条目</span>
+                <span class="group-count">42</span>
+              </button>
+
+              <button type="button" class="group-item">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M12 3.2l2.68 5.43 5.99.87-4.33 4.22 1.02 5.96L12 16.86l-5.36 2.82 1.02-5.96L3.33 9.5l5.99-.87L12 3.2z" />
+                  </svg>
+                </span>
+                <span class="group-label">常用</span>
+                <span class="group-count">6</span>
+              </button>
+
+              <button type="button" class="group-item">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <rect x="3" y="7" width="18" height="13" rx="2" />
+                    <path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7" />
+                  </svg>
+                </span>
+                <span class="group-label">工作</span>
+                <span class="group-count">14</span>
+              </button>
+
+              <button type="button" class="group-item">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <circle cx="12" cy="8" r="3.6" />
+                    <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+                  </svg>
+                </span>
+                <span class="group-label">个人</span>
+                <span class="group-count">9</span>
+              </button>
+
+              <button type="button" class="group-item">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M3 9.5L12 4l9 5.5" />
+                    <path d="M5 10v7M9.5 10v7M14.5 10v7M19 10v7" />
+                    <path d="M3.5 20h17" />
+                  </svg>
+                </span>
+                <span class="group-label">银行</span>
+                <span class="group-count">5</span>
+              </button>
+
+              <div class="group-sep" role="separator" aria-hidden="true"></div>
+
+              <button type="button" class="group-item">
+                <span class="group-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M3.5 6h17" />
+                    <path d="M8.5 6V4.5A1.5 1.5 0 0 1 10 3h4a1.5 1.5 0 0 1 1.5 1.5V6" />
+                    <path d="M18.5 6l-.9 13a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9L5.5 6" />
+                    <path d="M10 10.5v6M14 10.5v6" />
+                  </svg>
+                </span>
+                <span class="group-label">回收站</span>
+                <span class="group-count">3</span>
+              </button>
+            </nav>
+          </aside>
+
+          <section class="entry-pane" aria-label="条目列表">
+            <div class="entry-table" role="table" aria-label="全部条目">
+              <div class="entry-columns entry-head" role="row">
+                <span class="col" role="columnheader">
+                  标题
+                  <svg class="sort-arrow" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </span>
+                <span class="col" role="columnheader">用户名</span>
+                <span class="col" role="columnheader">网址</span>
+                <span class="col col-date" role="columnheader">修改时间</span>
+              </div>
+
+              <div class="entry-list" role="rowgroup">
+                <div class="entry-row entry-columns is-selected" role="row" aria-selected="true" tabindex="0">
+                  <span class="cell-title" role="gridcell">
+                    <span class="row-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                        <path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.03c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z" />
+                      </svg>
+                    </span>
+                    <span class="cell-name">GitHub</span>
+                  </span>
+                  <span class="cell-user" role="gridcell">octocat@example.com</span>
+                  <span class="cell-url" role="gridcell">github.com</span>
+                  <span class="cell-date" role="gridcell">11-30</span>
+                </div>
+
+                <div class="entry-row entry-columns" role="row" aria-selected="false" tabindex="0">
+                  <span class="cell-title" role="gridcell">
+                    <span class="row-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" focusable="false">
+                        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89z" />
+                        <path fill="#34A853" d="M12 24c3.24 0 5.96-1.08 7.95-2.91l-3.88-3.02c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.12-6.72-4.97H1.29v3.12A12 12 0 0 0 12 24z" />
+                        <path fill="#FBBC05" d="M5.28 14.25A7.2 7.2 0 0 1 4.9 12c0-.78.13-1.54.38-2.25V6.63H1.29a12 12 0 0 0 0 10.74l3.99-3.12z" />
+                        <path fill="#EA4335" d="M12 4.78c1.77 0 3.35.61 4.6 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.63l3.99 3.12C6.22 6.9 8.87 4.78 12 4.78z" />
+                      </svg>
+                    </span>
+                    <span class="cell-name">Google</span>
+                  </span>
+                  <span class="cell-user" role="gridcell">lin.wan@gmail.com</span>
+                  <span class="cell-url" role="gridcell">accounts.google.com</span>
+                  <span class="cell-date" role="gridcell">11-28</span>
+                </div>
+
+                <div class="entry-row entry-columns" role="row" aria-selected="false" tabindex="0">
+                  <span class="cell-title" role="gridcell">
+                    <span class="row-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" focusable="false">
+                        <path d="M4.5 15.8c4.2 2.6 9.4 2.8 13.6.6" stroke="#FF9900" stroke-width="2" stroke-linecap="round" />
+                        <path d="M16.2 14.9l2.9 1.7-2.2 2.5" stroke="#FF9900" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <span class="cell-name">AWS 生产</span>
+                  </span>
+                  <span class="cell-user" role="gridcell">ops@example.com</span>
+                  <span class="cell-url" role="gridcell">console.aws.amazon.com</span>
+                  <span class="cell-date" role="gridcell">11-21</span>
+                </div>
+
+                <div class="entry-row entry-columns" role="row" aria-selected="false" tabindex="0">
+                  <span class="cell-title" role="gridcell">
+                    <span class="row-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                        <rect x="4.5" y="3.5" width="15" height="17" rx="2" />
+                        <path d="M8.5 16.5v-9l7 9v-9" />
+                      </svg>
+                    </span>
+                    <span class="cell-name">Notion</span>
+                  </span>
+                  <span class="cell-user" role="gridcell">lin.wan@example.com</span>
+                  <span class="cell-url" role="gridcell">notion.so</span>
+                  <span class="cell-date" role="gridcell">11-18</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="detail-pane" aria-label="条目详情">
+            <div class="detail-scroll">
+              <div class="detail-head">
+                <span class="detail-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+                    <path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.03c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 class="detail-title">GitHub</h2>
+                  <p class="detail-sub">修改于 11-30</p>
+                </div>
+              </div>
+
+              <div class="detail-fields">
+                <div class="drow">
+                  <div>
+                    <p class="dlabel">用户名</p>
+                    <p class="dvalue">octocat@example.com</p>
+                  </div>
+                  <div class="drow-actions">
+                    <button type="button" class="field-btn" aria-label="复制用户名" title="复制用户名">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5.5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="drow">
+                  <div>
+                    <p class="dlabel">密码</p>
+                    <p class="dvalue is-secret">••••••••••••</p>
+                  </div>
+                  <div class="drow-actions">
+                    <button type="button" class="field-btn" aria-label="显示密码" title="显示密码">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </button>
+                    <button type="button" class="field-btn" aria-label="复制密码" title="复制密码">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <rect x="9" y="9" width="11" height="11" rx="2" />
+                        <path d="M5.5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="drow">
+                  <div>
+                    <p class="dlabel">网址</p>
+                    <p class="dvalue">github.com</p>
+                  </div>
+                  <div class="drow-actions">
+                    <button type="button" class="field-btn" aria-label="在浏览器中打开" title="在浏览器中打开">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M14 4h6v6" />
+                        <path d="M20 4l-8.5 8.5" />
+                        <path d="M18.5 13.5v5A1.5 1.5 0 0 1 17 20H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5h5" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="drow">
+                  <div>
+                    <p class="dlabel">TOTP</p>
+                    <p class="dvalue is-code">482 913</p>
+                  </div>
+                  <div class="totp-meta">
+                    <svg class="totp-ring" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" focusable="false">
+                      <circle cx="13" cy="13" r="11" fill="none" stroke="var(--cx-border)" stroke-width="2" />
+                      <circle cx="13" cy="13" r="11" fill="none" stroke="var(--cx-text-secondary)" stroke-width="2" stroke-linecap="round" stroke-dasharray="69.12" stroke-dashoffset="41.47" transform="rotate(-90 13 13)" />
+                    </svg>
+                    <span class="totp-left">12s</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="detail-section">
+                <p class="section-label">备注</p>
+                <p class="note-text">两因素恢复码在 1Password 备份</p>
+              </div>
+
+              <div class="detail-section">
+                <p class="section-label">标签</p>
+                <div class="tag-list">
+                  <span class="tag">开发</span>
+                  <span class="tag">重要</span>
+                </div>
+              </div>
+
+              <div class="detail-section">
+                <p class="section-label">附件 <span class="section-count">2</span></p>
+                <ul class="attach-list">
+                  <li class="attach-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M20.5 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.6-7.6" />
+                    </svg>
+                    <span class="attach-name">github-ssh.zip</span>
+                    <span class="attach-size">6 KB</span>
+                  </li>
+                  <li class="attach-item">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M20.5 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.3 8.3a1.8 1.8 0 0 1-2.6-2.6l7.6-7.6" />
+                    </svg>
+                    <span class="attach-name">签名证书.p12</span>
+                    <span class="attach-size">12 KB</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="detail-actions">
+              <button type="button" class="btn btn-primary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+                </svg>
+                编辑
+              </button>
+              <button type="button" class="btn btn-danger-text">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M3.5 6h17" />
+                  <path d="M8.5 6V4.5A1.5 1.5 0 0 1 10 3h4a1.5 1.5 0 0 1 1.5 1.5V6" />
+                  <path d="M18.5 6l-.9 13a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9L5.5 6" />
+                </svg>
+                删除
+              </button>
+            </div>
+          </aside>
+
+        </main>
+
+        <footer class="host-footer">
+          <span class="footer-left">
+            返回
+            <kbd>Esc</kbd>
+            <span class="footer-sep" aria-hidden="true">/</span>
+            <kbd>⌘W</kbd>
+          </span>
+          <span class="footer-right">
+            <span class="footer-hint"><kbd>⌘N</kbd> 新建条目</span>
+            <span class="footer-hint"><kbd>⌘F</kbd> 搜索</span>
+            <span class="footer-hint"><kbd>⌘L</kbd> 锁定</span>
+          </span>
+        </footer>
+
+      </section>
+    </div>
+  </div>
+</body>
+</html>

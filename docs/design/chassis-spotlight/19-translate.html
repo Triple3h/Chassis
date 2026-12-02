@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>聚合翻译 · Chassis</title>
+<style>
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0a0b0d;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  :where(button, [tabindex], a):focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1150px 780px at 16% 8%, rgba(52, 68, 94, 0.55) 0%, rgba(52, 68, 94, 0) 62%),
+      radial-gradient(920px 660px at 88% 92%, rgba(30, 42, 60, 0.90) 0%, rgba(30, 42, 60, 0) 68%),
+      radial-gradient(760px 560px at 74% 18%, rgba(40, 54, 76, 0.45) 0%, rgba(40, 54, 76, 0) 70%),
+      linear-gradient(158deg, #151920 0%, #101419 46%, #0b0e12 100%);
+    box-shadow: inset 0 0 260px rgba(0, 0, 0, 0.55);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.35;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.30) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: var(--cx-plugin-rec-width);
+    height: var(--cx-plugin-rec-height);
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 插件顶栏 44 ─────────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cx-text-secondary);
+    flex: 0 0 auto;
+  }
+
+  .topbar-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .mode-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .mode-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--cx-success);
+    flex: 0 0 4px;
+  }
+
+  .topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--cx-radius-capsule);
+    height: 28px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cx-space-1);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn svg { flex: 0 0 auto; }
+
+  .btn-primary {
+    background: var(--cx-accent);
+    color: var(--cx-accent-fg);
+  }
+  .btn-primary:hover { background: var(--cx-accent-hover); }
+  .btn-primary:active { background: var(--cx-accent-active); }
+
+  .btn-secondary {
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    border-color: var(--cx-border);
+  }
+  .btn-secondary:hover { background: var(--cx-control-hover); }
+  .btn-secondary:active { background: var(--cx-control-active); }
+
+  .mono {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* 下拉触发器 28px / 10px 圆角 */
+  .dropdown {
+    appearance: none;
+    height: 28px;
+    padding: 0 9px 0 10px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    color: var(--cx-text-primary);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .dropdown:hover { background: var(--cx-control-hover); }
+  .dropdown:active { background: var(--cx-control-active); }
+  .dropdown .dd-icon { color: var(--cx-text-secondary); flex: 0 0 auto; }
+  .dropdown .dd-chevron { color: var(--cx-text-tertiary); flex: 0 0 auto; margin-left: 2px; }
+
+  /* ── 内容区 ────────────────────────────────────────────── */
+  .plugin-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--cx-panel);
+    padding: var(--cx-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-3);
+  }
+
+  .composer {
+    flex: 0 0 auto;
+    background: var(--cx-panel-raised);
+    border: 1px solid var(--cx-border-soft);
+    border-radius: var(--cx-radius-panel);
+    padding: var(--cx-space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-4);
+  }
+
+  .composer textarea {
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-height: 64px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    resize: none;
+    color: var(--cx-text-primary);
+    caret-color: var(--cx-accent);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: 0;
+  }
+  .composer textarea:focus { outline: none; }
+  .composer textarea:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+    border-radius: var(--cx-radius-control);
+  }
+
+  .composer-foot {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    min-height: 28px;
+  }
+
+  .char-count {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .composer-foot .spacer { margin-left: auto; }
+
+  .text-action {
+    appearance: none;
+    border: none;
+    background: transparent;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--cx-radius-capsule);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .text-action:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .text-action:active { background: var(--cx-control-active); }
+  .text-action svg { flex: 0 0 auto; }
+
+  /* ── 输出卡片 ──────────────────────────────────────────── */
+  .translator {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--cx-panel-raised);
+    border: 1px solid var(--cx-border-soft);
+    border-radius: var(--cx-radius-panel);
+    padding: var(--cx-space-5);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .trans-head {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    min-height: 28px;
+  }
+
+  .trans-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .meta-sep { color: var(--cx-text-quaternary); }
+
+  .trans-copy { margin-left: auto; }
+
+  .trans-text {
+    margin: var(--cx-space-2) 0 0;
+    font-family: var(--cx-font-ui);
+    font-size: calc(var(--cx-text-body) + 0.5px);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+
+  .divider {
+    flex: 0 0 1px;
+    height: 1px;
+    background: var(--cx-border-soft);
+    margin: var(--cx-space-4) 0;
+  }
+
+  .variants-head {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    height: 20px;
+  }
+
+  .variants-title {
+    margin: 0;
+    font-size: var(--cx-text-section);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+  }
+
+  .keys-chip {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: var(--cx-radius-capsule);
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-tertiary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--cx-space-2);
+    margin-top: 10px;
+  }
+
+  .variant {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    height: 38px;
+    min-width: 0;
+    padding: 0 10px;
+    border-radius: var(--cx-radius-control);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    font-family: var(--cx-font-ui);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .variant:hover { background: var(--cx-hover); }
+  .variant:focus-visible,
+  .variant.is-focused {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .vk {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-tertiary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .vlabel {
+    flex: 0 0 auto;
+    font-size: var(--cx-text-label);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .vvalue {
+    margin-left: auto;
+    min-width: 0;
+    font-family: var(--cx-font-mono);
+    font-size: calc(var(--cx-text-micro) + 0.5px);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── 宿主底栏 32 ───────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-right { gap: var(--cx-space-3); }
+
+  .footer-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-sep { color: var(--cx-text-quaternary); }
+
+  .footer-divider {
+    width: 1px;
+    height: 10px;
+    background: var(--cx-border);
+    margin: 0 2px;
+  }
+
+  .storage-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--cx-text-tertiary);
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 120ms !important;
+      animation-duration: 0ms !important;
+    }
+    .btn:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="聚合翻译">
+
+        <header class="plugin-topbar">
+          <span class="topbar-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="m5 8 6 6" />
+              <path d="m4 14 6-6 2-3" />
+              <path d="M2 5h12" />
+              <path d="M7 2h1" />
+              <path d="m22 22-5-10-5 10" />
+              <path d="M14 18h6" />
+            </svg>
+          </span>
+          <h1 class="topbar-title">聚合翻译</h1>
+          <span class="mode-chip">
+            <span class="mode-dot" aria-hidden="true"></span>
+            有道 · 中→英
+          </span>
+
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-secondary" aria-haspopup="dialog">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M3 12a9 9 0 1 0 3-6.7" />
+                <path d="M3 4v5h5" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+              历史
+              <span class="mono">12</span>
+            </button>
+
+            <button type="button" class="dropdown" aria-haspopup="menu" aria-label="目标语言：英语">
+              <svg class="dd-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M3.5 12h17" />
+                <path d="M12 3.5c2.5 2.5 3.8 5.5 3.8 8.5s-1.3 6-3.8 8.5" />
+                <path d="M12 3.5C9.5 6 8.2 9 8.2 12s1.3 6 3.8 8.5" />
+              </svg>
+              英语
+              <svg class="dd-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+
+            <button type="button" class="dropdown" aria-haspopup="menu" aria-label="翻译引擎：有道智云">
+              <svg class="dd-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 3 21 8l-9 5-9-5 9-5Z" />
+                <path d="M3 12l9 5 9-5" />
+                <path d="M3 16l9 5 9-5" />
+              </svg>
+              有道智云
+              <svg class="dd-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <main class="plugin-content">
+
+          <section class="composer" aria-label="原文">
+            <textarea rows="2" spellcheck="false" aria-label="要翻译的原文">在设计系统里，克制比装饰更难。</textarea>
+            <div class="composer-foot">
+              <span class="char-count">28 字</span>
+              <span class="spacer"></span>
+              <button type="button" class="text-action">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                复制原文
+              </button>
+              <button type="button" class="btn btn-primary">翻译</button>
+              <kbd>⌘↵</kbd>
+            </div>
+          </section>
+
+          <section class="translator" aria-label="译文">
+            <div class="trans-head">
+              <span class="trans-meta">
+                <span>有道</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>中→英</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="mono">0.8s</span>
+              </span>
+              <button type="button" class="text-action trans-copy">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                复制译文
+              </button>
+            </div>
+
+            <p class="trans-text">In a design system, restraint is harder than decoration.</p>
+
+            <div class="divider" role="separator" aria-hidden="true"></div>
+
+            <div class="variants-head">
+              <h2 class="variants-title">按命名风格复制</h2>
+              <span class="keys-chip">⌘1 – ⌘9</span>
+            </div>
+
+            <div class="variants">
+              <button type="button" class="variant is-focused" aria-label="复制 camelCase 命名">
+                <span class="vk" aria-hidden="true">1</span>
+                <span class="vlabel">camelCase</span>
+                <span class="vvalue">designSystemRestraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 PascalCase 命名">
+                <span class="vk" aria-hidden="true">2</span>
+                <span class="vlabel">PascalCase</span>
+                <span class="vvalue">DesignSystemRestraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 snake_case 命名">
+                <span class="vk" aria-hidden="true">3</span>
+                <span class="vlabel">snake_case</span>
+                <span class="vvalue">design_system_restraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 kebab-case 命名">
+                <span class="vk" aria-hidden="true">4</span>
+                <span class="vlabel">kebab-case</span>
+                <span class="vvalue">design-system-restraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 CONSTANT_CASE 命名">
+                <span class="vk" aria-hidden="true">5</span>
+                <span class="vlabel">CONSTANT_CASE</span>
+                <span class="vvalue">DESIGN_SYSTEM_RESTRAINT</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 dot.case 命名">
+                <span class="vk" aria-hidden="true">6</span>
+                <span class="vlabel">dot.case</span>
+                <span class="vvalue">design.system.restraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 Title Case 命名">
+                <span class="vk" aria-hidden="true">7</span>
+                <span class="vlabel">Title Case</span>
+                <span class="vvalue">Design System Restraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 Sentence case 命名">
+                <span class="vk" aria-hidden="true">8</span>
+                <span class="vlabel">Sentence case</span>
+                <span class="vvalue">Design system restraint</span>
+              </button>
+              <button type="button" class="variant" aria-label="复制 lowercase 命名">
+                <span class="vk" aria-hidden="true">9</span>
+                <span class="vlabel">lowercase</span>
+                <span class="vvalue">design system restraint</span>
+              </button>
+            </div>
+          </section>
+
+        </main>
+
+        <footer class="host-footer">
+          <span class="footer-left">
+            返回
+            <kbd>Esc</kbd>
+            <span class="footer-sep" aria-hidden="true">/</span>
+            <kbd>⌘W</kbd>
+          </span>
+          <span class="footer-right">
+            <span class="footer-hint"><kbd>⌘↵</kbd> 翻译</span>
+            <span class="footer-hint"><kbd>⌘⇧C</kbd> 复制译文</span>
+            <span class="footer-hint"><kbd>⌘1–9</kbd> 按命名风格复制</span>
+            <span class="footer-divider" aria-hidden="true"></span>
+            <span class="storage-note">本机保存最近 <span class="mono">50</span> 次</span>
+          </span>
+        </footer>
+
+      </section>
+    </div>
+  </div>
+</body>
+</html>

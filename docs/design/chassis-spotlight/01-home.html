@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chassis · 启动台</title>
+<style>
+  /* ── DESIGN.md · 暗色令牌 ───────────────────────────────── */
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #0b0e14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ── 画布与壁纸（独立图层） ─────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    flex: none;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(70% 60% at 24% 18%, rgba(98, 122, 154, 0.34), transparent 68%),
+      radial-gradient(58% 54% at 80% 82%, rgba(52, 74, 104, 0.36), transparent 70%),
+      radial-gradient(92% 80% at 58% 42%, rgba(38, 54, 76, 0.28), transparent 72%),
+      linear-gradient(152deg, #1b2331 0%, #141a26 44%, #0b0f16 100%);
+  }
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(120% 92% at 50% 44%, transparent 52%, rgba(4, 6, 10, 0.48) 100%);
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 140px 140px;
+  }
+
+  /* ── 窗口 ──────────────────────────────────────────────── */
+  .chassis-window {
+    position: relative;
+    z-index: 2;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    width: var(--cx-window-width);
+    height: 560px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--cx-space-5) var(--cx-space-5) var(--cx-space-4);
+  }
+
+  /* ── 搜索行：胶囊 + 固定插件圆钮 + 设置 ───────────────── */
+  .search-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+  }
+  .search {
+    flex: 1;
+    min-width: 320px;
+    height: var(--cx-search-height);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 var(--cx-space-3) 0 18px;
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-capsule);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search:hover { border-color: var(--cx-border-strong); }
+  .search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .search-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--cx-text-tertiary);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .search input::placeholder {
+    color: var(--cx-text-tertiary);
+    opacity: 1;
+  }
+
+  /* 固定插件圆钮 · 40px · --cx-control 底 + 1px 发丝描边 */
+  .pinned-shortcuts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    margin-left: var(--cx-space-3);
+  }
+  .pin-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--cx-border);
+    border-radius: 50%;
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .pin-btn:hover {
+    background: var(--cx-control-hover);
+    border-color: var(--cx-border-strong);
+    color: var(--cx-text-primary);
+  }
+  .pin-btn:active {
+    background: var(--cx-control-active);
+    transform: scale(0.96);
+  }
+  .pin-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .pin-btn svg { width: 20px; height: 20px; }
+
+  /* 圆钮与设置之间的 10px 竖发丝线 */
+  .row-divider {
+    flex: none;
+    width: 1px;
+    height: 10px;
+    margin: 0 var(--cx-space-3);
+    background: var(--cx-border);
+  }
+
+  /* 32px 圆形设置按钮 */
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* 展开/收起按钮 · 设置钮之后 8px · 32px 圆形
+     固定在最右端，面板开合时位置不动 */
+  .expand-btn { margin-left: var(--cx-space-2); }
+
+  /* ── 分区 ──────────────────────────────────────────────── */
+  .sections {
+    flex: 1;
+    min-height: 0;
+    margin-top: var(--cx-space-4);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-2);
+  }
+  .section-head {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-1);
+  }
+  .section-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-section);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .section-more {
+    margin-left: auto;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .section-more:hover {
+    background: var(--cx-hover);
+    color: var(--cx-text-secondary);
+  }
+  .section-more:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .section-more .count {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .section-more svg { width: 12px; height: 12px; }
+
+  /* ── 结果网格 ──────────────────────────────────────────── */
+  .result-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--cx-grid-gap);
+  }
+  .result {
+    height: var(--cx-cell-height);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cx-space-1);
+    padding: var(--cx-space-1) 0;
+    border: 0;
+    border-radius: var(--cx-radius-control);
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      box-shadow var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .result:hover { background: var(--cx-hover); }
+  .result[aria-selected="true"] {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+  }
+  .result:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .result .name {
+    max-width: 100%;
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-align: center;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-icon {
+    width: var(--cx-icon-result);
+    height: var(--cx-icon-result);
+    flex: none;
+  }
+  .app-icon svg { display: block; width: 100%; height: 100%; }
+
+  .tile {
+    width: var(--cx-icon-result);
+    height: var(--cx-icon-result);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: calc(var(--cx-icon-result) * var(--cx-icon-tile-ratio));
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+  }
+  .tile svg { width: 24px; height: 24px; display: block; }
+
+  .line-icon * { vector-effect: non-scaling-stroke; }
+
+  /* ── 底栏 ──────────────────────────────────────────────── */
+  .footer {
+    flex: none;
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--cx-space-3);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+  }
+  .footer-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer kbd {
+    height: 16px;
+    min-width: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    border: 1px solid var(--cx-border);
+    border-radius: 5px;
+    background: var(--cx-control);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-mono {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+
+  /* ── 折叠行 v2：胶囊内藏展开钮 + 等大圆钮 ─────────────── */
+  .search {
+    background: rgba(255,255,255,0.045);
+    border-color: rgba(255,255,255,0.10);
+  }
+  .search:hover { border-color: rgba(255,255,255,0.16); }
+  .search-disclosure {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-tertiary);
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard), color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search-disclosure:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .search-disclosure:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
+  .search-disclosure svg { width: 14px; height: 14px; }
+  .pin-btn,
+  .settings-btn {
+    background: rgba(255,255,255,0.10);
+    border-color: rgba(255,255,255,0.16);
+    color: rgba(255,255,255,0.78);
+  }
+  .pin-btn:hover,
+  .settings-btn:hover {
+    background: rgba(255,255,255,0.15);
+    border-color: rgba(255,255,255,0.24);
+    color: rgba(255,255,255,0.96);
+  }
+  .settings-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: 8px;
+    color: rgba(255,255,255,0.62);
+  }
+  .settings-btn svg { width: 18px; height: 18px; }
+
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="chassis-window" role="dialog" aria-label="Chassis 启动台">
+
+      <main class="main">
+        <!-- 搜索行：搜索胶囊 + 固定插件圆钮 + 设置 + 展开/收起 -->
+        <div class="search-row" role="search">
+          <div class="search">
+            <svg class="search-icon line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M15.8 15.8 20.5 20.5" />
+            </svg>
+            <input type="text" placeholder="聚焦搜索" aria-label="聚焦搜索" autocomplete="off" spellcheck="false" />
+          <button class="search-disclosure" type="button" aria-label="收起面板" aria-expanded="true" title="收起面板 ⌘↑">
+            <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 15 7-7 7 7" />
+            </svg>
+          </button>
+          </div>
+
+          <div class="pinned-shortcuts" role="group" aria-label="固定插件快捷入口">
+            <button class="pin-btn" type="button" aria-label="应用启动器">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="6.4" height="6.4" rx="1.8" />
+                <rect x="13.6" y="4" width="6.4" height="6.4" rx="1.8" />
+                <rect x="4" y="13.6" width="6.4" height="6.4" rx="1.8" />
+                <rect x="13.6" y="13.6" width="6.4" height="6.4" rx="1.8" />
+              </svg>
+            </button>
+            <button class="pin-btn" type="button" aria-label="文件搜索">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.5 7.5c0-1.1.9-2 2-2h3.4l2 2.4h7.6c1.1 0 2 .9 2 2v7.6c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2V7.5Z" />
+                <circle cx="14.5" cy="13" r="2.8" />
+                <path d="m16.6 15.1 2.9 2.9" />
+              </svg>
+            </button>
+            <button class="pin-btn" type="button" aria-label="备忘快贴">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6" y="4.5" width="12" height="15" rx="2.5" />
+                <rect x="9.5" y="3" width="5" height="3.5" rx="1.2" />
+                <path d="M9 11h6" />
+                <path d="M9 14.5h6" />
+              </svg>
+            </button>
+          </div>
+
+          <button class="icon-btn" type="button" aria-label="设置">
+            <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+
+          
+        </div>
+
+        <div class="sections">
+
+          <!-- 常用 -->
+          <section class="section" aria-labelledby="sec-pinned">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-pinned">常用</h2>
+            </div>
+            <div class="result-grid" role="listbox" aria-labelledby="sec-pinned">
+
+              <button class="result" type="button" role="option" aria-selected="false" title="Visual Studio Code">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#007ACC" d="M23.15 2.587 18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z" />
+                  </svg>
+                </span>
+                <span class="name">Visual Studio Code</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M21.093 6.75A10.5 10.5 0 0 0 2.907 6.75L12 12Z" />
+                    <path fill="#34A853" d="M2.907 6.75A10.5 10.5 0 0 0 12 22.5L12 12Z" />
+                    <path fill="#FBBC05" d="M12 22.5a10.5 10.5 0 0 0 9.093-15.75L12 12Z" />
+                    <circle cx="12" cy="12" r="4.6" fill="#4285F4" />
+                  </svg>
+                </span>
+                <span class="name">Google Chrome</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48">
+                    <rect x="2" y="2" width="44" height="44" rx="10.5" fill="#101014" />
+                    <rect x="2.5" y="2.5" width="43" height="43" rx="10" fill="none" stroke="rgba(255,255,255,0.10)" />
+                    <path d="M13.5 17.5 20.5 24l-7 6.5" fill="none" stroke="var(--cx-text-primary)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M24.5 30.5h10" fill="none" stroke="var(--cx-text-primary)" stroke-width="2.8" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span class="name">终端</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48">
+                    <path fill="#06AD56" d="M19 6C10.7 6 4 11.8 4 19c0 4.2 2.4 8 6.2 10.4l-1.6 5.4 5.7-2.9c1.5.4 3.1.6 4.7.6 8.3 0 15-5.8 15-13S27.3 6 19 6Z" />
+                    <circle cx="14" cy="17.5" r="1.6" fill="#ffffff" />
+                    <circle cx="19" cy="17.5" r="1.6" fill="#ffffff" />
+                    <circle cx="24" cy="17.5" r="1.6" fill="#ffffff" />
+                    <path fill="#07C160" d="M33 20.5c-5.8 0-10.5 4.2-10.5 9.4 0 3 1.6 5.7 4.1 7.4l-1.1 3.9 4.1-2.1c1.1.3 2.3.4 3.4.4 5.8 0 10.5-4.2 10.5-9.4S38.8 20.5 33 20.5Z" />
+                    <circle cx="30" cy="29.5" r="1.3" fill="#ffffff" />
+                    <circle cx="35.5" cy="29.5" r="1.3" fill="#ffffff" />
+                  </svg>
+                </span>
+                <span class="name">微信</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48">
+                    <rect x="2" y="2" width="44" height="44" rx="10.5" fill="#FBF9F2" />
+                    <path d="M2 13.5C2 7.15 7.15 2 13.5 2h21C40.85 2 46 7.15 46 13.5V18H2Z" fill="#F5D14E" />
+                    <rect x="2.5" y="2.5" width="43" height="43" rx="10" fill="none" stroke="rgba(0,0,0,0.12)" />
+                    <path d="M9 26h30M9 32h30M9 38h20" fill="none" stroke="#E6DECD" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <span class="name">备忘录</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48">
+                    <rect x="2" y="2" width="44" height="44" rx="10.5" fill="#3C3C3E" />
+                    <rect x="2.5" y="2.5" width="43" height="43" rx="10" fill="none" stroke="rgba(255,255,255,0.10)" />
+                    <rect x="8" y="8" width="32" height="11" rx="3" fill="#EDEDF0" />
+                    <text x="36" y="16.6" text-anchor="end" font-family="SF Mono, ui-monospace, Menlo, monospace" font-size="7.5" font-weight="600" fill="#1D1D1F">0</text>
+                    <rect x="9" y="23.5" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="16.4" y="23.5" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="23.8" y="23.5" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="31.2" y="23.5" width="5.4" height="5.4" rx="1.4" fill="#B6B6BB" />
+                    <rect x="9" y="30.1" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="16.4" y="30.1" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="23.8" y="30.1" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="31.2" y="30.1" width="5.4" height="5.4" rx="1.4" fill="#B6B6BB" />
+                    <rect x="9" y="36.7" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="16.4" y="36.7" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="23.8" y="36.7" width="5.4" height="5.4" rx="1.4" fill="#9B9BA0" />
+                    <rect x="31.2" y="36.7" width="5.4" height="5.4" rx="1.4" fill="#B6B6BB" />
+                  </svg>
+                </span>
+                <span class="name">计算稿纸</span>
+              </button>
+
+            </div>
+          </section>
+
+          <!-- 最近使用 -->
+          <section class="section" aria-labelledby="sec-recent">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-recent">最近使用</h2>
+            </div>
+            <div class="result-grid" role="listbox" aria-labelledby="sec-recent">
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3.25" y="4" width="7.5" height="16" rx="2" />
+                    <rect x="13.25" y="4" width="7.5" height="16" rx="2" />
+                    <path d="M5.5 8.5h3M5.5 12h3M5.5 15.5h2" />
+                    <path d="M15.5 8.5h3M15.5 12h3M15.5 15.5h2" />
+                  </svg>
+                </span>
+                <span class="name">文本比对</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="true">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 5.5v1.6" />
+                    <path d="M3.8 9.5h6.4" />
+                    <path d="M7 9.7 4.6 15.3" />
+                    <path d="M7 9.7l2.4 5.6" />
+                    <path d="M15 19l3.6-9.4L22 19" />
+                    <path d="M16.2 15.9h4.8" />
+                  </svg>
+                </span>
+                <span class="name">翻译工作台</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8.5 4.5C6.7 4.5 6 5.4 6 7.2v2.3c0 1.4-.8 2.3-2 2.5 1.2.2 2 1.1 2 2.5v2.3c0 1.8.7 2.7 2.5 2.7" />
+                    <path d="M15.5 4.5c1.8 0 2.5.9 2.5 2.7v2.3c0 1.4.8 2.3 2 2.5-1.2.2-2 1.1-2 2.5v2.3c0 1.8-.7 2.7-2.5 2.7" />
+                    <circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+                <span class="name">JSON 工具箱</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="4.5" width="16" height="16" rx="3" />
+                    <path d="M8 9.3l1.4 1.4L12 8.1" />
+                    <path d="M14 9h3" />
+                    <path d="M8 14.8l1.4 1.4L12 13.6" />
+                    <path d="M14 14.5h3" />
+                  </svg>
+                </span>
+                <span class="name">ToDo 待办</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="8.5" cy="12" r="3.6" />
+                    <path d="M12.1 12H20" />
+                    <path d="M17 12v3.2" />
+                    <path d="M20 12v2.4" />
+                  </svg>
+                </span>
+                <span class="name">密码库</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4.5" width="18" height="12" rx="2.5" />
+                    <path d="M8.5 20.5h7" />
+                    <path d="M12 16.5v4" />
+                    <circle cx="12" cy="10.5" r="3.2" />
+                    <circle cx="12" cy="10.5" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+                <span class="name">录屏助手</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="4" width="16" height="6" rx="2" />
+                    <rect x="4" y="14" width="16" height="6" rx="2" />
+                    <circle cx="7.5" cy="7" r="0.9" fill="currentColor" stroke="none" />
+                    <circle cx="7.5" cy="17" r="0.9" fill="currentColor" stroke="none" />
+                    <path d="M11 7h5.5M11 17h5.5" />
+                  </svg>
+                </span>
+                <span class="name">Hosts 管家</span>
+              </button>
+
+            </div>
+          </section>
+
+          <!-- 已安装插件 -->
+          <section class="section" aria-labelledby="sec-plugins">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-plugins">已安装插件</h2>
+              <button class="section-more" type="button" aria-expanded="false">
+                展开 <span class="count">(18)</span>
+                <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m5 9 7 7 7-7" />
+                </svg>
+              </button>
+            </div>
+            <div class="result-grid" role="listbox" aria-labelledby="sec-plugins">
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="4" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="9.85" y="4" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="15.7" y="4" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="4" y="9.85" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="9.85" y="9.85" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="15.7" y="9.85" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="4" y="15.7" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="9.85" y="15.7" width="4.3" height="4.3" rx="1.3" />
+                    <rect x="15.7" y="15.7" width="4.3" height="4.3" rx="1.3" />
+                  </svg>
+                </span>
+                <span class="name">应用启动器</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3.5 7.5c0-1.1.9-2 2-2h3.4l2 2.4h7.6c1.1 0 2 .9 2 2v7.6c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2V7.5Z" />
+                    <circle cx="14.5" cy="13" r="2.8" />
+                    <path d="m16.6 15.1 2.9 2.9" />
+                  </svg>
+                </span>
+                <span class="name">文件搜索</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="4.5" width="14" height="16" rx="2.5" />
+                    <rect x="9.2" y="3" width="5.6" height="4" rx="1.4" />
+                    <path d="M8.6 10.5h6.8M8.6 13.5h6.8M8.6 16.5h4" />
+                  </svg>
+                </span>
+                <span class="name">剪贴板历史</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 7.2C5 5.99 5.99 5 7.2 5h9.6C18.01 5 19 5.99 19 7.2v6.3L14.5 19H7.2C5.99 19 5 18.01 5 16.8V7.2Z" />
+                    <path d="M19 13.5h-3.3c-.94 0-1.7.76-1.7 1.7V19" />
+                    <path d="M8.2 9h7.6M8.2 12h5" />
+                  </svg>
+                </span>
+                <span class="name">备忘快贴</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6.5 3.5h7.2l4.8 4.8v11.2c0 .83-.67 1.5-1.5 1.5H6.5c-.83 0-1.5-.67-1.5-1.5V5c0-.83.67-1.5 1.5-1.5Z" />
+                    <path d="M13.5 3.5v5h5" />
+                    <path d="M12 11.5v5" />
+                    <path d="M9.6 14.1 12 16.5l2.4-2.4" />
+                  </svg>
+                </span>
+                <span class="name">Markdown 笔记</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 2.4v5.1c0 4.4-2.9 7.8-7 9.5-4.1-1.7-7-5.1-7-9.5V5.4L12 3Z" />
+                    <path d="m9 11.7 2.1 2.1 4-4" />
+                  </svg>
+                </span>
+                <span class="name">双重验证器</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="2.4" />
+                    <circle cx="5.5" cy="5.5" r="1.7" />
+                    <circle cx="18.5" cy="5.5" r="1.7" />
+                    <circle cx="5.5" cy="18.5" r="1.7" />
+                    <circle cx="18.5" cy="18.5" r="1.7" />
+                    <path d="m6.7 6.7 3.5 3.5M17.3 6.7l-3.5 3.5M6.7 17.3l3.5-3.5M17.3 17.3l-3.5-3.5" />
+                  </svg>
+                </span>
+                <span class="name">进程与端口</span>
+              </button>
+
+            </div>
+          </section>
+
+        </div>
+      </main>
+
+      <!-- 底栏 -->
+      <footer class="footer">
+        <div class="footer-left">
+          <span class="footer-group"><kbd>⌘K</kbd><span>更多</span></span>
+          <span class="footer-group"><kbd>↑↓←→</kbd><span>选择</span></span>
+          <span class="footer-group"><kbd>↵</kbd><span>执行</span></span>
+        </div>
+        <div class="footer-right">
+          <span>CPU <span class="footer-mono">2.1%</span> · 内存 <span class="footer-mono">186 MB</span></span>
+        </div>
+      </footer>
+
+    </div>
+  </div>
+</body>
+</html>

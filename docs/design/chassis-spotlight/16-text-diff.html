@@ -1,0 +1,1677 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>文本比对 · Chassis</title>
+<style>
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0a0b0d;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  :where(button, [tabindex], a):focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .stage {
+    --wall-a: #171b22;
+    --wall-b: #11151b;
+    --wall-c: #0b0e12;
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1180px 800px at 14% 10%, rgba(56, 72, 94, 0.40) 0%, rgba(56, 72, 94, 0) 62%),
+      radial-gradient(960px 700px at 88% 90%, rgba(30, 42, 58, 0.82) 0%, rgba(30, 42, 58, 0) 68%),
+      radial-gradient(780px 560px at 74% 16%, rgba(42, 56, 76, 0.32) 0%, rgba(42, 56, 76, 0) 72%),
+      linear-gradient(158deg, var(--wall-a) 0%, var(--wall-b) 48%, var(--wall-c) 100%);
+    box-shadow: inset 0 0 280px rgba(0, 0, 0, 0.52);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.30;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.30) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: var(--cx-plugin-rec-width);
+    height: 640px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 插件顶栏 44 ─────────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    color: var(--cx-text-secondary);
+  }
+
+  .topbar-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .icon-btn {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn svg { display: block; }
+  .icon-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn.is-on {
+    background: var(--cx-selection);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+    background: transparent;
+    color: var(--cx-text-secondary);
+  }
+
+  .tool-divider {
+    width: 1px;
+    height: 16px;
+    flex: 0 0 1px;
+    margin: 0 var(--cx-space-1);
+    background: var(--cx-border);
+  }
+
+  /* ── 标签栏 36 ──────────────────────────────────────────── */
+  .tabbar {
+    flex: 0 0 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .tab {
+    position: relative;
+    appearance: none;
+    height: 32px;
+    padding: 0 var(--cx-space-3);
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .tab:hover { background: var(--cx-hover); color: var(--cx-text-primary); }
+  .tab.is-active { color: var(--cx-text-primary); }
+  .tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: var(--cx-space-3);
+    right: var(--cx-space-3);
+    bottom: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--cx-accent-ink);
+  }
+  .tab.is-active:hover { background: transparent; }
+
+  .segmented {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    height: 28px;
+    padding: 2px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    transition: opacity var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .segmented.is-disabled { opacity: 0.4; }
+
+  .seg {
+    appearance: none;
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--cx-radius-capsule);
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-base) var(--cx-ease-emphasized),
+      color var(--cx-dur-base) var(--cx-ease-emphasized);
+  }
+  .seg[aria-pressed="true"] {
+    background: var(--cx-panel-raised);
+    color: var(--cx-text-primary);
+  }
+  .seg:disabled { cursor: default; }
+
+  /* ── 内容区 ─────────────────────────────────────────────── */
+  .content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--cx-panel);
+  }
+
+  .diff-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .diff-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--cx-space-2) 0 var(--cx-space-3);
+    background-color: var(--cx-panel);
+    background-image: linear-gradient(
+      to right,
+      transparent calc(50% - 0.5px),
+      var(--cx-border) calc(50% - 0.5px),
+      var(--cx-border) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    );
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--cx-text-tertiary) 40%, transparent) transparent;
+  }
+  .diff-stage:focus-visible { outline-offset: -2px; }
+  .diff-stage.is-unified { background-image: none; }
+  .diff-stage.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background-image: none;
+  }
+  .diff-stage::-webkit-scrollbar { width: 10px; height: 10px; }
+  .diff-stage::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--cx-text-tertiary) 35%, transparent);
+    border-radius: var(--cx-radius-capsule);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  .diff-stage::-webkit-scrollbar-track { background: transparent; }
+
+  .diff-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 26px;
+  }
+
+  .diff-cell {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    padding: 0 var(--cx-space-3);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    line-height: 26px;
+    letter-spacing: 0;
+  }
+
+  .diff-cell .ln {
+    font-size: var(--cx-text-section);
+    font-weight: 500;
+    line-height: 26px;
+    text-align: right;
+    padding-right: 10px;
+    color: var(--cx-text-quaternary);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+
+  .diff-cell .code {
+    min-width: 0;
+    padding-right: var(--cx-space-1);
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .cell-add {
+    background: color-mix(in srgb, var(--cx-success) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--cx-success);
+  }
+  .cell-del {
+    background: color-mix(in srgb, var(--cx-danger) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--cx-danger);
+  }
+
+  .tk { color: var(--cx-text-secondary); }
+  .tp { color: var(--cx-text-tertiary); }
+  .tv { color: var(--cx-text-primary); }
+
+  .ins, .delc {
+    padding: 0 2px;
+    margin: 0 -2px;
+    border-radius: 3px;
+  }
+  .ins { background: color-mix(in srgb, var(--cx-success) 22%, transparent); }
+  .delc { background: color-mix(in srgb, var(--cx-danger) 22%, transparent); }
+
+  .wrap .diff-cell .code,
+  .wrap .uni-row .code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* ── 统一视图 ───────────────────────────────────────────── */
+  .uni-row {
+    display: grid;
+    grid-template-columns: 34px 34px 16px minmax(0, 1fr);
+    min-height: 26px;
+    padding: 0 var(--cx-space-3);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    line-height: 26px;
+    letter-spacing: 0;
+  }
+  .uni-row .ln {
+    font-size: var(--cx-text-section);
+    font-weight: 500;
+    line-height: 26px;
+    text-align: right;
+    padding-right: 8px;
+    color: var(--cx-text-quaternary);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+  .uni-row .sign {
+    color: var(--cx-text-quaternary);
+    text-align: center;
+    user-select: none;
+  }
+  .uni-row .code {
+    min-width: 0;
+    padding-right: var(--cx-space-1);
+    overflow: hidden;
+    white-space: pre;
+  }
+  .uni-add {
+    background: color-mix(in srgb, var(--cx-success) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--cx-success);
+  }
+  .uni-del {
+    background: color-mix(in srgb, var(--cx-danger) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--cx-danger);
+  }
+  .uni-add .sign { color: var(--cx-success); }
+  .uni-del .sign { color: var(--cx-danger); }
+
+  /* ── 空态 ───────────────────────────────────────────────── */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--cx-space-2);
+    max-width: 320px;
+    padding: var(--cx-space-8);
+    text-align: center;
+  }
+  .empty-icon {
+    display: inline-flex;
+    color: var(--cx-text-quaternary);
+    margin-bottom: var(--cx-space-1);
+  }
+  .empty-title {
+    margin: 0;
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--cx-text-secondary);
+  }
+  .empty-desc {
+    margin: 0;
+    font-size: var(--cx-text-caption);
+    line-height: 1.4;
+    color: var(--cx-text-tertiary);
+  }
+
+  /* ── 编辑两侧 ───────────────────────────────────────────── */
+  .editor-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .editor-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .editor-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .editor-pane + .editor-pane { border-left: 1px solid var(--cx-border); }
+
+  .editor-head {
+    flex: 0 0 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+  .editor-label {
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+  }
+  .editor-count {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .editor-textarea {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+    padding: var(--cx-space-3);
+    border: none;
+    background: transparent;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    line-height: 1.9;
+    letter-spacing: 0;
+    tab-size: 2;
+    resize: none;
+    outline: none;
+    caret-color: var(--cx-accent);
+  }
+  .editor-textarea:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: -2px;
+  }
+
+  .editor-actions {
+    flex: 0 0 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    border-top: 1px solid var(--cx-border-soft);
+  }
+
+  /* ── 按钮 ───────────────────────────────────────────────── */
+  .btn-primary {
+    appearance: none;
+    height: 28px;
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-accent);
+    color: var(--cx-accent-fg);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn-primary:hover { background: var(--cx-accent-hover); }
+  .btn-primary:active { background: var(--cx-accent-active); transform: scale(0.98); }
+
+  .btn-secondary {
+    appearance: none;
+    height: 28px;
+    padding: 0 14px;
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn-secondary:hover { background: var(--cx-control-hover); }
+  .btn-secondary:active { background: var(--cx-control-active); transform: scale(0.98); }
+
+  /* ── 插件状态条 28 ──────────────────────────────────────── */
+  .plugin-status {
+    flex: 0 0 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-panel);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-add { color: var(--cx-success); }
+  .stat-del { color: var(--cx-danger); }
+  .stat-mod { color: var(--cx-warn); }
+  .status-sep { color: var(--cx-text-quaternary); }
+  .status-desc { font-family: var(--cx-font-ui); color: var(--cx-text-secondary); }
+
+  .status-right {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+  }
+  .status-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .status-engine { color: var(--cx-text-tertiary); }
+
+  /* ── 宿主底栏 32 ────────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-right { gap: var(--cx-space-3); }
+  .footer-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer-sep { color: var(--cx-text-quaternary); }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Toast ──────────────────────────────────────────────── */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 68px;
+    z-index: 20;
+    min-height: 36px;
+    max-width: 480px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 10px 16px;
+    border-radius: var(--cx-radius-control);
+    border: 1px solid var(--cx-border);
+    background: var(--cx-menu);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    box-shadow: var(--cx-shadow-menu);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 8px);
+    transition:
+      opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+      transform var(--cx-dur-base) var(--cx-ease-emphasized);
+  }
+  .toast.is-visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 120ms !important;
+      animation-duration: 0ms !important;
+    }
+    .btn-primary:active,
+    .btn-secondary:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="文本比对">
+
+        <header class="plugin-topbar">
+          <span class="topbar-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <line x1="6" y1="3" x2="6" y2="15" />
+              <circle cx="18" cy="6" r="3" />
+              <circle cx="6" cy="18" r="3" />
+              <path d="M18 9a9 9 0 0 1-9 9" />
+            </svg>
+          </span>
+          <h1 class="topbar-title">文本比对</h1>
+          <span class="status-chip">42ms</span>
+
+          <div class="topbar-actions" role="toolbar" aria-label="比对工具">
+            <button type="button" class="icon-btn" id="caseBtn" aria-pressed="false" aria-label="忽略大小写" title="忽略大小写">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <text x="12" y="16.5" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Aa</text>
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="wrapBtn" aria-pressed="false" aria-label="换行" title="换行">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 6h16" />
+                <path d="M4 12h12a3 3 0 0 1 0 6h-3" />
+                <path d="m15 15-2 3 2 3" />
+                <path d="M4 18h6" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="foldBtn" aria-pressed="false" aria-label="折叠未变更行" title="折叠未变更行">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 3v6" />
+                <path d="M12 15v6" />
+                <path d="m9 6 3 3 3-3" />
+                <path d="m9 18 3-3 3 3" />
+              </svg>
+            </button>
+
+            <span class="tool-divider" aria-hidden="true"></span>
+
+            <button type="button" class="icon-btn" id="swapBtn" aria-pressed="false" aria-label="交换左右" title="交换左右">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 9h13" />
+                <path d="m14 6 3 3-3 3" />
+                <path d="M20 15H7" />
+                <path d="m10 12-3 3 3 3" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="copyBtn" aria-label="复制 unified" title="复制 unified">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <rect x="9" y="9" width="12" height="12" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="exportBtn" aria-label="导出 .patch" title="导出 .patch">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 3v12" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M5 21h14" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="sampleBtn" aria-label="载入示例" title="载入示例">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                <path d="M14 3v5h5" />
+                <path d="M9 13h6" />
+                <path d="M9 17h4" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="clearBtn" aria-label="清空比对" title="清空比对">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 7h16" />
+                <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="tabbar" role="tablist" aria-label="比对视图">
+          <button type="button" class="tab is-active" id="tab-diff" role="tab" aria-selected="true" aria-controls="diffPane" data-tab="diff">比对结果</button>
+          <button type="button" class="tab" id="tab-edit" role="tab" aria-selected="false" aria-controls="editorPane" data-tab="edit">编辑两侧</button>
+
+          <div class="segmented" id="segmented" role="group" aria-label="差异布局">
+            <button type="button" class="seg" data-view="split" aria-pressed="true">并排</button>
+            <button type="button" class="seg" data-view="unified" aria-pressed="false">统一</button>
+          </div>
+        </div>
+
+        <main class="content">
+          <section class="diff-pane" id="diffPane" role="tabpanel" aria-labelledby="tab-diff">
+            <div class="diff-stage" id="diffStage" tabindex="0" role="region" aria-label="并排差异"></div>
+          </section>
+
+          <section class="editor-shell" id="editorPane" role="tabpanel" aria-labelledby="tab-edit" hidden>
+            <div class="editor-grid">
+              <div class="editor-pane">
+                <div class="editor-head">
+                  <span class="editor-label">原文</span>
+                  <span class="editor-count" id="leftCount">10 行</span>
+                </div>
+                <textarea class="editor-textarea" id="leftText" aria-label="原文 JSON" wrap="off" spellcheck="false"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="editor-head">
+                  <span class="editor-label">修改后</span>
+                  <span class="editor-count" id="rightCount">11 行</span>
+                </div>
+                <textarea class="editor-textarea" id="rightText" aria-label="修改后 JSON" wrap="off" spellcheck="false"></textarea>
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button type="button" class="btn-primary" id="rediffBtn">重新比对</button>
+            </div>
+          </section>
+        </main>
+
+        <footer class="plugin-status">
+          <span class="status-left">
+            <span class="stat-add" id="statAdd">+3</span>
+            <span class="stat-del" id="statDel">−1</span>
+            <span class="stat-mod" id="statMod">~2</span>
+            <span class="status-sep" aria-hidden="true">·</span>
+            <span class="status-desc"><span id="statHunks">5</span> 个变更块</span>
+          </span>
+          <span class="status-right">
+            <span class="status-hint"><kbd>⌘↵</kbd> 比对</span>
+            <span class="status-hint"><kbd>⌘E</kbd> 视图</span>
+            <span class="status-engine">Myers 差分 · Worker 内计算</span>
+          </span>
+        </footer>
+
+        <footer class="host-footer">
+          <span class="footer-left">
+            返回
+            <kbd>Esc</kbd>
+            <span class="footer-sep" aria-hidden="true">/</span>
+            <kbd>⌘W</kbd>
+          </span>
+          <span class="footer-right">
+            <span class="footer-hint"><kbd>⌘K</kbd> 动作菜单</span>
+            <span class="footer-hint"><kbd>⌘,</kbd> 设置</span>
+          </span>
+        </footer>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      </section>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var state = {
+    tab: 'diff',
+    view: 'split',
+    wrap: false,
+    fold: false,
+    swap: false,
+    ignoreCase: false
+  };
+
+  var DEFAULT_TEXT = {
+    left: '{\n  "name": "chassis",\n  "theme": "light",\n  "locale": "zh-CN",\n  "accent": "#0a84ff",\n  "shortcut": "⌘Space",\n  "menuBar": true,\n  "telemetry": false,\n  "version": "0.1.18"\n}',
+    right: '{\n  "name": "chassis",\n  "theme": "dark",\n  "locale": "zh-CN",\n  "accent": "#0a84ff",\n  "launchAtLogin": true,\n  "density": "compact",\n  "menuBar": true,\n  "telemetry": false,\n  "version": "0.1.19"\n}'
+  };
+
+  var DEFAULT_ROWS = [
+    {
+      ln: '1', rn: '1', lk: 'same', rk: 'same',
+      lh: '<span class="tp">{</span>', rh: '<span class="tp">{</span>',
+      lt: '{', rt: '{'
+    },
+    {
+      ln: '2', rn: '2', lk: 'same', rk: 'same',
+      lh: '  <span class="tk">"name"</span><span class="tp">:</span> <span class="tv">"chassis"</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"name"</span><span class="tp">:</span> <span class="tv">"chassis"</span><span class="tp">,</span>',
+      lt: '  "name": "chassis",', rt: '  "name": "chassis",'
+    },
+    {
+      ln: '3', rn: '3', lk: 'del', rk: 'add',
+      lh: '  <span class="tk">"theme"</span><span class="tp">:</span> <span class="tv">"</span><span class="delc">light</span><span class="tv">"</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"theme"</span><span class="tp">:</span> <span class="tv">"</span><span class="ins">dark</span><span class="tv">"</span><span class="tp">,</span>',
+      lt: '  "theme": "light",', rt: '  "theme": "dark",'
+    },
+    {
+      ln: '4', rn: '4', lk: 'same', rk: 'same',
+      lh: '  <span class="tk">"locale"</span><span class="tp">:</span> <span class="tv">"zh-CN"</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"locale"</span><span class="tp">:</span> <span class="tv">"zh-CN"</span><span class="tp">,</span>',
+      lt: '  "locale": "zh-CN",', rt: '  "locale": "zh-CN",'
+    },
+    {
+      ln: '5', rn: '5', lk: 'same', rk: 'same',
+      lh: '  <span class="tk">"accent"</span><span class="tp">:</span> <span class="tv">"#0a84ff"</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"accent"</span><span class="tp">:</span> <span class="tv">"#0a84ff"</span><span class="tp">,</span>',
+      lt: '  "accent": "#0a84ff",', rt: '  "accent": "#0a84ff",'
+    },
+    {
+      ln: '6', rn: '', lk: 'del', rk: 'none',
+      lh: '  <span class="tk">"shortcut"</span><span class="tp">:</span> <span class="tv">"⌘Space"</span><span class="tp">,</span>',
+      rh: '',
+      lt: '  "shortcut": "⌘Space",', rt: ''
+    },
+    {
+      ln: '', rn: '6', lk: 'none', rk: 'add',
+      lh: '',
+      rh: '  <span class="tk">"launchAtLogin"</span><span class="tp">:</span> <span class="tv">true</span><span class="tp">,</span>',
+      lt: '', rt: '  "launchAtLogin": true,'
+    },
+    {
+      ln: '', rn: '7', lk: 'none', rk: 'add',
+      lh: '',
+      rh: '  <span class="tk">"density"</span><span class="tp">:</span> <span class="tv">"compact"</span><span class="tp">,</span>',
+      lt: '', rt: '  "density": "compact",'
+    },
+    {
+      ln: '7', rn: '8', lk: 'same', rk: 'same',
+      lh: '  <span class="tk">"menuBar"</span><span class="tp">:</span> <span class="tv">true</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"menuBar"</span><span class="tp">:</span> <span class="tv">true</span><span class="tp">,</span>',
+      lt: '  "menuBar": true,', rt: '  "menuBar": true,'
+    },
+    {
+      ln: '8', rn: '9', lk: 'same', rk: 'same',
+      lh: '  <span class="tk">"telemetry"</span><span class="tp">:</span> <span class="tv">false</span><span class="tp">,</span>',
+      rh: '  <span class="tk">"telemetry"</span><span class="tp">:</span> <span class="tv">false</span><span class="tp">,</span>',
+      lt: '  "telemetry": false,', rt: '  "telemetry": false,'
+    },
+    {
+      ln: '9', rn: '10', lk: 'del', rk: 'add',
+      lh: '  <span class="tk">"version"</span><span class="tp">:</span> <span class="tv">"</span><span class="delc">0.1.18</span><span class="tv">"</span>',
+      rh: '  <span class="tk">"version"</span><span class="tp">:</span> <span class="tv">"</span><span class="ins">0.1.19</span><span class="tv">"</span>',
+      lt: '  "version": "0.1.18"', rt: '  "version": "0.1.19"'
+    },
+    {
+      ln: '10', rn: '11', lk: 'same', rk: 'same',
+      lh: '<span class="tp">}</span>', rh: '<span class="tp">}</span>',
+      lt: '}', rt: '}'
+    }
+  ];
+
+  var rows = DEFAULT_ROWS;
+
+  var stage = document.getElementById('diffStage');
+  var diffPane = document.getElementById('diffPane');
+  var editorPane = document.getElementById('editorPane');
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  var segButtons = Array.prototype.slice.call(document.querySelectorAll('.seg'));
+  var segmented = document.getElementById('segmented');
+  var caseBtn = document.getElementById('caseBtn');
+  var wrapBtn = document.getElementById('wrapBtn');
+  var foldBtn = document.getElementById('foldBtn');
+  var swapBtn = document.getElementById('swapBtn');
+  var copyBtn = document.getElementById('copyBtn');
+  var exportBtn = document.getElementById('exportBtn');
+  var sampleBtn = document.getElementById('sampleBtn');
+  var clearBtn = document.getElementById('clearBtn');
+  var leftTa = document.getElementById('leftText');
+  var rightTa = document.getElementById('rightText');
+  var leftCount = document.getElementById('leftCount');
+  var rightCount = document.getElementById('rightCount');
+  var rediffBtn = document.getElementById('rediffBtn');
+  var toastEl = document.getElementById('toast');
+  var statAdd = document.getElementById('statAdd');
+  var statDel = document.getElementById('statDel');
+  var statMod = document.getElementById('statMod');
+  var statHunks = document.getElementById('statHunks');
+
+  var KIND_CLASS = { same: '', add: 'cell-add', del: 'cell-del', none: '' };
+
+  var EMPTY_HTML =
+    '<div class="empty-state">' +
+      '<span class="empty-icon" aria-hidden="true">' +
+        '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" vector-effect="non-scaling-stroke"/>' +
+          '<path d="M14 3v5h5" vector-effect="non-scaling-stroke"/>' +
+          '<path d="M9 13h2M13 13h2M9 17h2" vector-effect="non-scaling-stroke"/>' +
+        '</svg>' +
+      '</span>' +
+      '<p class="empty-title">尚无比对内容</p>' +
+      '<p class="empty-desc">载入示例或切换到编辑两侧粘贴文本</p>' +
+      '<button type="button" class="btn-secondary" data-action="sample">载入示例</button>' +
+    '</div>';
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function cellHtml(side) {
+    var cls = KIND_CLASS[side.kind] || '';
+    return '<div class="diff-cell ' + cls + '">' +
+      '<span class="ln">' + (side.no || '') + '</span>' +
+      '<span class="code">' + (side.html || '') + '</span>' +
+    '</div>';
+  }
+
+  function splitHtml(list) {
+    return '<div class="split">' + list.map(function (row) {
+      var left = state.swap
+        ? { kind: row.rk, no: row.rn, html: row.rh }
+        : { kind: row.lk, no: row.ln, html: row.lh };
+      var right = state.swap
+        ? { kind: row.lk, no: row.ln, html: row.lh }
+        : { kind: row.rk, no: row.rn, html: row.rh };
+      return '<div class="diff-row">' + cellHtml(left) + cellHtml(right) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function uniRow(kind, ln, rn, sign, html) {
+    var cls = kind === 'add' ? 'uni-add' : (kind === 'del' ? 'uni-del' : '');
+    return '<div class="uni-row ' + cls + '">' +
+      '<span class="ln">' + (ln || '') + '</span>' +
+      '<span class="ln">' + (rn || '') + '</span>' +
+      '<span class="sign">' + sign + '</span>' +
+      '<span class="code">' + (html || '') + '</span>' +
+    '</div>';
+  }
+
+  function unifiedHtml(list) {
+    var out = '';
+    list.forEach(function (row) {
+      if (row.lk === 'same' && row.rk === 'same') {
+        out += uniRow('same', row.ln, row.rn, ' ', row.lh);
+      } else if (row.lk === 'del' && row.rk === 'add') {
+        out += uniRow('del', row.ln, '', '−', row.lh);
+        out += uniRow('add', '', row.rn, '+', row.rh);
+      } else if (row.lk === 'del') {
+        out += uniRow('del', row.ln, '', '−', row.lh);
+      } else if (row.rk === 'add') {
+        out += uniRow('add', '', row.rn, '+', row.rh);
+      }
+    });
+    return '<div class="uni">' + out + '</div>';
+  }
+
+  function foldedRows(list) {
+    if (!state.fold) return list;
+    var onlyChanged = list.filter(function (row) {
+      return row.lk !== 'same' || row.rk !== 'same';
+    });
+    return onlyChanged.length ? onlyChanged : list;
+  }
+
+  function render() {
+    if (!rows.length) {
+      stage.classList.add('is-empty');
+      stage.classList.remove('wrap', 'is-unified');
+      stage.innerHTML = EMPTY_HTML;
+      updateControls();
+      return;
+    }
+    stage.classList.remove('is-empty');
+    stage.classList.toggle('wrap', state.wrap);
+    stage.classList.toggle('is-unified', state.view === 'unified');
+    var visible = foldedRows(rows);
+    stage.innerHTML = state.view === 'unified'
+      ? unifiedHtml(visible)
+      : splitHtml(visible);
+    updateControls();
+  }
+
+  function updateControls() {
+    var isEmpty = rows.length === 0;
+    swapBtn.disabled = state.tab === 'edit' || state.view !== 'split' || isEmpty;
+    copyBtn.disabled = isEmpty;
+    exportBtn.disabled = isEmpty;
+    segButtons.forEach(function (btn) { btn.disabled = state.tab === 'edit'; });
+    segmented.classList.toggle('is-disabled', state.tab === 'edit');
+  }
+
+  function syncToggle(btn, on) {
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('is-on', on);
+  }
+
+  function setStats(add, del, mod, hunks) {
+    statAdd.textContent = add;
+    statDel.textContent = del;
+    statMod.textContent = mod;
+    statHunks.textContent = hunks;
+  }
+
+  function setDefaultStats() {
+    setStats('+3', '−1', '~2', '5');
+  }
+
+  function setZeroStats() {
+    setStats('+0', '−0', '~0', '0');
+  }
+
+  function setComputedStats(stats) {
+    setStats('+' + stats.add, '−' + stats.del, '~' + stats.mod, String(stats.hunks));
+  }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    tabButtons.forEach(function (btn) {
+      var on = btn.dataset.tab === tab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    diffPane.hidden = tab !== 'diff';
+    editorPane.hidden = tab !== 'edit';
+    updateControls();
+    if (tab === 'diff') render();
+  }
+
+  function setView(view) {
+    state.view = view;
+    segButtons.forEach(function (btn) {
+      btn.setAttribute('aria-pressed', btn.dataset.view === view ? 'true' : 'false');
+    });
+    stage.setAttribute('aria-label', view === 'unified' ? '统一差异' : '并排差异');
+    render();
+  }
+
+  function updateCounts() {
+    var l = leftTa.value === '' ? 0 : leftTa.value.split('\n').length;
+    var r = rightTa.value === '' ? 0 : rightTa.value.split('\n').length;
+    leftCount.textContent = l + ' 行';
+    rightCount.textContent = r + ' 行';
+  }
+
+  function splitChange(a, b) {
+    var p = 0;
+    while (p < a.length && p < b.length && a.charAt(p) === b.charAt(p)) p++;
+    var s = 0;
+    while (
+      s < a.length - p &&
+      s < b.length - p &&
+      a.charAt(a.length - 1 - s) === b.charAt(b.length - 1 - s)
+    ) s++;
+    return [a.slice(0, p), a.slice(p, a.length - s), b.slice(p, b.length - s), a.slice(a.length - s)];
+  }
+
+  function similarity(a, b) {
+    var max = Math.max(a.length, b.length);
+    if (!max) return 1;
+    var parts = splitChange(a, b);
+    return (parts[0].length + parts[3].length) / max;
+  }
+
+  function inlinePair(l, r) {
+    var parts = splitChange(l, r);
+    var pre = escapeHtml(parts[0]);
+    var midL = parts[1];
+    var midR = parts[2];
+    var suf = escapeHtml(parts[3]);
+    return {
+      lhtml: pre + (midL ? '<span class="delc">' + escapeHtml(midL) + '</span>' : '') + suf,
+      rhtml: pre + (midR ? '<span class="ins">' + escapeHtml(midR) + '</span>' : '') + suf
+    };
+  }
+
+  function diffOps(a, b) {
+    var eq = state.ignoreCase
+      ? function (x, y) { return x.toLowerCase() === y.toLowerCase(); }
+      : function (x, y) { return x === y; };
+    var n = a.length;
+    var m = b.length;
+    var dp = [];
+    var i;
+    var j;
+    for (i = 0; i <= n; i++) {
+      dp.push(new Int32Array(m + 1));
+    }
+    for (i = n - 1; i >= 0; i--) {
+      for (j = m - 1; j >= 0; j--) {
+        dp[i][j] = eq(a[i], b[j])
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    var ops = [];
+    i = 0;
+    j = 0;
+    while (i < n && j < m) {
+      if (eq(a[i], b[j])) {
+        ops.push({ t: 'same', a: i, b: j });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        ops.push({ t: 'del', a: i });
+        i++;
+      } else {
+        ops.push({ t: 'add', b: j });
+        j++;
+      }
+    }
+    while (i < n) {
+      ops.push({ t: 'del', a: i });
+      i++;
+    }
+    while (j < m) {
+      ops.push({ t: 'add', b: j });
+      j++;
+    }
+    return ops;
+  }
+
+  function rowsFromText(leftText, rightText) {
+    var L = leftText.split('\n');
+    var R = rightText.split('\n');
+    var ops = diffOps(L, R);
+    var out = [];
+    var i = 0;
+    while (i < ops.length) {
+      var op = ops[i];
+      if (op.t === 'same') {
+        out.push({
+          ln: String(op.a + 1),
+          rn: String(op.b + 1),
+          lk: 'same',
+          rk: 'same',
+          lh: escapeHtml(L[op.a]),
+          rh: escapeHtml(R[op.b]),
+          lt: L[op.a],
+          rt: R[op.b]
+        });
+        i++;
+        continue;
+      }
+      var dels = [];
+      var adds = [];
+      while (i < ops.length && ops[i].t !== 'same') {
+        if (ops[i].t === 'del') dels.push(ops[i].a);
+        else adds.push(ops[i].b);
+        i++;
+      }
+      var used = {};
+      var pairs = [];
+      dels.forEach(function (di) {
+        var best = -1;
+        var bestScore = 0.45;
+        adds.forEach(function (ai, idx) {
+          if (used[idx]) return;
+          var score = similarity(L[di], R[ai]);
+          if (score > bestScore) {
+            bestScore = score;
+            best = idx;
+          }
+        });
+        if (best >= 0) {
+          used[best] = true;
+          pairs.push({ di: di, ai: adds[best] });
+        } else {
+          pairs.push({ di: di, ai: -1 });
+        }
+      });
+      pairs.forEach(function (pair) {
+        if (pair.ai >= 0) {
+          var inline = inlinePair(L[pair.di], R[pair.ai]);
+          out.push({
+            ln: String(pair.di + 1),
+            rn: String(pair.ai + 1),
+            lk: 'del',
+            rk: 'add',
+            lh: inline.lhtml,
+            rh: inline.rhtml,
+            lt: L[pair.di],
+            rt: R[pair.ai]
+          });
+        } else {
+          out.push({
+            ln: String(pair.di + 1),
+            rn: '',
+            lk: 'del',
+            rk: 'none',
+            lh: escapeHtml(L[pair.di]),
+            rh: '',
+            lt: L[pair.di],
+            rt: ''
+          });
+        }
+      });
+      adds.forEach(function (ai, idx) {
+        if (used[idx]) return;
+        out.push({
+          ln: '',
+          rn: String(ai + 1),
+          lk: 'none',
+          rk: 'add',
+          lh: '',
+          rh: escapeHtml(R[ai]),
+          lt: '',
+          rt: R[ai]
+        });
+      });
+    }
+    return out;
+  }
+
+  function computeStats(list) {
+    var add = 0;
+    var del = 0;
+    var mod = 0;
+    var hunks = 0;
+    var inHunk = false;
+    list.forEach(function (row) {
+      var changed = row.lk !== 'same' || row.rk !== 'same';
+      if (row.rk === 'add') add++;
+      if (row.lk === 'del') del++;
+      if (row.lk === 'del' && row.rk === 'add') mod++;
+      if (changed && !inHunk) {
+        hunks++;
+        inHunk = true;
+      } else if (!changed) {
+        inHunk = false;
+      }
+    });
+    return { add: add, del: del, mod: mod, hunks: hunks };
+  }
+
+  function patchText() {
+    var out = '--- a/config.json\n+++ b/config.json\n';
+    rows.forEach(function (row) {
+      if (row.lk === 'same' && row.rk === 'same') {
+        out += ' ' + row.lt + '\n';
+      } else if (row.lk === 'del' && row.rk === 'add') {
+        out += '-' + row.lt + '\n+' + row.rt + '\n';
+      } else if (row.lk === 'del') {
+        out += '-' + row.lt + '\n';
+      } else if (row.rk === 'add') {
+        out += '+' + row.rt + '\n';
+      }
+    });
+    return out;
+  }
+
+  var toastTimer = null;
+
+  function showToast(message) {
+    toastEl.textContent = message;
+    toastEl.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('is-visible');
+    }, 2000);
+  }
+
+  function fallbackCopy(text) {
+    var helper = document.createElement('textarea');
+    helper.value = text;
+    helper.setAttribute('readonly', '');
+    helper.style.position = 'fixed';
+    helper.style.top = '-1000px';
+    helper.style.opacity = '0';
+    document.body.appendChild(helper);
+    helper.select();
+    var ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (err) {
+      ok = false;
+    }
+    document.body.removeChild(helper);
+    if (!ok) throw new Error('copy failed');
+  }
+
+  function copyUnified() {
+    var text = patchText();
+    var done = function () { showToast('已复制 unified 差异'); };
+    var fail = function () { showToast('复制失败：剪贴板不可用'); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        try {
+          fallbackCopy(text);
+          done();
+        } catch (err) {
+          fail();
+        }
+      });
+      return;
+    }
+    try {
+      fallbackCopy(text);
+      done();
+    } catch (err) {
+      fail();
+    }
+  }
+
+  function exportPatch() {
+    var text = patchText();
+    try {
+      var blob = new Blob([text], { type: 'text/x-patch' });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = 'config.patch';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('已导出 config.patch');
+    } catch (err) {
+      showToast('导出失败：浏览器阻止了下载');
+    }
+  }
+
+  function loadSample() {
+    rows = DEFAULT_ROWS;
+    leftTa.value = DEFAULT_TEXT.left;
+    rightTa.value = DEFAULT_TEXT.right;
+    state.view = 'split';
+    state.swap = false;
+    state.fold = false;
+    state.wrap = false;
+    state.ignoreCase = false;
+    syncToggle(caseBtn, false);
+    syncToggle(wrapBtn, false);
+    syncToggle(foldBtn, false);
+    syncToggle(swapBtn, false);
+    segButtons.forEach(function (btn) {
+      btn.setAttribute('aria-pressed', btn.dataset.view === 'split' ? 'true' : 'false');
+    });
+    stage.setAttribute('aria-label', '并排差异');
+    setDefaultStats();
+    updateCounts();
+    switchTab('diff');
+  }
+
+  function clearAll() {
+    rows = [];
+    leftTa.value = '';
+    rightTa.value = '';
+    updateCounts();
+    setZeroStats();
+    switchTab('diff');
+  }
+
+  function rediff() {
+    var left = leftTa.value;
+    var right = rightTa.value;
+    if (left.trim() === '' && right.trim() === '') {
+      rows = [];
+      setZeroStats();
+      switchTab('diff');
+      return;
+    }
+    if (left === DEFAULT_TEXT.left && right === DEFAULT_TEXT.right) {
+      rows = DEFAULT_ROWS;
+      setDefaultStats();
+    } else {
+      rows = rowsFromText(left, right);
+      setComputedStats(computeStats(rows));
+    }
+    switchTab('diff');
+  }
+
+  tabButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () { switchTab(btn.dataset.tab); });
+    btn.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      var index = tabButtons.indexOf(btn);
+      var next = tabButtons[(index + (event.key === 'ArrowRight' ? 1 : tabButtons.length - 1)) % tabButtons.length];
+      next.focus();
+      switchTab(next.dataset.tab);
+    });
+  });
+
+  segButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (state.tab === 'edit') return;
+      setView(btn.dataset.view);
+    });
+    btn.addEventListener('keydown', function (event) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (state.tab === 'edit') return;
+      event.preventDefault();
+      setView(btn.dataset.view === 'split' ? 'unified' : 'split');
+      var pressed = segButtons.filter(function (item) { return item.getAttribute('aria-pressed') === 'true'; })[0];
+      if (pressed) pressed.focus();
+    });
+  });
+
+  caseBtn.addEventListener('click', function () {
+    state.ignoreCase = !state.ignoreCase;
+    syncToggle(caseBtn, state.ignoreCase);
+  });
+
+  wrapBtn.addEventListener('click', function () {
+    state.wrap = !state.wrap;
+    syncToggle(wrapBtn, state.wrap);
+    render();
+  });
+
+  foldBtn.addEventListener('click', function () {
+    state.fold = !state.fold;
+    syncToggle(foldBtn, state.fold);
+    render();
+  });
+
+  swapBtn.addEventListener('click', function () {
+    if (swapBtn.disabled) return;
+    state.swap = !state.swap;
+    syncToggle(swapBtn, state.swap);
+    render();
+  });
+
+  copyBtn.addEventListener('click', copyUnified);
+  exportBtn.addEventListener('click', exportPatch);
+  sampleBtn.addEventListener('click', loadSample);
+  clearBtn.addEventListener('click', clearAll);
+  rediffBtn.addEventListener('click', rediff);
+
+  stage.addEventListener('click', function (event) {
+    var trigger = event.target.closest('[data-action="sample"]');
+    if (trigger) loadSample();
+  });
+
+  leftTa.addEventListener('input', updateCounts);
+  rightTa.addEventListener('input', updateCounts);
+
+  document.addEventListener('keydown', function (event) {
+    if (!(event.metaKey || event.ctrlKey)) return;
+    if (event.key.toLowerCase() === 'e') {
+      if (state.tab !== 'diff') return;
+      event.preventDefault();
+      setView(state.view === 'split' ? 'unified' : 'split');
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (state.tab !== 'edit') return;
+      event.preventDefault();
+      rediff();
+    }
+  });
+
+  leftTa.value = DEFAULT_TEXT.left;
+  rightTa.value = DEFAULT_TEXT.right;
+  updateCounts();
+  setDefaultStats();
+  syncToggle(caseBtn, false);
+  syncToggle(wrapBtn, false);
+  syncToggle(foldBtn, false);
+  syncToggle(swapBtn, false);
+  render();
+})();
+</script>
+</body>
+</html>

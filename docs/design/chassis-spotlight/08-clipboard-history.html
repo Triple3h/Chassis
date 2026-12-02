@@ -1,0 +1,1545 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>剪贴板历史 · Chassis</title>
+<style>
+  /* ── DESIGN.md · 共享令牌 ───────────────────────────────── */
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* ── DESIGN.md · 暗色令牌 ───────────────────────────────── */
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0b0e12;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  .mono {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* ── 1440×900 画布 · 独立壁纸图层 ───────────────────────── */
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1200px 800px at 20% 4%, rgba(62, 76, 96, 0.40) 0%, rgba(62, 76, 96, 0) 58%),
+      radial-gradient(980px 720px at 84% 96%, rgba(34, 46, 62, 0.62) 0%, rgba(34, 46, 62, 0) 66%),
+      radial-gradient(720px 520px at 64% 16%, rgba(46, 60, 82, 0.26) 0%, rgba(46, 60, 82, 0) 70%),
+      linear-gradient(158deg, #15181d 0%, #101319 48%, #0b0e12 100%);
+    box-shadow: inset 0 0 260px rgba(0, 0, 0, 0.55);
+  }
+  .wallpaper::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 92% at 50% 44%, transparent 55%, rgba(3, 5, 8, 0.48) 100%);
+  }
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.22;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.07) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.30) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  /* ── 窗口（唯一玻璃层） ─────────────────────────────────── */
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 960px;
+    height: 640px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 插件顶栏 44px ──────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .topbar-icon {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    color: var(--cx-text-secondary);
+  }
+  .topbar-icon svg { width: 16px; height: 16px; display: block; }
+
+  .topbar-title {
+    margin: 0;
+    flex: 0 0 auto;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .topbar-chips {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    margin-left: var(--cx-space-1);
+    min-width: 0;
+  }
+
+  .status-capsule {
+    flex: 0 0 auto;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .status-capsule svg {
+    width: 10px;
+    height: 10px;
+    flex: none;
+    color: var(--cx-text-tertiary);
+  }
+  .status-capsule .mono { font-size: var(--cx-text-micro); }
+
+  .topbar-actions {
+    margin-left: auto;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+
+  .btn-secondary {
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn-secondary:hover {
+    background: var(--cx-control-hover);
+    border-color: var(--cx-border-strong);
+  }
+  .btn-secondary:active { background: var(--cx-control-active); }
+  .btn-secondary:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .btn-danger-text {
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--cx-radius-capsule);
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-danger);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn-danger-text:hover { background: var(--cx-danger-bg); }
+  .btn-danger-text:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  /* ── 第二行 · 搜索与类型标签 ────────────────────────────── */
+  .searchbar {
+    flex: 0 0 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-4);
+    padding: 0 var(--cx-space-4);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .search {
+    flex: 0 1 400px;
+    min-width: 240px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 10px;
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search:hover { border-color: var(--cx-border-strong); }
+  .search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .search svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: var(--cx-text-tertiary);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .search input::placeholder {
+    color: var(--cx-text-tertiary);
+    opacity: 1;
+  }
+
+  .tabs {
+    margin-left: auto;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+  }
+  .tab {
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--cx-space-3);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .tab:hover { color: var(--cx-text-primary); }
+  .tab[aria-selected="true"] {
+    color: var(--cx-text-primary);
+    border-bottom-color: var(--cx-accent-ink);
+  }
+  .tab:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  /* ── 内容区 · 唯一滚动区域 ──────────────────────────────── */
+  .content {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--cx-panel);
+    padding: var(--cx-space-2) var(--cx-space-4) var(--cx-space-4);
+    scrollbar-width: thin;
+  }
+
+  .clip-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .clip-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+    height: 56px;
+    padding: 0 var(--cx-space-3);
+    border-radius: var(--cx-radius-control);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .clip-row + .clip-row { border-top: 1px solid var(--cx-border-soft); }
+  .clip-row:not([aria-current="true"]):hover { background: var(--cx-hover); }
+  .clip-row[aria-current="true"] {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+  }
+  .clip-row:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .row-mark {
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .type-tile {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    border-radius: 7px;
+    background: var(--cx-control);
+    color: var(--cx-text-tertiary);
+  }
+  .type-tile svg { width: 16px; height: 16px; display: block; }
+
+  .shot-thumb {
+    width: 44px;
+    height: 30px;
+    flex: none;
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--cx-border);
+    border-radius: 4px;
+    background: var(--cx-panel-raised);
+  }
+  .shot-thumb svg { display: block; width: 100%; height: 100%; }
+  .shot-bg   { fill: var(--cx-panel-raised); }
+  .shot-bar  { fill: var(--cx-control); }
+  .shot-side { fill: var(--cx-border-soft); }
+  .shot-dot  { fill: var(--cx-text-quaternary); }
+  .shot-line { fill: var(--cx-text-quaternary); opacity: 0.56; }
+
+  .row-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .row-head {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    min-width: 0;
+  }
+
+  .row-title {
+    min-width: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-title.mono {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    letter-spacing: 0;
+  }
+
+  .pin-chip {
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    padding: 0 7px;
+    border: 1px solid var(--cx-border-soft);
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .pin-chip svg { width: 10px; height: 10px; display: block; }
+
+  .row-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-meta .mono { font-size: var(--cx-text-caption); }
+  .meta-sep { color: var(--cx-text-quaternary); }
+
+  .row-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .clip-row:hover .row-actions,
+  .clip-row:focus-within .row-actions,
+  .clip-row[aria-current="true"] .row-actions {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-tertiary);
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn svg { width: 16px; height: 16px; display: block; }
+  .icon-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .icon-btn.is-on {
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn.danger:hover {
+    background: var(--cx-danger-bg);
+    color: var(--cx-danger);
+  }
+
+  /* ── 空态 ──────────────────────────────────────────────── */
+  .empty-state {
+    max-width: 320px;
+    margin: auto;
+    padding: var(--cx-space-8) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--cx-space-2);
+    text-align: center;
+  }
+  .empty-state > svg {
+    width: 40px;
+    height: 40px;
+    color: var(--cx-text-quaternary);
+  }
+  .empty-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .empty-desc {
+    margin: 0;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+
+  /* ── 宿主底栏 32px ──────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+  }
+  .footer-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .host-footer kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 5px;
+    border: 1px solid var(--cx-border);
+    border-radius: 5px;
+    background: var(--cx-control);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .sep { color: var(--cx-text-quaternary); }
+
+  /* ── 清空确认对话框 ────────────────────────────────────── */
+  .dialog-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: var(--cx-space-5);
+  }
+  .dialog-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--cx-scrim);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .confirm-dialog {
+    position: relative;
+    width: 360px;
+    max-width: 100%;
+    padding: var(--cx-space-5);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-panel);
+    background: var(--cx-panel);
+    box-shadow: var(--cx-shadow-overlay);
+  }
+  .confirm-dialog h2 {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .confirm-dialog p {
+    margin: var(--cx-space-2) 0 0;
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--cx-space-2);
+    margin-top: var(--cx-space-5);
+  }
+  .btn-danger {
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-danger);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-accent-fg);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn-danger:hover { background: color-mix(in srgb, var(--cx-danger) 85%, var(--cx-scrim)); }
+  .btn-danger:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  /* ── Toast ─────────────────────────────────────────────── */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 52px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    max-width: 480px;
+    min-height: 36px;
+    padding: 10px var(--cx-space-4);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-menu);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    box-shadow: var(--cx-shadow-menu);
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 8px);
+    transition:
+      opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+      transform var(--cx-dur-base) var(--cx-ease-emphasized),
+      visibility 0s linear var(--cx-dur-base);
+  }
+  .toast.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+    transition:
+      opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+      transform var(--cx-dur-base) var(--cx-ease-emphasized);
+  }
+  .toast > svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--cx-success);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="剪贴板历史插件">
+
+        <!-- 插件顶栏 44px -->
+        <header class="plugin-topbar">
+          <span class="topbar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <rect x="6" y="4.5" width="12" height="16.5" rx="2" />
+              <path d="M9.5 4.5V3.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v.7" />
+              <path d="M9.5 10h5M9.5 13.5h5M9.5 17h3" />
+            </svg>
+          </span>
+          <h1 class="topbar-title">剪贴板历史</h1>
+
+          <div class="topbar-chips">
+            <span class="status-capsule" aria-label="已保存 178 条，上限 500 条">
+              <span class="mono" id="history-count">178 / 500</span>
+            </span>
+            <span class="status-capsule" id="pause-chip" aria-label="记录已暂停 18 分 24 秒">
+              <span id="pause-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                  <path d="M9 5.5v13M15 5.5v13" />
+                </svg>
+              </span>
+              <span id="pause-label">已暂停</span>
+              <span class="mono" id="pause-time">18:24</span>
+            </span>
+          </div>
+
+          <div class="topbar-actions">
+            <button type="button" class="btn-secondary" id="pause-btn">
+              <span id="pause-btn-label">暂停记录</span>
+            </button>
+            <button type="button" class="btn-danger-text" id="clear-btn">清空</button>
+          </div>
+        </header>
+
+        <!-- 第二行 · 搜索与类型标签 -->
+        <div class="searchbar">
+          <label class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M15.8 15.8 20 20" />
+            </svg>
+            <input
+              type="text"
+              id="search-input"
+              placeholder="搜索历史（回车贴回选中项）"
+              aria-label="搜索剪贴板历史"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+
+          <div class="tabs" role="tablist" aria-label="按类型筛选" id="type-tabs">
+            <button type="button" class="tab" role="tab" aria-selected="true" data-filter="all">全部</button>
+            <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-filter="text">文本</button>
+            <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-filter="image">图片</button>
+            <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-filter="file">文件</button>
+          </div>
+        </div>
+
+        <!-- 内容区 · 唯一滚动区域 -->
+        <main class="content">
+          <ul class="clip-list" id="clip-list" aria-label="剪贴板记录">
+
+            <li class="clip-row" tabindex="0" data-type="text" data-pinned="false"
+                data-copy='{"name":"chassis","version":"0.1.19"}' aria-current="true" title="双击贴回">
+              <span class="row-mark" aria-hidden="true">
+                <span class="type-tile">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M5 6.5h14M5 10.5h9M5 14.5h14M5 18.5h7" />
+                  </svg>
+                </span>
+              </span>
+              <span class="row-main">
+                <span class="row-head">
+                  <span class="row-title mono">{"name":"chassis","version":"0.1.19"}</span>
+                  <span class="pin-chip" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                      <path d="M12 12.5V20" />
+                    </svg>
+                    固定
+                  </span>
+                </span>
+                <span class="row-meta">用过 <span class="mono">3</span> 次 <span class="meta-sep">·</span> <span class="mono">10:24</span></span>
+              </span>
+              <span class="row-actions">
+                <button type="button" class="icon-btn" data-action="copy" aria-label="复制" title="复制">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+                    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn" data-action="pin" aria-label="固定" title="固定" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                    <path d="M12 12.5V20" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="删除" title="删除">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4.5 7h15" />
+                    <path d="M9.5 7V5.2a1.7 1.7 0 0 1 1.7-1.7h1.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+                    <path d="M6.8 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.6h5.2a1.8 1.8 0 0 0 1.8-1.6L17.2 7" />
+                    <path d="M10.2 10.8v5.4M13.8 10.8v5.4" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+
+            <li class="clip-row" tabindex="0" data-type="image" data-pinned="false"
+                data-copy="~/Desktop/截图 2026-12-02 09.18.44.png" title="双击贴回">
+              <span class="row-mark" aria-hidden="true">
+                <span class="shot-thumb">
+                  <svg viewBox="0 0 44 30" focusable="false">
+                    <rect class="shot-bg" x="0" y="0" width="44" height="30" />
+                    <rect class="shot-bar" x="0" y="0" width="44" height="7" />
+                    <circle class="shot-dot" cx="3.4" cy="3.5" r="0.9" />
+                    <circle class="shot-dot" cx="6.2" cy="3.5" r="0.9" />
+                    <circle class="shot-dot" cx="9" cy="3.5" r="0.9" />
+                    <rect class="shot-side" x="0" y="7" width="11" height="23" />
+                    <rect class="shot-line" x="14" y="11" width="20" height="2" rx="1" />
+                    <rect class="shot-line" x="14" y="15.5" width="26" height="2" rx="1" />
+                    <rect class="shot-line" x="14" y="20" width="17" height="2" rx="1" />
+                  </svg>
+                </span>
+              </span>
+              <span class="row-main">
+                <span class="row-head">
+                  <span class="row-title">截图 <span class="mono">2026-12-02 09.18.44</span></span>
+                  <span class="pin-chip" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                      <path d="M12 12.5V20" />
+                    </svg>
+                    固定
+                  </span>
+                </span>
+                <span class="row-meta"><span class="mono">1024×640</span> <span class="meta-sep">·</span> <span class="mono">09:21</span></span>
+              </span>
+              <span class="row-actions">
+                <button type="button" class="icon-btn" data-action="copy" aria-label="复制" title="复制">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+                    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn" data-action="pin" aria-label="固定" title="固定" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                    <path d="M12 12.5V20" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="删除" title="删除">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4.5 7h15" />
+                    <path d="M9.5 7V5.2a1.7 1.7 0 0 1 1.7-1.7h1.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+                    <path d="M6.8 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.6h5.2a1.8 1.8 0 0 0 1.8-1.6L17.2 7" />
+                    <path d="M10.2 10.8v5.4M13.8 10.8v5.4" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+
+            <li class="clip-row" tabindex="0" data-type="file" data-pinned="true"
+                data-copy="~/Desktop/设计稿-v3.sketch" title="双击贴回">
+              <span class="row-mark" aria-hidden="true">
+                <span class="type-tile">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M13.5 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V8l-4.5-4.5Z" />
+                    <path d="M13.5 3.5V8H18" />
+                  </svg>
+                </span>
+              </span>
+              <span class="row-main">
+                <span class="row-head">
+                  <span class="row-title">设计稿-v3.sketch</span>
+                  <span class="pin-chip">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                      <path d="M12 12.5V20" />
+                    </svg>
+                    固定
+                  </span>
+                </span>
+                <span class="row-meta"><span class="mono">~/Desktop</span> <span class="meta-sep">·</span> <span class="mono">08:57</span></span>
+              </span>
+              <span class="row-actions">
+                <button type="button" class="icon-btn" data-action="copy" aria-label="复制" title="复制">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+                    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn is-on" data-action="pin" aria-label="取消固定" title="取消固定" aria-pressed="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                    <path d="M12 12.5V20" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="删除" title="删除">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4.5 7h15" />
+                    <path d="M9.5 7V5.2a1.7 1.7 0 0 1 1.7-1.7h1.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+                    <path d="M6.8 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.6h5.2a1.8 1.8 0 0 0 1.8-1.6L17.2 7" />
+                    <path d="M10.2 10.8v5.4M13.8 10.8v5.4" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+
+            <li class="clip-row" tabindex="0" data-type="text" data-pinned="false"
+                data-copy="npm run app:local" title="双击贴回">
+              <span class="row-mark" aria-hidden="true">
+                <span class="type-tile">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M5 6.5h14M5 10.5h9M5 14.5h14M5 18.5h7" />
+                  </svg>
+                </span>
+              </span>
+              <span class="row-main">
+                <span class="row-head">
+                  <span class="row-title mono">npm run app:local</span>
+                  <span class="pin-chip" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                      <path d="M12 12.5V20" />
+                    </svg>
+                    固定
+                  </span>
+                </span>
+                <span class="row-meta"><span class="mono">08:42</span></span>
+              </span>
+              <span class="row-actions">
+                <button type="button" class="icon-btn" data-action="copy" aria-label="复制" title="复制">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+                    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn" data-action="pin" aria-label="固定" title="固定" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                    <path d="M12 12.5V20" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="删除" title="删除">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4.5 7h15" />
+                    <path d="M9.5 7V5.2a1.7 1.7 0 0 1 1.7-1.7h1.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+                    <path d="M6.8 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.6h5.2a1.8 1.8 0 0 0 1.8-1.6L17.2 7" />
+                    <path d="M10.2 10.8v5.4M13.8 10.8v5.4" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+
+            <li class="clip-row" tabindex="0" data-type="text" data-pinned="false"
+                data-copy="https://github.com/triple3h/chassis" title="双击贴回">
+              <span class="row-mark" aria-hidden="true">
+                <span class="type-tile">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M5 6.5h14M5 10.5h9M5 14.5h14M5 18.5h7" />
+                  </svg>
+                </span>
+              </span>
+              <span class="row-main">
+                <span class="row-head">
+                  <span class="row-title mono">https://github.com/triple3h/chassis</span>
+                  <span class="pin-chip" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                      <path d="M12 12.5V20" />
+                    </svg>
+                    固定
+                  </span>
+                </span>
+                <span class="row-meta"><span class="mono">07:15</span></span>
+              </span>
+              <span class="row-actions">
+                <button type="button" class="icon-btn" data-action="copy" aria-label="复制" title="复制">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" />
+                    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn" data-action="pin" aria-label="固定" title="固定" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 4h6l-.8 5 3.3 3.5H6.5L9.8 9 9 4Z" />
+                    <path d="M12 12.5V20" />
+                  </svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="删除" title="删除">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M4.5 7h15" />
+                    <path d="M9.5 7V5.2a1.7 1.7 0 0 1 1.7-1.7h1.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+                    <path d="M6.8 7l.8 11.2a1.8 1.8 0 0 0 1.8 1.6h5.2a1.8 1.8 0 0 0 1.8-1.6L17.2 7" />
+                    <path d="M10.2 10.8v5.4M13.8 10.8v5.4" />
+                  </svg>
+                </button>
+              </span>
+            </li>
+
+          </ul>
+
+          <div class="empty-state" id="empty" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <rect x="6" y="4.5" width="12" height="16.5" rx="2" />
+              <path d="M9.5 4.5V3.8a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v.7" />
+            </svg>
+            <p class="empty-title" id="empty-title">没有匹配的记录</p>
+            <p class="empty-desc" id="empty-desc">换个关键词，或切换到「全部」标签。</p>
+          </div>
+        </main>
+
+        <!-- 宿主底栏 32px -->
+        <footer class="host-footer">
+          <span class="footer-left">
+            <span class="footer-group">
+              返回
+              <kbd>Esc</kbd>
+              <span class="sep">/</span>
+              <kbd>⌘W</kbd>
+            </span>
+          </span>
+          <span class="footer-right">
+            <span class="footer-group"><kbd>Enter</kbd><span>贴回</span></span>
+            <span class="footer-group"><kbd>↑↓</kbd><span>选择</span></span>
+            <span class="footer-group"><kbd>⌘P</kbd><span>固定</span></span>
+            <span class="footer-group"><kbd>Del</kbd><span>删除</span></span>
+            <span class="sep">·</span>
+            <span>双击也能贴回</span>
+          </span>
+        </footer>
+
+        <!-- 清空确认对话框 -->
+        <div class="dialog-layer" id="clear-dialog" hidden>
+          <div class="dialog-scrim" data-dismiss></div>
+          <div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="clear-title" aria-describedby="clear-desc">
+            <h2 id="clear-title">清空剪贴板历史？</h2>
+            <p id="clear-desc">将删除全部 <span class="mono" id="clear-count">178</span> 条记录，此操作无法撤销。</p>
+            <div class="dialog-actions">
+              <button type="button" class="btn-secondary" id="cancel-clear" data-dismiss>取消</button>
+              <button type="button" class="btn-danger" id="confirm-clear">清空</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Toast -->
+        <div class="toast" id="toast" role="status" aria-live="polite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M8.5 12.2l2.3 2.3 4.7-4.8" />
+          </svg>
+          <span id="toast-text">已复制到剪贴板</span>
+        </div>
+
+      </section>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+
+  var list = document.getElementById('clip-list');
+  var emptyState = document.getElementById('empty');
+  var emptyTitle = document.getElementById('empty-title');
+  var emptyDesc = document.getElementById('empty-desc');
+  var searchInput = document.getElementById('search-input');
+  var tablist = document.getElementById('type-tabs');
+  var tabs = Array.prototype.slice.call(tablist.querySelectorAll('.tab'));
+  var countChip = document.getElementById('history-count');
+  var pauseChip = document.getElementById('pause-chip');
+  var pauseIco = document.getElementById('pause-ico');
+  var pauseLabel = document.getElementById('pause-label');
+  var pauseTime = document.getElementById('pause-time');
+  var pauseBtn = document.getElementById('pause-btn');
+  var pauseBtnLabel = document.getElementById('pause-btn-label');
+  var clearBtn = document.getElementById('clear-btn');
+  var dialogLayer = document.getElementById('clear-dialog');
+  var clearCount = document.getElementById('clear-count');
+  var cancelClear = document.getElementById('cancel-clear');
+  var confirmClear = document.getElementById('confirm-clear');
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toast-text');
+
+  var current = list.querySelector('.clip-row[aria-current="true"]');
+  var filter = 'all';
+  var total = 178;
+  var paused = true;
+  var lastFocus = null;
+  var toastTimer = null;
+
+  function rows() {
+    return Array.prototype.slice.call(list.querySelectorAll('.clip-row'));
+  }
+
+  function visibleRows() {
+    return rows().filter(function (row) { return !row.hidden; });
+  }
+
+  function rowSearchText(row) {
+    var title = row.querySelector('.row-title');
+    var meta = row.querySelector('.row-meta');
+    return [
+      title ? title.textContent : '',
+      meta ? meta.textContent : '',
+      row.dataset.copy || ''
+    ].join(' ').toLowerCase();
+  }
+
+  function truncateTitle(row) {
+    var title = row.querySelector('.row-title');
+    var text = title ? title.textContent.trim() : '';
+    return text.length > 26 ? text.slice(0, 25) + '…' : text;
+  }
+
+  function showToast(message) {
+    toastText.textContent = message;
+    toast.classList.add('is-visible');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toast.classList.remove('is-visible');
+    }, 2000);
+  }
+
+  function selectRow(row, focus) {
+    rows().forEach(function (r) { r.removeAttribute('aria-current'); });
+    current = row || null;
+    if (!row) return;
+    row.setAttribute('aria-current', 'true');
+    if (focus) row.focus();
+  }
+
+  function updateCount() {
+    countChip.textContent = total + ' / 500';
+  }
+
+  function applyFilters() {
+    var q = searchInput.value.trim().toLowerCase();
+    var all = rows();
+    var visible = 0;
+
+    all.forEach(function (row) {
+      var typeOk = filter === 'all' || row.dataset.type === filter;
+      var textOk = q.length === 0 || rowSearchText(row).indexOf(q) !== -1;
+      var show = typeOk && textOk;
+      row.hidden = !show;
+      if (show) visible += 1;
+    });
+
+    if (all.length === 0) {
+      emptyTitle.textContent = '剪贴板历史是空的';
+      emptyDesc.textContent = '复制任意内容后会出现在这里。';
+      emptyState.hidden = false;
+      selectRow(null, false);
+      return;
+    }
+
+    if (visible === 0) {
+      emptyTitle.textContent = q ? '没有匹配的记录' : '这个分类还没有记录';
+      emptyDesc.textContent = q
+        ? '换个关键词，或切换到「全部」标签。'
+        : '切换到「全部」查看其他类型的记录。';
+      emptyState.hidden = false;
+      selectRow(null, false);
+      return;
+    }
+
+    emptyState.hidden = true;
+    var keep = current && !current.hidden ? current : null;
+    selectRow(keep || visibleRows()[0], false);
+  }
+
+  function copyRow(row) {
+    var text = row.dataset.copy || '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () {});
+      }
+    } catch (err) { /* 剪贴板不可用时仍给出反馈 */ }
+    showToast('已复制到剪贴板');
+  }
+
+  function togglePin(row) {
+    var next = row.dataset.pinned !== 'true';
+    row.dataset.pinned = String(next);
+    var chip = row.querySelector('.pin-chip');
+    if (chip) chip.hidden = !next;
+    var btn = row.querySelector('button[data-action="pin"]');
+    if (btn) {
+      btn.classList.toggle('is-on', next);
+      btn.setAttribute('aria-pressed', String(next));
+      btn.setAttribute('aria-label', next ? '取消固定' : '固定');
+      btn.setAttribute('title', next ? '取消固定' : '固定');
+    }
+    showToast(next ? '已固定' : '已取消固定');
+  }
+
+  function removeRow(row) {
+    var vis = visibleRows();
+    var index = vis.indexOf(row);
+    if (index < 0) index = 0;
+    row.remove();
+    total = Math.max(0, total - 1);
+    updateCount();
+    applyFilters();
+    var next = visibleRows();
+    var target = next[Math.min(index, next.length - 1)] || null;
+    selectRow(target, Boolean(target));
+    if (target) {
+      target.focus();
+    } else {
+      searchInput.focus();
+    }
+    showToast('已删除');
+  }
+
+  function handleAction(action, row) {
+    if (action === 'copy') copyRow(row);
+    else if (action === 'pin') togglePin(row);
+    else if (action === 'delete') removeRow(row);
+  }
+
+  /* ── 行选择与键盘 ─────────────────────────────────────── */
+  list.addEventListener('focusin', function (e) {
+    var row = e.target.closest('.clip-row');
+    if (row && row !== current) selectRow(row, false);
+  });
+
+  list.addEventListener('click', function (e) {
+    var row = e.target.closest('.clip-row');
+    if (!row) return;
+    var actionBtn = e.target.closest('button[data-action]');
+    if (actionBtn) {
+      handleAction(actionBtn.dataset.action, row);
+      return;
+    }
+    selectRow(row, true);
+  });
+
+  list.addEventListener('dblclick', function (e) {
+    if (e.target.closest('button')) return;
+    var row = e.target.closest('.clip-row');
+    if (row) showToast('已贴回：' + truncateTitle(row));
+  });
+
+  list.addEventListener('keydown', function (e) {
+    var row = e.target.closest('.clip-row');
+    if (!row || e.target.closest('button')) return;
+    var vis = visibleRows();
+    var index = vis.indexOf(row);
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      selectRow(vis[Math.min(index + 1, vis.length - 1)], true);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      selectRow(vis[Math.max(index - 1, 0)], true);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      selectRow(vis[0], true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      selectRow(vis[vis.length - 1], true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      showToast('已贴回：' + truncateTitle(row));
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      removeRow(row);
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      togglePin(row);
+    }
+  });
+
+  /* ── 搜索 ─────────────────────────────────────────────── */
+  searchInput.addEventListener('input', applyFilters);
+  searchInput.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = visibleRows()[0];
+    if (first) showToast('已贴回：' + truncateTitle(first));
+    else showToast('没有可贴回的记录');
+  });
+
+  /* ── 类型标签 ─────────────────────────────────────────── */
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      filter = tab.dataset.filter;
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+      });
+      applyFilters();
+    });
+  });
+
+  tablist.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var index = tabs.indexOf(document.activeElement);
+    if (index === -1) return;
+    e.preventDefault();
+    var nextIndex = (index + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  });
+
+  /* ── 暂停记录 ─────────────────────────────────────────── */
+  function renderPauseState() {
+    if (paused) {
+      pauseIco.hidden = false;
+      pauseLabel.textContent = '已暂停';
+      pauseTime.hidden = false;
+      pauseChip.setAttribute('aria-label', '记录已暂停 ' + pauseTime.textContent);
+      pauseBtnLabel.textContent = '恢复记录';
+    } else {
+      pauseIco.hidden = true;
+      pauseLabel.textContent = '记录中';
+      pauseTime.hidden = true;
+      pauseChip.setAttribute('aria-label', '正在记录剪贴板内容');
+      pauseBtnLabel.textContent = '暂停记录';
+    }
+  }
+
+  pauseBtn.addEventListener('click', function () {
+    paused = !paused;
+    if (paused) pauseTime.textContent = '00:00';
+    renderPauseState();
+    showToast(paused ? '已暂停记录' : '已恢复记录');
+  });
+
+  /* ── 清空确认 ─────────────────────────────────────────── */
+  function openClearDialog() {
+    if (rows().length === 0) {
+      showToast('剪贴板历史已经是空的');
+      return;
+    }
+    clearCount.textContent = String(total);
+    lastFocus = clearBtn;
+    dialogLayer.hidden = false;
+    cancelClear.focus();
+  }
+
+  function closeClearDialog() {
+    dialogLayer.hidden = true;
+    if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  clearBtn.addEventListener('click', openClearDialog);
+
+  dialogLayer.addEventListener('click', function (e) {
+    if (e.target.closest('[data-dismiss]')) closeClearDialog();
+  });
+
+  dialogLayer.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeClearDialog();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    var focusables = [cancelClear, confirmClear];
+    var index = focusables.indexOf(document.activeElement);
+    e.preventDefault();
+    if (e.shiftKey) {
+      confirmClear.focus();
+      if (index > 0) cancelClear.focus();
+    } else {
+      cancelClear.focus();
+      if (index === 0) confirmClear.focus();
+    }
+  });
+
+  confirmClear.addEventListener('click', function () {
+    rows().forEach(function (row) { row.remove(); });
+    total = 0;
+    updateCount();
+    current = null;
+    applyFilters();
+    closeClearDialog();
+    showToast('剪贴板历史已清空');
+  });
+
+  /* ── 初始化 ───────────────────────────────────────────── */
+  applyFilters();
+})();
+</script>
+</body>
+</html>

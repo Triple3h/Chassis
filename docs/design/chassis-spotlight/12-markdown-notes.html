@@ -1,0 +1,1009 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Markdown 笔记 · Chassis</title>
+<style>
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-width: 1440px;
+    min-height: 900px;
+    background: #0a0b0d;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: grid;
+    place-items: center;
+  }
+
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    overflow: hidden;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+  }
+
+  .wallpaper {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(1100px 760px at 22% 14%, rgba(64, 80, 104, 0.42) 0%, rgba(64, 80, 104, 0) 62%),
+      radial-gradient(980px 700px at 80% 88%, rgba(40, 54, 76, 0.62) 0%, rgba(40, 54, 76, 0) 66%),
+      radial-gradient(720px 520px at 68% 22%, rgba(48, 62, 86, 0.32) 0%, rgba(48, 62, 86, 0) 70%),
+      linear-gradient(162deg, #171b22 0%, #11151b 48%, #0b0e13 100%);
+    box-shadow: inset 0 0 240px rgba(0, 0, 0, 0.50);
+  }
+
+  .wallpaper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.26;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, 0.06) 0.5px, transparent 0.6px),
+      radial-gradient(circle, rgba(0, 0, 0, 0.28) 0.5px, transparent 0.6px);
+    background-size: 3px 3px, 5px 5px;
+    background-position: 0 0, 1px 2px;
+    mix-blend-mode: overlay;
+    pointer-events: none;
+  }
+
+  .window-shadow {
+    position: relative;
+    z-index: 1;
+    border-radius: var(--cx-radius-window);
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+
+  .chassis-window {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 960px;
+    height: 640px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  .mono {
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* ── 插件顶栏 44 ─────────────────────────────────────────── */
+  .plugin-topbar {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .tb-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--cx-text-secondary);
+    flex: 0 0 auto;
+  }
+
+  .tb-title {
+    margin: 0;
+    font-size: var(--cx-text-body);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .tb-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+
+  .tb-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+
+  .tb-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 200px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    color: var(--cx-text-tertiary);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .tb-search:hover { border-color: var(--cx-border-strong); }
+  .tb-search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .tb-search svg { flex: 0 0 auto; }
+  .tb-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    line-height: 1.3;
+    letter-spacing: 0;
+  }
+  .tb-search input::placeholder { color: var(--cx-text-tertiary); }
+
+  .btn {
+    appearance: none;
+    height: 28px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cx-space-1);
+    border: 1px solid transparent;
+    border-radius: var(--cx-radius-capsule);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .btn-primary { background: var(--cx-accent); color: var(--cx-accent-fg); }
+  .btn-primary:hover { background: var(--cx-accent-hover); }
+  .btn-primary:active { background: var(--cx-accent-active); }
+
+  /* ── 主体 ───────────────────────────────────────────────── */
+  .plugin-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    background: var(--cx-panel);
+  }
+
+  /* 左列表 240 */
+  .notes-list {
+    flex: 0 0 240px;
+    width: 240px;
+    padding: var(--cx-space-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-1);
+    overflow-y: auto;
+    border-right: 1px solid var(--cx-border);
+    background: var(--cx-panel);
+  }
+
+  .list-group {
+    margin: 0;
+    padding: 6px 10px var(--cx-space-1);
+    font-size: var(--cx-text-section);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+
+  .note-row {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--cx-space-1);
+    flex: 0 0 56px;
+    width: 100%;
+    height: 56px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--cx-radius-control);
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      box-shadow var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .note-row:hover { background: var(--cx-hover); }
+  .note-row.is-selected {
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+  }
+  .note-row.is-selected:hover { background: var(--cx-selection); }
+  .note-row:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .note-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .note-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--cx-text-body);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .note-pin {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--cx-text-tertiary);
+  }
+  .note-time {
+    margin-left: auto;
+    flex: 0 0 auto;
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .note-excerpt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+  }
+
+  /* 右编辑区 */
+  .editor {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--cx-panel);
+  }
+
+  .doc-header {
+    flex: 0 0 var(--cx-topbar-height);
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-3) 0 var(--cx-space-4);
+    background: var(--cx-panel);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+
+  .doc-title {
+    margin: 0;
+    font-size: var(--cx-text-subhead);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+  }
+
+  .hdr-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+  }
+
+  .hdr-group {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-1);
+  }
+
+  .v-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--cx-border);
+  }
+
+  .aa-btn {
+    appearance: none;
+    width: 30px;
+    height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--cx-radius-capsule);
+    background: transparent;
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-label);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .aa-btn:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .aa-btn:active { background: var(--cx-control-active); }
+  .aa-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .icon-btn {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .icon-btn.is-danger:hover { background: var(--cx-danger-bg); color: var(--cx-danger); }
+
+  .seg {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 2px;
+    border-radius: var(--cx-radius-capsule);
+    background: var(--cx-control);
+  }
+  .seg-btn {
+    appearance: none;
+    width: 32px;
+    height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--cx-radius-capsule);
+    background: transparent;
+    color: var(--cx-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color var(--cx-dur-base) var(--cx-ease-emphasized),
+      color var(--cx-dur-base) var(--cx-ease-emphasized);
+  }
+  .seg-btn:hover { color: var(--cx-text-primary); background: var(--cx-control-hover); }
+  .seg-btn.is-on {
+    background: var(--cx-panel-raised);
+    color: var(--cx-text-primary);
+    box-shadow: inset 0 0 0 1px var(--cx-border-soft);
+  }
+  .seg-btn.is-on:hover { background: var(--cx-panel-raised); }
+  .seg-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  /* 分栏：源码 / 预览 */
+  .split {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  }
+
+  .source {
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--cx-space-5) 14px var(--cx-space-6);
+    background: var(--cx-panel);
+    color: var(--cx-text-secondary);
+    font-size: 12.5px;
+    line-height: 1.7;
+    letter-spacing: 0;
+  }
+  .ln { white-space: pre-wrap; }
+  .m { color: var(--cx-text-tertiary); }
+  .h { color: var(--cx-text-primary); font-weight: 600; }
+  .source code {
+    padding: 1px 6px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    letter-spacing: 0;
+  }
+
+  .preview {
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--cx-space-5) 22px var(--cx-space-6);
+    background: var(--cx-panel);
+    border-left: 1px solid var(--cx-border-soft);
+  }
+  .doc { max-width: 40em; }
+
+  .doc h1 {
+    margin: 0 0 var(--cx-space-3);
+    font-family: var(--cx-font-display);
+    font-size: var(--cx-text-display);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .doc h2 {
+    margin: var(--cx-space-5) 0 var(--cx-space-2);
+    font-size: var(--cx-text-subhead);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+
+  .doc ul,
+  .doc ol {
+    margin: 0 0 var(--cx-space-3);
+    padding: 0;
+    list-style: none;
+  }
+  .doc li {
+    position: relative;
+    margin: var(--cx-space-1) 0;
+    padding-left: 18px;
+    color: var(--cx-text-secondary);
+    font-size: var(--cx-text-body);
+    line-height: 1.7;
+    letter-spacing: 0;
+  }
+  .doc ul > li::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 0.66em;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--cx-text-quaternary);
+  }
+  .doc ol { counter-reset: item; }
+  .doc ol > li { counter-increment: item; }
+  .doc ol > li::before {
+    content: counter(item) ".";
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-caption);
+    line-height: 2.05;
+    color: var(--cx-text-tertiary);
+  }
+
+  .doc blockquote {
+    margin: 0 0 var(--cx-space-2);
+    padding: 2px 0 2px var(--cx-space-3);
+    border-left: 2px solid var(--cx-border-strong);
+    color: var(--cx-text-secondary);
+    font-size: var(--cx-text-body);
+    line-height: 1.7;
+    letter-spacing: 0;
+  }
+
+  .doc code {
+    padding: 1px 6px;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    color: var(--cx-text-primary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-mono);
+    letter-spacing: 0;
+  }
+
+  .task-list { margin: 0; }
+  .task-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--cx-space-2);
+    margin: 6px 0;
+    padding-left: 0;
+  }
+  .task-list li::before { content: none; }
+  .task-list .box {
+    flex: 0 0 14px;
+    margin-top: 4px;
+    color: var(--cx-text-tertiary);
+  }
+  .task-list li.done .box { color: var(--cx-success); }
+
+  /* ── 宿主底栏 32 ─────────────────────────────────────────── */
+  .host-footer {
+    flex: 0 0 var(--cx-footer-height);
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    background: var(--cx-window-tint);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .footer-right { gap: var(--cx-space-3); }
+  .hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .hint .fdiv {
+    color: var(--cx-text-quaternary);
+  }
+  .host-footer kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--cx-border);
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+  }
+  .autosave {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .autosave .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--cx-success);
+    flex: 0 0 auto;
+  }
+
+  .notes-list,
+  .source,
+  .preview {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cx-border-strong) transparent;
+  }
+  .notes-list::-webkit-scrollbar,
+  .source::-webkit-scrollbar,
+  .preview::-webkit-scrollbar { width: 8px; height: 8px; }
+  .notes-list::-webkit-scrollbar-thumb,
+  .source::-webkit-scrollbar-thumb,
+  .preview::-webkit-scrollbar-thumb {
+    background: var(--cx-border-strong);
+    border-radius: var(--cx-radius-capsule);
+  }
+  .notes-list::-webkit-scrollbar-track,
+  .source::-webkit-scrollbar-track,
+  .preview::-webkit-scrollbar-track { background: transparent; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn,
+    .note-row,
+    .aa-btn,
+    .icon-btn,
+    .seg-btn,
+    .tb-search { transition: none; }
+    .btn:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="wallpaper" aria-hidden="true"></div>
+
+    <div class="window-shadow">
+      <section class="chassis-window" aria-label="Markdown 笔记">
+        <header class="plugin-topbar">
+          <span class="tb-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+              <path d="M14 3v5h5" />
+              <path d="M9 13h6" />
+              <path d="M9 17h4" />
+            </svg>
+          </span>
+          <h1 class="tb-title">Markdown 笔记</h1>
+          <span class="tb-chip"><span class="mono">7</span> 篇</span>
+
+          <div class="tb-actions">
+            <label class="tb-search">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="M20 20l-4.2-4.2" />
+              </svg>
+              <input type="search" placeholder="搜索笔记" aria-label="搜索笔记" />
+            </label>
+            <button type="button" class="btn btn-primary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              新建
+            </button>
+          </div>
+        </header>
+
+        <div class="plugin-body">
+          <aside class="notes-list" aria-label="笔记列表">
+            <p class="list-group">最近</p>
+
+            <button type="button" class="note-row is-selected" aria-current="true">
+              <span class="note-line">
+                <span class="note-title">周会记录</span>
+                <span class="note-pin" role="img" aria-label="已置顶">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M9 3.5h6" />
+                    <path d="M10 3.5v5l-2.8 3.4v1.6h9.6v-1.6L14 8.5v-5" />
+                    <path d="M12 13.5v6.5" />
+                  </svg>
+                </span>
+                <span class="note-time">2 分钟前</span>
+              </span>
+              <span class="note-excerpt">启动台结果改为图标网格…</span>
+            </button>
+
+            <button type="button" class="note-row">
+              <span class="note-line">
+                <span class="note-title">发布清单</span>
+                <span class="note-time">昨天</span>
+              </span>
+              <span class="note-excerpt">商店素材导出与公证检查</span>
+            </button>
+
+            <button type="button" class="note-row">
+              <span class="note-line">
+                <span class="note-title">读书笔记</span>
+                <span class="note-time mono">11-28</span>
+              </span>
+              <span class="note-excerpt">《设计中的设计》第三章摘录</span>
+            </button>
+
+            <button type="button" class="note-row">
+              <span class="note-line">
+                <span class="note-title">周日计划</span>
+                <span class="note-time mono">11-24</span>
+              </span>
+              <span class="note-excerpt">整理插件页骨架检查单</span>
+            </button>
+          </aside>
+
+          <section class="editor" aria-label="笔记编辑">
+            <header class="doc-header">
+              <h2 class="doc-title">周会记录</h2>
+
+              <div class="hdr-right">
+                <div class="hdr-group">
+                  <button type="button" class="aa-btn" title="减小字号" aria-label="减小字号">A−</button>
+                  <button type="button" class="aa-btn" title="增大字号" aria-label="增大字号">A+</button>
+                </div>
+
+                <span class="v-sep" aria-hidden="true"></span>
+
+                <div class="seg" role="group" aria-label="视图模式">
+                  <button type="button" class="seg-btn" title="编辑" aria-label="编辑">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M4 20h4l11-11a2.12 2.12 0 0 0-3-3L5 17z" />
+                      <path d="M13.5 6.5l4 4" />
+                    </svg>
+                  </button>
+                  <button type="button" class="seg-btn is-on" title="分栏" aria-label="分栏" aria-pressed="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+                      <path d="M12 4.5v15" />
+                    </svg>
+                  </button>
+                  <button type="button" class="seg-btn" title="预览" aria-label="预览">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M2.5 12s3.6-6.5 9.5-6.5S21.5 12 21.5 12 17.9 18.5 12 18.5 2.5 12 2.5 12z" />
+                      <circle cx="12" cy="12" r="2.8" />
+                    </svg>
+                  </button>
+                </div>
+
+                <span class="v-sep" aria-hidden="true"></span>
+
+                <div class="hdr-group">
+                  <button type="button" class="icon-btn" title="置顶" aria-label="置顶">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M9 3.5h6" />
+                      <path d="M10 3.5v5l-2.8 3.4v1.6h9.6v-1.6L14 8.5v-5" />
+                      <path d="M12 13.5v6.5" />
+                    </svg>
+                  </button>
+                  <button type="button" class="icon-btn is-danger" title="删除" aria-label="删除">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                      <path d="M4.5 7h15" />
+                      <path d="M9.5 7V4.5h5V7" />
+                      <path d="M6.5 7l.9 12.5h9.2L17.5 7" />
+                      <path d="M10.5 11.5v4.5M13.5 11.5v4.5" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </header>
+
+            <div class="split">
+              <div class="source" aria-label="Markdown 源码">
+                <div class="ln"><span class="m"># </span><span class="h">周会记录</span></div>
+                <div class="ln">&nbsp;</div>
+                <div class="ln"><span class="m">## </span><span class="h">本周</span></div>
+                <div class="ln"><span class="m">- </span>启动台结果改为图标网格</div>
+                <div class="ln"><span class="m">- </span>保存对话框原语 <code>dialog.save</code></div>
+                <div class="ln"><span class="m">- </span>密码库对齐 <code>KeePassXC</code> 能力集</div>
+                <div class="ln">&nbsp;</div>
+                <div class="ln"><span class="m">## </span><span class="h">下周</span></div>
+                <div class="ln"><span class="m">1. </span>内核热更新回滚演练</div>
+                <div class="ln"><span class="m">2. </span>插件页骨架统一</div>
+                <div class="ln">&nbsp;</div>
+                <div class="ln"><span class="m">## </span><span class="h">待办</span></div>
+                <div class="ln"><span class="m">&gt; </span>回滚演练前先在测试机验证内核包，记录一次完整回滚耗时。</div>
+                <div class="ln"><span class="m">- [x] </span>会议纪要同步到插件群</div>
+                <div class="ln"><span class="m">- [ ] </span>确认发布清单负责人</div>
+              </div>
+
+              <article class="preview" aria-label="预览">
+                <div class="doc">
+                  <h1>周会记录</h1>
+
+                  <h2>本周</h2>
+                  <ul>
+                    <li>启动台结果改为图标网格</li>
+                    <li>保存对话框原语 <code>dialog.save</code></li>
+                    <li>密码库对齐 <code>KeePassXC</code> 能力集</li>
+                  </ul>
+
+                  <h2>下周</h2>
+                  <ol>
+                    <li>内核热更新回滚演练</li>
+                    <li>插件页骨架统一</li>
+                  </ol>
+
+                  <h2>待办</h2>
+                  <blockquote>回滚演练前先在测试机验证内核包，记录一次完整回滚耗时。</blockquote>
+                  <ul class="task-list">
+                    <li class="done">
+                      <svg class="box" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <rect x="3" y="3" width="18" height="18" rx="5" />
+                        <path d="M8 12.4l2.6 2.6L16 9.6" />
+                      </svg>
+                      <span>会议纪要同步到插件群</span>
+                    </li>
+                    <li>
+                      <svg class="box" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                        <rect x="3" y="3" width="18" height="18" rx="5" />
+                      </svg>
+                      <span>确认发布清单负责人</span>
+                    </li>
+                  </ul>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+
+        <footer class="host-footer">
+          <span class="footer-left">
+            返回
+            <kbd>Esc</kbd>
+            <span aria-hidden="true">/</span>
+            <kbd>⌘W</kbd>
+          </span>
+          <span class="footer-right">
+            <span class="hint">
+              <kbd>⌘S</kbd>
+              <span>保存</span>
+            </span>
+            <span class="hint">
+              <kbd>⌘1</kbd>
+              <span>编辑</span>
+              <span class="fdiv" aria-hidden="true">·</span>
+              <kbd>⌘2</kbd>
+              <span>分栏</span>
+              <span class="fdiv" aria-hidden="true">·</span>
+              <kbd>⌘3</kbd>
+              <span>预览</span>
+            </span>
+            <span class="autosave">
+              <span class="dot" aria-hidden="true"></span>
+              <span>自动保存 · <span class="mono">09:47</span></span>
+            </span>
+          </span>
+        </footer>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

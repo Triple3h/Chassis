@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chassis · 折叠态</title>
+<style>
+  /* ── DESIGN.md · 共享令牌 ───────────────────────────────── */
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* ── DESIGN.md · 暗色令牌 ───────────────────────────────── */
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #0b0e14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ── 画布与壁纸（独立图层） ─────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    flex: none;
+    overflow: hidden;
+    background:
+      radial-gradient(70% 60% at 24% 18%, rgba(98, 122, 154, 0.34), transparent 68%),
+      radial-gradient(58% 54% at 80% 82%, rgba(52, 74, 104, 0.36), transparent 70%),
+      radial-gradient(92% 80% at 58% 42%, rgba(38, 54, 76, 0.28), transparent 72%),
+      linear-gradient(152deg, #1b2331 0%, #141a26 44%, #0b0f16 100%);
+  }
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(120% 92% at 50% 44%, transparent 52%, rgba(4, 6, 10, 0.48) 100%);
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 140px 140px;
+  }
+
+  /* ── 折叠态窗口 · 720×64 · 与展开态共用顶边 ─────────────── */
+  .chassis-window {
+    position: absolute;
+    left: 360px;
+    top: 170px;
+    z-index: 2;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    width: var(--cx-window-width);
+    height: 64px;
+    padding: 0 var(--cx-space-3);
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  /* ── 单行：搜索胶囊 + 展开（初始态，揭示组尚未出现） ────────── */
+  .search-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+  }
+
+  .search {
+    flex: 1 1 auto;
+    min-width: 320px;
+    height: var(--cx-search-height);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 var(--cx-space-3) 0 18px;
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-capsule);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search:hover { border-color: var(--cx-border-strong); }
+  .search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+
+  .search-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--cx-text-tertiary);
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    caret-color: var(--cx-accent);
+  }
+  .search input::placeholder {
+    color: var(--cx-text-tertiary);
+    opacity: 1;
+  }
+
+  /* 固定插件圆钮 · 40px · --cx-control 底 + 1px 发丝描边 */
+  .pinned-shortcuts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    margin-left: var(--cx-space-3);
+  }
+  .pin-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--cx-border);
+    border-radius: 50%;
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .pin-btn:hover {
+    background: var(--cx-control-hover);
+    border-color: var(--cx-border-strong);
+    color: var(--cx-text-primary);
+  }
+  .pin-btn:active {
+    background: var(--cx-control-active);
+    transform: scale(0.96);
+  }
+  .pin-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .pin-btn svg { width: 20px; height: 20px; }
+
+  /* 圆钮与设置之间的 10px 竖发丝线 */
+  .row-divider {
+    flex: none;
+    width: 1px;
+    height: 10px;
+    margin: 0 var(--cx-space-3);
+    background: var(--cx-border);
+  }
+
+  /* 32px 圆形图标按钮 */
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn:hover {
+    background: var(--cx-control-hover);
+    color: var(--cx-text-primary);
+  }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* 折叠态：设置钮压低一档，展开钮是唯一方向控件，略亮 */
+  .settings-btn { color: var(--cx-text-tertiary); }
+  .expand-btn {
+    margin-left: var(--cx-space-2);
+    color: var(--cx-text-secondary);
+  }
+
+  .line-icon * { vector-effect: non-scaling-stroke; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+
+  /* ── 折叠行 v2：胶囊内藏展开钮 + 等大圆钮 ─────────────── */
+  .search {
+    background: rgba(255,255,255,0.045);
+    border-color: rgba(255,255,255,0.10);
+  }
+  .search:hover { border-color: rgba(255,255,255,0.16); }
+  .search-disclosure {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-tertiary);
+    cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard), color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search-disclosure:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .search-disclosure:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
+  .search-disclosure svg { width: 14px; height: 14px; }
+  .pin-btn,
+  .settings-btn {
+    background: rgba(255,255,255,0.10);
+    border-color: rgba(255,255,255,0.16);
+    color: rgba(255,255,255,0.78);
+  }
+  .pin-btn:hover,
+  .settings-btn:hover {
+    background: rgba(255,255,255,0.15);
+    border-color: rgba(255,255,255,0.24);
+    color: rgba(255,255,255,0.96);
+  }
+  .settings-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: 8px;
+  }
+  .settings-btn svg { width: 18px; height: 18px; }
+
+
+  /* ── 折叠态无壳：窗口层透明，胶囊与圆钮各自承影 ─────────── */
+  .chassis-window {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .chassis-window::before {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .search {
+    background: rgba(255,255,255,0.07);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border-color: rgba(255,255,255,0.14);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.20);
+  }
+  .pin-btn,
+  .settings-btn {
+    background: rgba(255,255,255,0.11);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    border-color: rgba(255,255,255,0.16);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.24);
+  }
+
+  .search .search-icon,
+  .search input::placeholder { color: rgba(235,235,245,0.62); }
+  .search-disclosure { color: rgba(235,235,245,0.62); }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="chassis-window" role="dialog" aria-label="Chassis 启动台">
+      <div class="search-row" role="search">
+        <!-- 搜索胶囊 · 56px · 占满剩余宽度 -->
+        <div class="search">
+          <svg class="search-icon line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="M15.8 15.8 20.5 20.5" />
+          </svg>
+          <input type="text" placeholder="聚焦搜索" aria-label="聚焦搜索" autocomplete="off" spellcheck="false" />
+          <button class="search-disclosure" type="button" aria-label="展开面板" aria-expanded="false" title="展开面板 ⌘↓">
+          <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m5 9 7 7 7-7" />
+          </svg>
+        </button>
+        </div>
+
+        <!-- 32px 展开钮 · 折叠态箭头向下 -->
+        
+      </div>
+    </div>
+  </div>
+</body>
+</html>

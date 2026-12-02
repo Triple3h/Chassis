@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chassis · 浮层</title>
+<style>
+  /* ── DESIGN.md · 共享令牌 ───────────────────────────────── */
+  :root {
+    --cx-font-ui:
+      -apple-system, "SF Pro Text", "SF Pro Display", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --cx-font-display:
+      "SF Pro Display", -apple-system, "SF Pro Text", "PingFang SC",
+      "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --cx-font-mono:
+      "SF Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono",
+      Menlo, Consolas, monospace;
+
+    --cx-text-display: 22px;
+    --cx-text-title: 17px;
+    --cx-text-subhead: 15px;
+    --cx-text-body: 13px;
+    --cx-text-label: 12px;
+    --cx-text-caption: 11.5px;
+    --cx-text-section: 11px;
+    --cx-text-micro: 10.5px;
+    --cx-text-mono: 12px;
+
+    --cx-space-1: 4px;
+    --cx-space-2: 8px;
+    --cx-space-3: 12px;
+    --cx-space-4: 16px;
+    --cx-space-5: 20px;
+    --cx-space-6: 24px;
+    --cx-space-8: 32px;
+    --cx-space-10: 40px;
+    --cx-space-12: 48px;
+    --cx-space-16: 64px;
+
+    --cx-radius-window: 24px;
+    --cx-radius-panel: 16px;
+    --cx-radius-menu: 14px;
+    --cx-radius-control: 10px;
+    --cx-radius-capsule: 999px;
+    --cx-icon-tile-ratio: 0.225;
+
+    --cx-window-width: 720px;
+    --cx-window-padding: 20px;
+    --cx-search-height: 56px;
+    --cx-grid-columns: 7;
+    --cx-grid-gap: 8px;
+    --cx-cell-height: 76px;
+    --cx-icon-result: 48px;
+    --cx-icon-compact: 44px;
+    --cx-topbar-height: 44px;
+    --cx-toolbar-height: 36px;
+    --cx-footer-height: 32px;
+    --cx-detail-width: 320px;
+    --cx-plugin-min-width: 720px;
+    --cx-plugin-min-height: 560px;
+    --cx-plugin-rec-width: 960px;
+    --cx-plugin-rec-height: 680px;
+    --cx-plugin-max-width: 1100px;
+
+    --cx-focus-width: 2px;
+    --cx-focus-offset: 2px;
+    --cx-hit-min: 28px;
+
+    --cx-dur-fast: 140ms;
+    --cx-dur-base: 180ms;
+    --cx-dur-slow: 220ms;
+    --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* ── DESIGN.md · 暗色令牌 ───────────────────────────────── */
+  :root[data-theme="dark"] {
+    --cx-window: rgba(22, 22, 24, 0.72);
+    --cx-window-tint: rgba(255, 255, 255, 0.05);
+    --cx-panel: #1c1c1e;
+    --cx-panel-raised: #2c2c2e;
+    --cx-menu: rgba(40, 40, 44, 0.82);
+    --cx-control: rgba(255, 255, 255, 0.08);
+    --cx-control-hover: rgba(255, 255, 255, 0.12);
+    --cx-control-active: rgba(255, 255, 255, 0.16);
+    --cx-border: rgba(255, 255, 255, 0.10);
+    --cx-border-strong: rgba(255, 255, 255, 0.20);
+    --cx-border-soft: rgba(255, 255, 255, 0.06);
+    --cx-hover: rgba(255, 255, 255, 0.04);
+    --cx-selection: rgba(255, 255, 255, 0.08);
+    --cx-selection-strong: rgba(10, 132, 255, 0.60);
+    --cx-text-primary: rgba(255, 255, 255, 0.96);
+    --cx-text-secondary: rgba(235, 235, 245, 0.66);
+    --cx-text-tertiary: rgba(235, 235, 245, 0.52);
+    --cx-text-quaternary: rgba(235, 235, 245, 0.32);
+    --cx-accent: #0a84ff;
+    --cx-accent-hover: #2e9bff;
+    --cx-accent-active: #0070d8;
+    --cx-accent-ink: #4aa5ff;
+    --cx-accent-fg: #ffffff;
+    --cx-success: #4cb782;
+    --cx-warn: #e0a23c;
+    --cx-danger: #e5645a;
+    --cx-danger-bg: rgba(229, 100, 90, 0.15);
+    --cx-scrim: rgba(0, 0, 0, 0.36);
+    --cx-glass-blur: 20px;
+    --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30);
+    --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --cx-shadow-window-fallback: 0 24px 64px rgba(0, 0, 0, 0.50);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #0b0e14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cx-font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* ── 画布与壁纸（独立图层） ─────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    flex: none;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(70% 58% at 22% 16%, rgba(96, 120, 152, 0.32), transparent 68%),
+      radial-gradient(58% 54% at 82% 84%, rgba(50, 72, 102, 0.36), transparent 70%),
+      radial-gradient(94% 82% at 58% 46%, rgba(36, 52, 74, 0.26), transparent 72%),
+      linear-gradient(154deg, #1a2230 0%, #131925 46%, #0a0e15 100%);
+  }
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(120% 92% at 50% 44%, transparent 54%, rgba(4, 6, 10, 0.46) 100%);
+  }
+  .stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.04;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 140px 140px;
+  }
+
+  /* ── 窗口 ──────────────────────────────────────────────── */
+  .chassis-window {
+    position: absolute;
+    left: 360px;
+    top: 170px;
+    z-index: 2;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    width: var(--cx-window-width);
+    height: 560px;
+    border-radius: var(--cx-radius-window);
+    border: 1px solid var(--cx-border);
+    background: transparent;
+    box-shadow: var(--cx-shadow-window-fallback);
+  }
+  .chassis-window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cx-window);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+  }
+
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--cx-window-padding) var(--cx-window-padding) 0;
+  }
+
+  /* ── 搜索行：胶囊 + 固定插件圆钮 + 分隔线 + 设置钮 ─────── */
+  .search-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+  }
+  .search {
+    flex: 1;
+    min-width: 320px;
+    height: var(--cx-search-height);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 var(--cx-space-3) 0 18px;
+    background: var(--cx-control);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-capsule);
+    transition: border-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search:hover { border-color: var(--cx-border-strong); }
+  .search:focus-within {
+    border-color: var(--cx-accent);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .search-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--cx-text-tertiary);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+  }
+  .search input::placeholder {
+    color: var(--cx-text-tertiary);
+    opacity: 1;
+  }
+  .clear {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-tertiary);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .clear::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+  }
+  .clear:hover { background: var(--cx-control-hover); }
+  .clear:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .clear svg { width: 13px; height: 13px; }
+
+  /* 固定插件圆钮 · 40px · --cx-control 底 + 1px 发丝描边（与首页一致） */
+  .pinned-shortcuts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    margin-left: var(--cx-space-3);
+  }
+  .pin-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--cx-border);
+    border-radius: 50%;
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      border-color var(--cx-dur-fast) var(--cx-ease-standard),
+      color var(--cx-dur-fast) var(--cx-ease-standard),
+      transform var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .pin-btn:hover {
+    background: var(--cx-control-hover);
+    border-color: var(--cx-border-strong);
+    color: var(--cx-text-primary);
+  }
+  .pin-btn:active {
+    background: var(--cx-control-active);
+    transform: scale(0.96);
+  }
+  .pin-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .pin-btn svg { width: 20px; height: 20px; }
+
+  /* 圆钮与设置之间的 10px 竖发丝线 */
+  .row-divider {
+    flex: none;
+    width: 1px;
+    height: 10px;
+    margin: 0 var(--cx-space-3);
+    background: var(--cx-border);
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .icon-btn:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .icon-btn:active { background: var(--cx-control-active); }
+  .icon-btn:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* 展开 / 收起按钮 · 设置钮之后 8px · 展开态 chevron-up */
+  .expand-btn { margin-left: var(--cx-space-2); }
+
+  .line-icon * { vector-effect: non-scaling-stroke; }
+
+  /* ── 内容区 ────────────────────────────────────────────── */
+  .content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin-top: var(--cx-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-3);
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-2);
+  }
+  .section-head {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-1);
+  }
+  .section-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-section);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .section-count {
+    margin-left: auto;
+    font-family: var(--cx-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+  }
+
+  /* ── 最佳匹配 ──────────────────────────────────────────── */
+  .best {
+    width: 100%;
+    height: var(--cx-cell-height);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+    padding: 0 var(--cx-space-3);
+    border: 0;
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-selection);
+    box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
+    font-family: var(--cx-font-ui);
+    text-align: left;
+    cursor: default;
+  }
+  .best:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .best-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .best-name {
+    font-size: var(--cx-text-subhead);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.008em;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .best-sub {
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-caption);
+    line-height: 1.35;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── 结果网格 ──────────────────────────────────────────── */
+  .result-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cx-grid-columns), minmax(0, 1fr));
+    gap: var(--cx-grid-gap);
+  }
+  .result {
+    height: var(--cx-cell-height);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cx-space-1);
+    padding: var(--cx-space-1) 0;
+    border: 0;
+    border-radius: var(--cx-radius-control);
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    cursor: default;
+    transition:
+      background-color var(--cx-dur-fast) var(--cx-ease-standard),
+      box-shadow var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .result:hover { background: var(--cx-hover); }
+  .result:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .result .name {
+    max-width: 100%;
+    font-size: var(--cx-text-label);
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-align: center;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-icon {
+    width: var(--cx-icon-result);
+    height: var(--cx-icon-result);
+    flex: none;
+  }
+  .app-icon svg { display: block; width: 100%; height: 100%; }
+
+  .tile {
+    width: var(--cx-icon-result);
+    height: var(--cx-icon-result);
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: calc(var(--cx-icon-result) * var(--cx-icon-tile-ratio));
+    background: var(--cx-control);
+    color: var(--cx-text-secondary);
+  }
+  .tile svg { width: 24px; height: 24px; display: block; }
+
+  /* ── 底栏 ──────────────────────────────────────────────── */
+  .footer {
+    flex: none;
+    height: var(--cx-footer-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--cx-space-3);
+    border-top: 1px solid var(--cx-border-soft);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--cx-text-tertiary);
+    white-space: nowrap;
+  }
+  .footer-left,
+  .footer-right {
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-3);
+  }
+  .footer-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .footer kbd {
+    height: 16px;
+    min-width: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    border: 1px solid var(--cx-border);
+    border-radius: 5px;
+    background: var(--cx-control);
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+
+  /* ── 浮层 · 动作菜单 ⌘K ────────────────────────────────── */
+  .menu {
+    position: absolute;
+    top: 120px;
+    left: 0;
+    z-index: 60;
+    width: 260px;
+    padding: 6px;
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-menu);
+    background: var(--cx-menu);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    box-shadow: var(--cx-shadow-menu);
+  }
+  .menu-head {
+    padding: 6px var(--cx-space-2) var(--cx-space-1);
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    letter-spacing: 0;
+    color: var(--cx-text-secondary);
+  }
+  .menu-item {
+    width: 100%;
+    height: var(--cx-space-8);
+    display: flex;
+    align-items: center;
+    gap: var(--cx-space-2);
+    padding: 0 var(--cx-space-2);
+    border: 0;
+    border-radius: calc(var(--cx-radius-control) - 2px);
+    background: transparent;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-body);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: -0.004em;
+    color: var(--cx-text-primary);
+    text-align: left;
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .menu-item + .menu-item { margin-top: var(--cx-space-1); }
+  .menu-item svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--cx-text-secondary);
+  }
+  .menu-item:hover { background: var(--cx-control-hover); }
+  .menu-item.is-focused {
+    background: var(--cx-control-hover);
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .menu-item:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .menu-shortcut {
+    margin-left: auto;
+    font-family: var(--cx-font-mono);
+    font-size: var(--cx-text-micro);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-tertiary);
+  }
+  .menu-sep {
+    margin: var(--cx-space-1) var(--cx-space-2);
+    border-top: 1px solid var(--cx-border-soft);
+  }
+  .menu-item.danger {
+    color: var(--cx-danger);
+  }
+  .menu-item.danger svg { color: var(--cx-danger); }
+  .menu-item.danger:hover,
+  .menu-item.danger.is-focused {
+    background: var(--cx-danger-bg);
+  }
+
+  /* ── 浮层 · 详情面板 ⌘I ────────────────────────────────── */
+  .detail {
+    position: absolute;
+    top: 100px;
+    right: var(--cx-window-padding);
+    bottom: 100px;
+    z-index: 40;
+    width: var(--cx-detail-width);
+    display: flex;
+    flex-direction: column;
+    padding: var(--cx-space-4);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-panel);
+    background: var(--cx-panel);
+    box-shadow: var(--cx-shadow-overlay);
+    overflow: hidden;
+  }
+  .detail-head {
+    flex: none;
+    height: var(--cx-topbar-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cx-space-2);
+    border-bottom: 1px solid var(--cx-border-soft);
+  }
+  .detail-title {
+    margin: 0;
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-subhead);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.008em;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .detail-close {
+    flex: none;
+    height: var(--cx-hit-min);
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-control);
+    font-family: var(--cx-font-ui);
+    font-size: var(--cx-text-caption);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--cx-text-secondary);
+    cursor: default;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .detail-close:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .detail-close:active { background: var(--cx-control-active); }
+  .detail-close:focus-visible {
+    outline: var(--cx-focus-width) solid var(--cx-accent);
+    outline-offset: var(--cx-focus-offset);
+  }
+  .detail-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-3);
+    padding-top: var(--cx-space-3);
+    overflow-y: auto;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cx-space-1);
+  }
+  .field-label {
+    font-size: var(--cx-text-caption);
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--cx-text-tertiary);
+  }
+  .field-value {
+    font-family: var(--cx-font-mono);
+    font-size: calc(var(--cx-text-mono) + 0.5px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    color: var(--cx-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  /* ── 浮层 · Toast ──────────────────────────────────────── */
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 44px;
+    transform: translateX(-50%);
+    z-index: 30;
+    min-height: 36px;
+    max-width: 480px;
+    display: inline-flex;
+    align-items: center;
+    padding: 10px var(--cx-space-4);
+    border: 1px solid var(--cx-border);
+    border-radius: var(--cx-radius-control);
+    background: var(--cx-menu);
+    -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
+    box-shadow: var(--cx-shadow-menu);
+    font-size: var(--cx-text-label);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--cx-text-primary);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+  }
+  /* 输入态：固定插件圆钮与设置退场，只留搜索 + 展开（第 16.8 节） */
+
+  /* ── 折叠行 v2：胶囊内藏展开钮 + 等大圆钮 ─────────────── */
+  .search { background: rgba(255,255,255,0.045); border-color: rgba(255,255,255,0.10); }
+  .search:hover { border-color: rgba(255,255,255,0.16); }
+  .search-disclosure {
+    flex: none; width: 28px; height: 28px;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--cx-text-tertiary); cursor: pointer;
+    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard), color var(--cx-dur-fast) var(--cx-ease-standard);
+  }
+  .search-disclosure:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
+  .search-disclosure:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
+  .search-disclosure svg { width: 14px; height: 14px; }
+
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="chassis-window" role="dialog" aria-label="Chassis 启动台">
+
+      <main class="main">
+        <!-- 搜索行：胶囊 + 固定插件圆钮 + 分隔线 + 设置钮 -->
+        <div class="search-row">
+          <div class="search" role="search">
+            <svg class="search-icon line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M15.8 15.8 20.5 20.5" />
+            </svg>
+            <input type="text" value="chrome" aria-label="聚焦搜索" autocomplete="off" spellcheck="false" />
+            <button class="clear" type="button" aria-label="清空搜索">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M6.5 6.5l11 11" />
+                <path d="M17.5 6.5l-11 11" />
+              </svg>
+            </button>
+          <button class="search-disclosure" type="button" aria-label="收起面板" aria-expanded="true" title="收起面板 ⌘↑">
+            <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+          </button>
+          </div>
+
+          <!-- 固定插件快捷入口（默认推荐：应用启动器 / 文件搜索 / 备忘快贴，与首页一致） -->
+          </div>
+
+        <div class="content">
+          <!-- 最佳匹配 -->
+          <section class="section" aria-labelledby="sec-best">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-best">最佳匹配</h2>
+              <span class="section-count">1</span>
+            </div>
+            <div role="listbox" aria-labelledby="sec-best">
+              <button class="best" type="button" role="option" aria-selected="true" aria-haspopup="menu" aria-expanded="true">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M21.093 6.75A10.5 10.5 0 0 0 2.907 6.75L12 12Z" />
+                    <path fill="#34A853" d="M2.907 6.75A10.5 10.5 0 0 0 12 22.5L12 12Z" />
+                    <path fill="#FBBC05" d="M12 22.5a10.5 10.5 0 0 0 9.093-15.75L12 12Z" />
+                    <circle cx="12" cy="12" r="4.6" fill="#4285F4" />
+                  </svg>
+                </span>
+                <span class="best-text">
+                  <span class="best-name">Google Chrome</span>
+                  <span class="best-sub">/Applications/Google Chrome.app</span>
+                </span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 应用 -->
+          <section class="section" aria-labelledby="sec-apps">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-apps">应用</h2>
+              <span class="section-count">2</span>
+            </div>
+            <div class="result-grid" role="listbox" aria-labelledby="sec-apps">
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#1A73E8" d="M21.093 6.75A10.5 10.5 0 0 0 2.907 6.75L12 12Z" />
+                    <path fill="#4C8DF6" d="M2.907 6.75A10.5 10.5 0 0 0 12 22.5L12 12Z" />
+                    <path fill="#8AB4F8" d="M12 22.5a10.5 10.5 0 0 0 9.093-15.75L12 12Z" />
+                    <circle cx="12" cy="12" r="4.6" fill="#185ABC" />
+                  </svg>
+                </span>
+                <span class="name">Chromium</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="app-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M21.093 6.75A10.5 10.5 0 0 0 2.907 6.75L12 12Z" />
+                    <path fill="#34A853" d="M2.907 6.75A10.5 10.5 0 0 0 12 22.5L12 12Z" />
+                    <path fill="#FBBC05" d="M12 22.5a10.5 10.5 0 0 0 9.093-15.75L12 12Z" />
+                    <circle cx="12" cy="12" r="4.6" fill="#4285F4" />
+                  </svg>
+                </span>
+                <span class="name">Chrome Beta</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 文件 -->
+          <section class="section" aria-labelledby="sec-files">
+            <div class="section-head">
+              <h2 class="section-title" id="sec-files">文件</h2>
+              <span class="section-count">2</span>
+            </div>
+            <div class="result-grid" role="listbox" aria-labelledby="sec-files">
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="7.5" />
+                    <circle cx="12" cy="12" r="2.2" />
+                    <path d="M12 4.5v5.3" />
+                  </svg>
+                </span>
+                <span class="name">Chrome.dmg</span>
+              </button>
+
+              <button class="result" type="button" role="option" aria-selected="false">
+                <span class="tile" aria-hidden="true">
+                  <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 3.5h7l4 4v13H7z" />
+                    <path d="M14 3.5V8h4" />
+                    <path d="M9.5 12h5" />
+                    <path d="M9.5 15h5" />
+                    <path d="M9.5 18h3" />
+                  </svg>
+                </span>
+                <span class="name">chrome.log</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 浮层 · 动作菜单（锚定选中结果下方偏左） -->
+          <div class="menu" role="menu" aria-label="应用启动器操作">
+            <div class="menu-head">应用启动器</div>
+
+            <button class="menu-item is-focused" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.5 4.5h5" />
+                <path d="M10.5 4.5v5L8 11.5v1.5h8v-1.5l-2.5-2v-5" />
+                <path d="M12 13v6.5" />
+              </svg>
+              固定
+              <span class="menu-shortcut">⌘P</span>
+            </button>
+
+            <button class="menu-item" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="10" height="11" rx="2" />
+                <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H9" />
+              </svg>
+              复制标题
+              <span class="menu-shortcut">⌘C</span>
+            </button>
+
+            <button class="menu-item" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />
+                <path d="M4.5 5.5V9H8" />
+                <path d="M12 8v4.5l3 1.8" />
+              </svg>
+              移出最近使用
+            </button>
+
+            <button class="menu-item" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.5 8a2.5 2.5 0 0 1 2.5-2.5h3l2 2.2h7a2.5 2.5 0 0 1 2.5 2.5v6.3a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z" />
+              </svg>
+              在 Finder 中显示
+              <span class="menu-shortcut">⌘R</span>
+            </button>
+
+            <button class="menu-item" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="7.5" />
+                <path d="M6.7 17.3 17.3 6.7" />
+              </svg>
+              禁用插件「应用启动器」
+            </button>
+
+            <div class="menu-sep" role="separator"></div>
+
+            <button class="menu-item danger" type="button" role="menuitem">
+              <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4.5 7h15" />
+                <path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7" />
+                <path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7" />
+                <path d="M10 11v5" />
+                <path d="M14 11v5" />
+              </svg>
+              卸载插件「应用启动器」
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <div class="footer-left">
+          <span class="footer-group"><kbd>Esc</kbd><span>关闭菜单</span></span>
+        </div>
+        <div class="footer-right">
+          <span class="footer-group"><kbd>↑</kbd><kbd>↓</kbd><span>选择</span></span>
+          <span class="footer-group"><kbd>Enter</kbd><span>执行</span></span>
+          <span class="footer-group"><kbd>⌘I</kbd><span>详情</span></span>
+        </div>
+      </footer>
+
+      <!-- 浮层 · 详情面板 -->
+      <aside class="detail" aria-label="Google Chrome 详情">
+        <div class="detail-head">
+          <h2 class="detail-title">Google Chrome</h2>
+          <button class="detail-close" type="button">收起</button>
+        </div>
+        <div class="detail-body">
+          <div class="field">
+            <span class="field-label">路径</span>
+            <span class="field-value">/Applications/Google Chrome.app</span>
+          </div>
+          <div class="field">
+            <span class="field-label">版本</span>
+            <span class="field-value">131.0.6778.86</span>
+          </div>
+          <div class="field">
+            <span class="field-label">修改时间</span>
+            <span class="field-value">2026-11-30 14:22</span>
+          </div>
+          <div class="field">
+            <span class="field-label">Bundle ID</span>
+            <span class="field-value">com.google.Chrome</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 浮层 · Toast -->
+      <div class="toast" role="status" aria-live="polite">已复制标题</div>
+
+    </div>
+  </div>
+</body>
+</html>
