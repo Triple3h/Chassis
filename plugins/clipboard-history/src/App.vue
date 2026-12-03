@@ -295,10 +295,10 @@ onUnmounted(() => {
   <AppShell>
     <PageHeader>
       <UiIcon name="clipboard" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">剪贴板历史</span>
+      <span class="text-body font-semibold">剪贴板历史</span>
       <span class="launcher-chip">{{ entries.length }} / {{ total }}</span>
       <span v-if="pausedText" class="launcher-chip text-accentink">{{ pausedText }}</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <button class="launcher-btn ghost" :title="pausedText ? '恢复记录' : '暂停记录 30 分钟'" @click="setPause(pausedUntil ? 0 : 30)">
           <UiIcon :name="pausedUntil ? 'play' : 'stop'" :size="13" />
           {{ pausedUntil ? '恢复记录' : '暂停记录' }}
@@ -311,7 +311,7 @@ onUnmounted(() => {
     </PageHeader>
 
     <!-- 搜索与筛选 -->
-    <div class="flex items-center gap-1.5 border-b border-line px-3 py-2">
+    <div class="flex items-center gap-2 border-b border-line px-3 py-2">
       <UiIcon name="search" :size="14" class="text-faint" />
       <input
         ref="searchEl"
@@ -332,10 +332,10 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <p v-if="!inHost" class="border-b border-line px-3 py-2 text-[11.5px] text-accentink">
+    <p v-if="!inHost" class="border-b border-line px-3 py-2 text-caption text-accentink">
       这个插件要在启动台里运行：剪贴板的读取与写回由 Windows 上的逻辑层命令完成，浏览器里只能看界面。
     </p>
-    <p v-else-if="error" class="border-b border-line px-3 py-2 text-[11.5px] text-danger">{{ error }}</p>
+    <p v-else-if="error" class="border-b border-line px-3 py-2 text-caption text-danger">{{ error }}</p>
 
     <!-- 列表（虚拟滚动） -->
     <div ref="listEl" class="launcher-scroll min-h-0 flex-1">
@@ -344,7 +344,7 @@ onUnmounted(() => {
           <div
             v-for="entry in rows"
             :key="entry.id"
-            class="group flex items-center gap-2.5 border-b border-line px-3"
+            class="group flex items-center gap-3 border-b border-line px-3"
             :style="{ height: `${ROW_HEIGHT}px` }"
             :class="selectedId === entry.id ? 'bg-active' : 'hover:bg-hover'"
             @click="selectedId = entry.id"
@@ -353,14 +353,14 @@ onUnmounted(() => {
             <UiIcon :name="kindIcon(entry.kind)" :size="15" class="shrink-0 text-muted" />
 
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <span class="truncate text-[12.5px]">{{ entry.title }}</span>
+              <div class="flex items-center gap-2">
+                <span class="truncate text-ui">{{ entry.title }}</span>
                 <span v-if="entry.pinned" class="launcher-chip shrink-0 text-accentink">固定</span>
                 <span v-if="entry.uses > 1" class="launcher-chip shrink-0">用过 {{ entry.uses }} 次</span>
               </div>
-              <div class="truncate text-[11px] text-muted">
+              <div class="truncate text-caption text-muted">
                 <span class="text-muted">{{ detailOf(entry) || entry.subtitle }}</span>
-                <span class="ml-1.5">{{ formatDateTime(entry.createdAt) }}</span>
+                <span class="ml-2">{{ formatDateTime(entry.createdAt) }}</span>
               </div>
             </div>
 
@@ -392,7 +392,7 @@ onUnmounted(() => {
 
       <div v-if="!entries.length" class="flex flex-col items-center gap-2 px-6 py-10 text-center text-muted">
         <UiIcon name="clipboard" :size="24" />
-        <p class="text-[12.5px]">
+        <p class="text-ui">
           {{
             !loaded
               ? '正在读取…'
@@ -403,7 +403,7 @@ onUnmounted(() => {
                   : '还没有记录：随便复制点什么，它就会出现在这里'
           }}
         </p>
-        <p v-if="loaded && inHost && !query" class="text-[11px]">记录由启动台在后台完成，不需要你手动保存</p>
+        <p v-if="loaded && inHost && !query" class="text-caption">记录由启动台在后台完成，不需要你手动保存</p>
       </div>
     </div>
     <PageFooter>
@@ -425,9 +425,9 @@ onUnmounted(() => {
         <img
           :src="`data:image/png;base64,${preview.data}`"
           :alt="preview.entry.title"
-          class="max-h-[52vh] max-w-full rounded-lg border border-line object-contain"
+          class="max-h-94 max-w-full rounded-lg border border-line object-contain"
         />
-        <p class="text-[11px] text-muted">历史里存的是缩略图（长边 1024），原图不落盘</p>
+        <p class="text-caption text-muted">历史里存的是缩略图（长边 1024），原图不落盘</p>
       </div>
       <template #footer>
         <button class="launcher-btn primary" @click="paste(preview?.entry)">
