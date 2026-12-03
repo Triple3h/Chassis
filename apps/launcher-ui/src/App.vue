@@ -87,15 +87,22 @@ const geometryKey = computed(() => {
 })
 /** 当前窗口态的几何（专属记忆优先；插件页没记过专属的用 `plugin` 兜底） */
 const savedGeometry = computed(() => lookupGeometry(geometryKey.value))
+/**
+ * 尺寸记忆里「折叠高度」（74px，旧版 64px）不可能是一次正经的用户缩放 ——
+ * 它只可能是宿主折叠态被误落盘进来的（见 flushGeometry）；读到就当成「没记过尺寸」，
+ * 否则那个插件页会永远以一条 74px 的高度打开。位置仍然有效。
+ */
+function usableSize(geometry: BoundsEntry | null): { width: number; height: number } | null {
+  if (!geometry?.width || !geometry.height) return null
+  if (geometry.height <= COLLAPSED_HEIGHT) return null
+  return { width: geometry.width, height: geometry.height }
+}
+
 /** 尺寸那一半；位置那一半由壳在唤出时裁决，UI 只在切换窗口态时应用 */
 const savedSize = computed(() => {
   // 宿主搜索态固定尺寸（720 宽 + 内容高度）：尺寸记忆只属于插件页
   if (!ui.inPluginView) return null
-  const geometry = savedGeometry.value
-  if (!geometry?.width || !geometry.height) return null
-  // 宿主态的 64px 只可能是折叠高度，不是用户选的展开尺寸：当成「没记过」
-  if (!ui.inPluginView && geometry.height < MIN_WINDOW_HEIGHT) return null
-  return { width: geometry.width, height: geometry.height }
+  return usableSize(savedGeometry.value)
 })
 /** 「恢复默认大小」只在当前窗口态的尺寸确实被改过时露出（刚拖完还没落盘的那一瞬也算） */
 const canResetSize = computed(
@@ -198,10 +205,26 @@ function setWindowVisible(visible: boolean): void {
     void waitForPaint().then(() => {
       if (token !== visibilityToken) return
       windowHidden.value = false
+      revealed.value = false
+      // 托盘「设置… / 插件管理… / 检查更新…」是两条路：先广播显隐、再打开插件页。
+      // 页面若在等绘制的这段空隙里打开（ui/openView），这里必须按插件页恢复尺寸 ——
+      // 套用宿主的折叠高度会把刚打开的页面压成一条 74px。
+      if (ui.inPluginView) {
+        if (savedSize.value) {
+          manualResized.value = true
+          applyGeometry(geometryKey.value, false)
+        } else {
+          manualResized.value = false
+          setWindowHeight(desiredHeight.value, { immediate: true, force: true })
+        }
+        syncWindowChrome()
+        scheduleReveal()
+        focusSearchAfterShow()
+        return
+      }
       // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」且确实有查询时才直接展开
       const hadQuery = Boolean(ui.query.trim())
       ui.setExpanded(hadQuery)
-      revealed.value = false
       // 唤出 = 回到"这个窗口态该有的尺寸"：有记忆就用记忆，没有就内容自适应。
       // 位置不在这里应用 —— 壳已经裁决过了（窗口中心还在鼠标所在屏就保持原位、换屏了才居中）
       if (hadQuery) {
@@ -654,16 +677,18 @@ async function flushGeometry(key: string): Promise<void> {
     // 折叠与否只看要落盘的那个窗口态（host）自己的展开状态。
     const collapsed = key === 'host' && !ui.expanded
     const remembered = collapsed ? (expandedRestore.value ?? savedSize.value) : null
-    if (collapsed && !remembered) {
+    const size = remembered ?? {
+      width: Math.round(window.innerWidth),
+      height: Math.round(window.innerHeight),
+    }
+    // 折叠高度永远不是用户尺寸：host 折叠时优先记「收起前的展开尺寸」；
+    // 插件页只剩 74px 说明窗口被宿主折叠态误压过 —— 两种都保留旧记忆，别把 74px 写进去。
+    if ((collapsed && !remembered) || (key !== 'host' && size.height <= COLLAPSED_HEIGHT)) {
       if (previous.width && previous.height) {
         next.width = previous.width
         next.height = previous.height
       }
     } else {
-      const size = remembered ?? {
-        width: Math.round(window.innerWidth),
-        height: Math.round(window.innerHeight),
-      }
       next.width = size.width
       next.height = size.height
     }
@@ -710,10 +735,11 @@ function applyGeometry(key: string, includePosition: boolean): void {
     }
     return
   }
-  if (geometry?.width && geometry?.height) {
+  const size = usableSize(geometry)
+  if (size) {
     manualResized.value = true
     void api
-      .setWindowBounds({ ...(position ?? {}), width: geometry.width, height: geometry.height })
+      .setWindowBounds({ ...(position ?? {}), width: size.width, height: size.height })
       .catch(() => undefined)
     return
   }
