@@ -315,12 +315,12 @@ const tick = computed(() => now.value)
   <AppShell>
     <PageHeader>
       <UiIcon name="clipboard" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">备忘快贴</span>
+      <span class="text-body font-semibold">备忘快贴</span>
       <span class="launcher-chip">{{ items.length }} 条 · 用过 {{ totalUses }} 次</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <div class="relative">
           <UiIcon name="search" :size="13" class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
-          <input ref="searchEl" v-model="query" class="launcher-input w-[190px] pl-7" placeholder="搜索快贴" />
+          <input ref="searchEl" v-model="query" class="launcher-input w-48 pl-7" placeholder="搜索快贴" />
         </div>
         <button class="launcher-btn primary" @click="openCreate()">
           <UiIcon name="plus" :size="13" />
@@ -339,7 +339,7 @@ const tick = computed(() => now.value)
       >
         {{ tab.label }}
       </button>
-      <span class="text-[11.5px] text-muted">{{ filtered.length }} 条匹配</span>
+      <span class="text-caption text-muted">{{ filtered.length }} 条匹配</span>
       <button v-if="searchSeed" class="launcher-btn ghost ml-auto text-accentink" @click="openCreate(searchSeed)">
         <UiIcon name="save" :size="13" />
         存搜索框内容
@@ -348,7 +348,7 @@ const tick = computed(() => now.value)
 
     <div class="flex min-h-0 flex-1">
       <!-- 列表：定高虚拟滚动，几百条也不卡 -->
-      <div ref="listEl" class="launcher-scroll w-[272px] shrink-0 max-[620px]:w-[200px] border-r border-line">
+      <div ref="listEl" class="launcher-scroll w-68 shrink-0 max-[620px]:w-50 border-r border-line">
         <div :style="{ height: `${totalHeight}px`, position: 'relative' }">
           <div :style="{ transform: `translateY(${offsetY}px)` }">
             <button
@@ -368,14 +368,14 @@ const tick = computed(() => now.value)
               />
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1">
-                  <span class="truncate text-[12.5px] font-medium">{{ row.item.title }}</span>
+                  <span class="truncate text-ui font-medium">{{ row.item.title }}</span>
                   <UiIcon v-if="row.item.pinned" name="pin" :size="11" class="shrink-0 text-accentink" />
                 </div>
-                <div class="truncate text-[11px] text-muted">
+                <div class="truncate text-caption text-muted">
                   {{ row.item.kind === 'image' ? '图片快贴' : summarize(row.item.content, 42) }}
                 </div>
               </div>
-              <span class="shrink-0 text-[11px] text-muted">{{ relativeTime(row.item.updatedAt, tick) }}</span>
+              <span class="shrink-0 text-caption text-muted">{{ relativeTime(row.item.updatedAt, tick) }}</span>
             </button>
           </div>
         </div>
@@ -390,8 +390,8 @@ const tick = computed(() => now.value)
           <div class="flex items-center gap-2 border-b border-line px-3 py-2">
             <UiIcon :name="KIND_ICON[selected.kind]" :size="15" class="text-accentink" />
             <div class="min-w-0 flex-1">
-              <div class="truncate text-[13px] font-semibold">{{ selected.title }}</div>
-              <div class="text-[11px] text-muted">
+              <div class="truncate text-body font-semibold">{{ selected.title }}</div>
+              <div class="text-caption text-muted">
                 {{ KIND_LABEL[selected.kind] }}
                 <template v-if="selected.lang"> · {{ selected.lang }}</template>
                 · 更新于 {{ relativeTime(selected.updatedAt, tick) }} · 用过 {{ selected.uses }} 次
@@ -422,7 +422,7 @@ const tick = computed(() => now.value)
               alt=""
             />
             <pre v-else-if="selected.kind === 'code'" class="snips-code text-fg">{{ selected.content }}</pre>
-            <pre v-else class="whitespace-pre-wrap break-words text-[13px] leading-6 text-fg">{{ selected.content }}</pre>
+            <pre v-else class="whitespace-pre-wrap break-words text-body leading-6 text-fg">{{ selected.content }}</pre>
           </div>
         </template>
         <div v-else class="flex flex-1 items-center justify-center">

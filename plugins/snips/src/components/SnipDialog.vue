@@ -127,8 +127,8 @@ function submit(): void {
 
 <template>
   <UiDialog :title="editing ? '编辑快贴' : '新建快贴'" :subtitle="editing ? editing.title : '收藏常用文本 / 代码 / 图片'" size="wide" @close="emit('close')">
-    <div class="flex flex-col gap-2.5">
-      <div class="flex items-center gap-1.5">
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center gap-2">
         <button
           v-for="tab in kindTabs"
           :key="tab.value"
@@ -139,7 +139,7 @@ function submit(): void {
           <UiIcon :name="tab.icon" :size="13" />
           {{ tab.label }}
         </button>
-        <div class="ml-auto flex items-center gap-1.5">
+        <div class="ml-auto flex items-center gap-2">
           <button v-if="!isImage" class="launcher-btn ghost" @click="fromClipboardText">
             <UiIcon name="clipboard" :size="13" />
             读剪贴板
@@ -159,34 +159,34 @@ function submit(): void {
 
       <input v-model="title" class="launcher-input" placeholder="标题（留空自动取首行）" />
 
-      <div v-if="!isImage" class="flex flex-col gap-2.5">
+      <div v-if="!isImage" class="flex flex-col gap-3">
         <textarea
           v-model="content"
-          class="launcher-input snips-code h-[190px] resize-none"
+          class="launcher-input snips-code h-48 resize-none"
           :placeholder="kind === 'code' ? '粘贴代码片段…' : '粘贴要收藏的文本…'"
         />
         <div v-if="kind === 'code'" class="flex items-center gap-2">
-          <span class="text-[11.5px] text-muted">语言标签</span>
-          <div class="w-[150px]">
+          <span class="text-caption text-muted">语言标签</span>
+          <div class="w-38">
             <UiSelect :model-value="lang" :options="langOptions" @update:model-value="(value) => (lang = String(value))" />
           </div>
-          <span class="text-[11px] text-muted">仅用于展示与检索</span>
+          <span class="text-caption text-muted">仅用于展示与检索</span>
         </div>
       </div>
 
       <div
         v-else
-        class="flex h-[190px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-linestrong bg-panel2"
+        class="flex h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-linestrong bg-panel2"
         @dragover.prevent
         @drop.prevent="onDrop"
         @paste="onPaste"
       >
-        <img v-if="preview" :src="preview" class="max-h-[140px] max-w-full rounded" alt="" />
+        <img v-if="preview" :src="preview" class="max-h-35 max-w-full rounded" alt="" />
         <template v-else>
           <UiIcon name="image" :size="26" class="text-faint" />
-          <p class="text-[12.5px] text-muted">拖入图片 / 选择文件 / 剪贴板读图</p>
+          <p class="text-ui text-muted">拖入图片 / 选择文件 / 剪贴板读图</p>
         </template>
-        <p v-if="preview" class="text-[11px] text-muted">已就绪，约 {{ Math.round(preview.length / 1024) }} KB</p>
+        <p v-if="preview" class="text-caption text-muted">已就绪，约 {{ Math.round(preview.length / 1024) }} KB</p>
       </div>
     </div>
 

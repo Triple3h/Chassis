@@ -7,8 +7,8 @@
 
 已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）、
 `plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）、
-`plugins/process-manager`（进程与端口，2026-12-03）、`plugins/screen-recorder`（录屏助手，2026-12-03）。
-下一批按命中数：`plugins/snips` / `plugins/todo`（各 19 处）。
+`plugins/process-manager`（进程与端口，2026-12-03）、`plugins/screen-recorder`（录屏助手，2026-12-03）、
+`plugins/snips`（备忘快贴，2026-12-03）。下一批按命中数：`plugins/todo`（19 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -95,6 +95,18 @@
 | 字阶 | `text-caption` 11.5px | 提示、说明、元信息 |
 | 间距 | 4 / 8 / 12 | `gap-1/2`、`mt-1/2`、`mb-2`、`py-2` |
 | 尺寸 | `w-26`、`w-31`、`w-48` | 104 / 124 / 192px（原 190 就近 +2） |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.7 snips（App.vue + SnipDialog.vue + app.css，19 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题、列表名、详情标题与正文 |
+| 字阶 | `text-ui` 12.5px | 列表行、对话框说明 |
+| 字阶 | `text-caption` 11.5px | 计数、时间、标签、提示 |
+| 尺寸 | `w-48`、`w-68`、`w-50`、`w-38`、`h-48`、`max-h-35` | 190 / 272 / 200 / 152 / 192 / 140px |
+| 间距 | 4 / 8 / 12 | `gap-2/3` |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 
