@@ -1,0 +1,338 @@
+#!/usr/bin/env node
+/**
+ * 设计走查截图：真实内核 + 真实 UI，从托盘入口「检查更新…」打开更新页（internal-store:updates）。
+ *
+ * 为什么不是搜索「更新」：该命令在清单里是 `hidden: true` —— 首页不占格、搜索也搜不到，
+ * 固定入口只有托盘 / 齿轮。浏览器里没有托盘，所以本脚本起一个**带假壳的内核**
+ * （stdio JSON-RPC），发壳同款的 `tray/menu {id:"app-update"}`，让内核走它自己的真实链路
+ * 去 invoke、去广播 `ui/openView`。插件页仍在启动台的 iframe 里打开，`isLauncher()` 不是绕过的。
+ *
+ * 零依赖：Node 22 自带 fetch + WebSocket，直接说 CDP 给系统 Edge（不下载 Chromium）。
+ *
+ *   pnpm dev                          # 只要 UI dev server（3333）；内核由脚本自起
+ *   pnpm design:shots                 # 浅/深两套，输出 design/shots/*-after.png
+ *   pnpm design:shots -- --tag before
+ */
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+function arg(name, fallback) {
+  const index = process.argv.indexOf(`--${name}`)
+  return index >= 0 ? process.argv[index + 1] : fallback
+}
+
+const tag = arg('tag', 'after')
+const outDir = path.resolve(repoRoot, arg('out', 'design/shots'))
+const uiBase = arg('ui', 'http://127.0.0.1:3333')
+const kernelBin = path.join(repoRoot, 'target', process.platform === 'win32' ? 'release/launcher-kernel.exe' : 'release/launcher-kernel')
+const edgeBin = process.env.EDGE_BIN ?? '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+const debugPort = Number(arg('port', '9333'))
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+let kernelProc = null
+
+/** 假壳：应答内核发来的原语请求；app.info 给真实形状（开发态不可自更新）。 */
+function startKernel() {
+  const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'chassis-shots-data-'))
+  const proc = spawn(
+    kernelBin,
+    ['--data-root', dataRoot, '--builtin-plugins', path.join(repoRoot, 'plugins'), '--ui-dev', uiBase],
+    { stdio: ['pipe', 'pipe', 'pipe'] },
+  )
+  let ready = null
+  let stderr = ''
+  proc.stderr.setEncoding('utf8')
+  proc.stderr.on('data', (chunk) => {
+    stderr += chunk
+    const match = /内核就绪：UI http:\/\/127\.0\.0\.1:(\d+)/.exec(chunk)
+    if (match && ready) ready(`http://127.0.0.1:${match[1]}`)
+  })
+
+  let buffer = ''
+  proc.stdout.setEncoding('utf8')
+  proc.stdout.on('data', (chunk) => {
+    buffer += chunk
+    let index
+    while ((index = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, index)
+      buffer = buffer.slice(index + 1)
+      let message = null
+      try {
+        message = JSON.parse(line)
+      } catch {
+        continue
+      }
+      if (!message?.id) continue
+      const method = String(message.method ?? '')
+      const result =
+        method === 'app.info'
+          ? { shellVersion: '0.1.23', shellHotVersion: '0.1.0', platform: 'macos', arch: 'arm64', bundlePath: null, canSelfUpdate: false, kernelSwap: true }
+          : method === 'window.isVisible'
+            ? { ok: true, visible: true }
+            : method === 'window.bounds'
+              ? { ok: true, x: 0, y: 0, width: 1000, height: 720 }
+              : { ok: true }
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result })}\n`)
+    }
+  })
+
+  const url = new Promise((resolve, reject) => {
+    ready = resolve
+    proc.on('exit', (code) => reject(new Error(`内核实例退出（code ${code}）：${stderr.slice(-400)}`)))
+    setTimeout(() => reject(new Error('内核实例 20s 未就绪')), 20000)
+  })
+
+  return {
+    url,
+    tray(id) {
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'tray/menu', params: { id } })}\n`)
+    },
+    stop() {
+      proc.kill('SIGTERM')
+      setTimeout(() => proc.kill('SIGKILL'), 3500).unref()
+      fs.rmSync(dataRoot, { recursive: true, force: true })
+    },
+  }
+}
+
+class CDP {
+  constructor(url) {
+    this.url = url
+    this.id = 0
+    this.pending = new Map()
+    this.listeners = new Map()
+  }
+
+  async open() {
+    this.ws = new WebSocket(this.url)
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true })
+      this.ws.addEventListener('error', reject, { once: true })
+    })
+    this.ws.addEventListener('message', (event) => {
+      const message = JSON.parse(event.data)
+      if (message.id) {
+        const pending = this.pending.get(message.id)
+        if (!pending) return
+        this.pending.delete(message.id)
+        if (message.error) pending.reject(new Error(`${pending.method}: ${message.error.message}`))
+        else pending.resolve(message.result)
+        return
+      }
+      for (const handler of this.listeners.get(message.method) ?? []) handler(message.params)
+    })
+  }
+
+  send(method, params = {}) {
+    const id = ++this.id
+    this.ws.send(JSON.stringify({ id, method, params }))
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject, method }))
+  }
+
+  close() {
+    this.ws?.close()
+  }
+}
+
+async function edgeTargets(port) {
+  for (let i = 0; i < 100; i += 1) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`)
+      if (res.ok) return await res.json()
+    } catch {
+      /* 等调试端口 */
+    }
+    await sleep(100)
+  }
+  throw new Error(`Edge 调试端口 ${port} 未就绪`)
+}
+
+async function patchTheme(kernel, theme) {
+  const res = await fetch(`${kernel}/api/config`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ theme }),
+  })
+  if (!res.ok) throw new Error(`切换主题失败：${res.status}`)
+}
+
+async function evaluate(cdp, expression, contextId) {
+  const result = await cdp.send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+    ...(contextId ? { contextId } : {}),
+  })
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'evaluate 失败')
+  return result.result.value
+}
+
+async function waitFor(cdp, expression, { timeout = 20000, interval = 100, contextId } = {}) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    try {
+      const value = await evaluate(cdp, expression, contextId)
+      if (value) return value
+    } catch {
+      /* 文档切换期可以失败 */
+    }
+    await sleep(interval)
+  }
+  return null
+}
+
+function flattenFrames(node, out = []) {
+  out.push(node.frame)
+  for (const child of node.childFrames ?? []) flattenFrames(child, out)
+  return out
+}
+
+async function pluginFrame(cdp) {
+  for (let i = 0; i < 200; i += 1) {
+    const tree = await cdp.send('Page.getFrameTree')
+    const frame = flattenFrames(tree.frameTree).find((item) => /sid=/.test(item.url) && item.parentId)
+    if (frame) return frame
+    await sleep(100)
+  }
+  throw new Error('没有等到插件 iframe（托盘入口没走通？）')
+}
+
+async function shot(cdp, file, rect) {
+  const { data } = await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    fromSurface: true,
+    captureBeyondViewport: false,
+    clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 },
+  })
+  fs.writeFileSync(file, Buffer.from(data, 'base64'))
+}
+
+async function capture(cdp, kernel, theme) {
+  await patchTheme(kernel, theme)
+  await cdp.send('Page.navigate', { url: `${uiBase}/?kernel=${kernel}` })
+  const hasInput = await waitFor(cdp, `!!document.querySelector('.search-input')`, { timeout: 15000 })
+  if (!hasInput) throw new Error('启动台 UI 没有加载出来（先跑 pnpm dev:ui / pnpm dev）')
+  await sleep(500)
+  // 壳同款托盘事件：内核走 handle_tray_menu("app-update") → invoke internal-store:updates → 广播 ui/openView
+  kernelProc.tray('app-update')
+
+  const frame = await pluginFrame(cdp)
+  const { executionContextId: context } = await cdp.send('Page.createIsolatedWorld', {
+    frameId: frame.id,
+    worldName: 'design-shots',
+    grantUniveralAccess: true,
+  })
+
+  const ready = await waitFor(
+    cdp,
+    `(() => { const t = document.body.innerText; return !t.includes('正在检查更新') && (t.includes('插件 · 共') || t.includes('没有可展示') || t.includes('无法检查更新')); })()`,
+    { timeout: 30000, contextId: context },
+  )
+  if (!ready) throw new Error('插件页没有进入 ready / error 状态')
+  await waitFor(
+    cdp,
+    `(() => { const t = document.body.innerText; return !t.includes('检查中…') && (t.includes('已是最新') || t.includes('没查到最新版本') || t.includes('有新版本') || t.includes('开发态')); })()`,
+    { timeout: 25000, contextId: context },
+  )
+
+  const probe = await evaluate(
+    cdp,
+    `(() => {
+      const text = document.body.innerText
+      return {
+        updates: text.includes('有新版本'),
+        notes: !!document.querySelector('ul li ul'),
+        error: text.includes('无法检查更新'),
+        rows: document.querySelectorAll('li').length,
+        titles: [...document.querySelectorAll('li span.truncate')].map((el) => el.textContent.trim()),
+        fontSizes: [...new Set([...document.querySelectorAll('h1, p, span, button')].map((el) => getComputedStyle(el).fontSize))].sort(),
+        text,
+      }
+    })()`,
+    context,
+  )
+
+  const rect = await evaluate(
+    cdp,
+    `(() => { const f = document.querySelector('iframe.plugin-frame'); if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
+  )
+  if (!rect || rect.width < 50 || rect.height < 50) throw new Error('iframe 尺寸异常')
+
+  const states = probe.updates ? ['ready', 'updates'] : ['ready']
+  const results = []
+  for (const state of states) {
+    const file = path.join(outDir, `${theme}-${state}-${tag}.png`)
+    await shot(cdp, file, rect)
+    results.push({ theme, state, file, probe })
+  }
+  return results
+}
+
+async function main() {
+  fs.mkdirSync(outDir, { recursive: true })
+  if (!fs.existsSync(edgeBin)) throw new Error(`找不到 Edge：${edgeBin}（可用 EDGE_BIN 覆盖）`)
+  if (!fs.existsSync(kernelBin)) throw new Error(`找不到内核二进制：${kernelBin}（先 pnpm build:kernel）`)
+
+  kernelProc = startKernel()
+  const kernel = await kernelProc.url
+
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chassis-shots-'))
+  const edge = spawn(
+    edgeBin,
+    [
+      '--headless=new',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--hide-scrollbars',
+      '--force-device-scale-factor=2',
+      '--window-size=1000,720',
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  )
+
+  let cdp = null
+  try {
+    const targets = await edgeTargets(debugPort)
+    const page = targets.find((target) => target.type === 'page')
+    if (!page) throw new Error('没有可用的页面目标')
+    cdp = new CDP(page.webSocketDebuggerUrl)
+    await cdp.open()
+    await cdp.send('Page.enable')
+    await cdp.send('Runtime.enable')
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 720, deviceScaleFactor: 2, mobile: false })
+
+    const all = []
+    for (const theme of ['light', 'dark']) all.push(...(await capture(cdp, kernel, theme)))
+
+    for (const item of all) {
+      console.log(
+        `✓ ${path.relative(repoRoot, item.file)}  rows=${item.probe.rows} updates=${item.probe.updates} notes=${item.probe.notes} error=${item.probe.error} sizes=${item.probe.fontSizes.join('/')}`,
+      )
+    }
+    if (!all.some((item) => item.probe.updates)) console.log('· 可更新项状态不可达（索引没有比已装更新的版本），未伪造')
+    if (!all.some((item) => item.probe.notes)) console.log('· 长 notes 状态不可达（没有可更新项携带 notes），未伪造')
+    console.log('· idle / checking 是瞬时过渡态（onMounted 立即 check），不单独截图')
+  } finally {
+    cdp?.close()
+    edge.kill('SIGTERM')
+    kernelProc.stop()
+    await sleep(300)
+    fs.rmSync(profile, { recursive: true, force: true })
+  }
+}
+
+main().catch((error) => {
+  console.error(`✗ ${error.message}`)
+  kernelProc?.stop()
+  process.exit(1)
+})

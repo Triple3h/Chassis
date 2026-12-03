@@ -34,6 +34,9 @@ jobs:
       - name: typecheck（TS / Vue）
         run: pnpm typecheck
 
+      - name: design-check（目标页零违规 / allowlist 不膨胀）
+        run: pnpm design:check
+
       - name: test（TS）
         run: pnpm test
 

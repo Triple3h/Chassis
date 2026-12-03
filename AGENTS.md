@@ -30,6 +30,7 @@ The app has **no Node dependency at runtime**: the kernel and every logical-laye
 - `docs/permissions.md` — capability model.
 - `docs/shell-hot-update.md` / `docs/kernel-hot-update.md` / `docs/plugin-spec.md` §6.4 — the three update mechanisms; `docs/release-channels.md` — tags, versions, CI and release hygiene.
 - `docs/motion.md` — motion tokens and window show/hide choreography.
+- `docs/design.md` — plugin-page design rules: type/radius/spacing scale, state signals, acceptance checklist (`pnpm design:check`).
 
 ## Commands
 
@@ -67,6 +68,8 @@ Four independent tag channels; clients read plain `releases/download/<tag>/...` 
 - Release hygiene — asset pruning, registry merge on partial plugin releases, App signing: [docs/release-channels.md](docs/release-channels.md).
 
 ## Coding Style
+
+**UI changes start by reading `docs/design.md` and `docs/motion.md`; styling changes must keep `pnpm design:check` green for the touched page.**
 
 TypeScript (view layer, UI, tooling): two-space indentation, single quotes, no semicolons, `strict` with `verbatimModuleSyntax` (type-only imports need `import type`). Rust (kernel + plugin logic): `rustfmt` defaults, 4-space indent. No linter or formatter is configured for TS — match the surrounding code and rely on `pnpm typecheck`.
 

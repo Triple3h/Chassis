@@ -373,10 +373,10 @@ onMounted(async () => {
     <PageHeader>
       <div class="flex items-center gap-2">
         <UiIcon name="refresh" :size="15" class="text-muted" />
-        <h1 class="text-[13px] font-semibold">更新</h1>
-        <span v-if="updateCount" class="launcher-chip text-accentink">{{ updateCount }} 项可更新</span>
+        <h1 class="text-body font-semibold">更新</h1>
+        <span v-if="updateCount" class="launcher-chip text-caption text-accentink">{{ updateCount }} 项可更新</span>
       </div>
-      <div class="ml-auto text-[11.5px] text-muted">
+      <div class="ml-auto text-caption text-muted tabular-nums">
         <span v-if="shellInfo">应用 v{{ shellInfo.version }}</span>
         <span v-if="shellInfo && kernelVersion" class="mx-1">·</span>
         <span v-if="kernelVersion">内核 v{{ kernelVersion }}</span>
@@ -386,15 +386,17 @@ onMounted(async () => {
     </PageHeader>
 
       <div class="flex-1 overflow-y-auto px-4 py-3">
-        <p v-if="!inHost" class="text-[12.5px] text-muted">请在启动台中打开此页。</p>
+        <p v-if="!inHost" class="text-ui text-muted">请在启动台中打开此页。</p>
 
         <template v-else>
-          <p v-if="stage === 'checking'" class="text-[12.5px] text-muted">正在检查更新…</p>
+          <!-- 刷新时保留上一轮内容：只有「首次检查、还没有任何内容」才整页替换 -->
+          <p v-if="stage === 'checking' && !pluginRows.length && !shellInfo && !kernelVersion" class="text-ui text-muted">正在检查更新…</p>
 
-          <div v-else-if="stage === 'error'" class="space-y-2">
-            <p class="text-[12.5px] text-danger">{{ error || '无法检查更新' }}</p>
+          <div v-else-if="stage === 'error' && !pluginRows.length && !shellInfo && !kernelVersion" class="space-y-3">
+            <p class="text-ui text-danger">{{ error || '无法检查更新' }}</p>
             <button
-              class="rounded-md border border-line px-2.5 py-1 text-[12.5px] hover:bg-hover"
+              type="button"
+              class="inline-flex h-7 items-center rounded-full border border-line px-3 text-ui font-medium hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               @click="check"
             >
               重试
@@ -402,130 +404,126 @@ onMounted(async () => {
           </div>
 
           <template v-else>
-            <!-- 三块（应用 / 内核 / 插件）都常显当前版本；有更新的靠 accent 描边 + 「有新版本」高亮 -->
+            <!-- 三块（应用 / 内核 / 插件）都常显当前版本；可更新只用「有新版本」标记，卡片边框保持中性 -->
             <section
               v-if="shellInfo"
-              class="mb-3 rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-3"
-              :class="appUpdate ? 'border-accent/70' : 'border-line'"
+              class="mb-3 rounded-lg border border-line bg-panel px-4 py-3"
             >
-              <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-2">
                     <UiIcon name="refresh" :size="14" class="text-muted" />
-                    <span class="text-[13px] font-semibold">应用</span>
-                    <span v-if="appUpdate" class="launcher-chip text-accentink">有新版本</span>
+                    <span class="text-body font-semibold">应用</span>
+                    <span v-if="appUpdate" class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
                   </div>
-                  <div class="mt-0.5 text-[11.5px] text-muted">
-                    <span>v{{ shellInfo.version }}</span>
+                  <div class="mt-1 flex items-baseline gap-1 text-caption text-muted tabular-nums">
+                    <span class="w-14">v{{ shellInfo.version }}</span>
                     <template v-if="appUpdate">
-                      <span class="mx-1">→</span>
-                      <span class="font-medium text-accentink">v{{ appUpdate.latest }}</span>
+                      <span class="text-faint" aria-hidden="true">→</span>
+                      <span>v{{ appUpdate.latest }}</span>
                     </template>
                   </div>
-                  <ChangelogNotes v-if="appUpdate?.notes" :notes="appUpdate.notes" />
-                  <p v-if="!shellInfo.canSelfUpdate" class="mt-1 text-[11px] text-muted">
-                    开发态或安装位置不可写：自更新只在打包安装的应用里生效
-                  </p>
-                  <p v-else-if="appUpdate && !appUpdate.hotOk" class="mt-1 text-[11.5px] text-danger">
-                    当前壳的自更新机制版本过低（需要 {{ appUpdate.minShellHotVersion ?? '—' }}），请手动换包
-                  </p>
-                  <p v-else-if="appUpdate" class="mt-1 text-[11px] text-muted">
-                    更新会重启整个应用（含内核）；由你决定何时更新（托盘菜单与「关于」页也会提示）。
-                  </p>
-                  <p v-else-if="appChecked === null" class="mt-1 text-[11px] text-muted">检查中…</p>
-                  <p v-else-if="!appChecked" class="mt-1 text-[11px] text-muted">
-                    没查到最新版本（网络不通？可点「检查更新」重试）
-                  </p>
-                  <p v-else class="mt-1 text-[11px] text-muted">已是最新（发现新版本会在托盘与「关于」页提示）。</p>
                 </div>
                 <button
                   v-if="appUpdate"
-                  class="h-7 shrink-0 rounded-full px-3.5 text-[12px] font-semibold disabled:opacity-40"
-                  :class="appUpdate.hotOk ? 'bg-[var(--launcher-accent)] text-[var(--launcher-accent-fg)]' : 'border border-line text-muted'"
+                  type="button"
+                  class="h-7 shrink-0 rounded-full px-3 text-ui font-semibold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  :class="appUpdate.hotOk ? 'bg-accent text-accentfg' : 'border border-line text-muted'"
                   :disabled="!appUpdate.hotOk || !shellInfo.canSelfUpdate || !!busy"
                   @click="updateApp"
                 >
                   {{ busy === 'app' ? '更新中…' : '更新应用' }}
                 </button>
               </div>
+              <ChangelogNotes v-if="appUpdate?.notes" :notes="appUpdate.notes" />
+              <p v-if="!shellInfo.canSelfUpdate" class="mt-1 text-caption text-muted">
+                开发态或安装位置不可写：自更新只在打包安装的应用里生效
+              </p>
+              <p v-else-if="appUpdate && !appUpdate.hotOk" class="mt-1 text-caption text-danger">
+                当前壳的自更新机制版本过低（需要 {{ appUpdate.minShellHotVersion ?? '—' }}），请手动换包
+              </p>
+              <p v-else-if="appUpdate" class="mt-1 text-caption text-muted">
+                更新会重启整个应用（含内核）；由你决定何时更新（托盘菜单与「关于」页也会提示）。
+              </p>
+              <p v-else-if="appChecked === null" class="mt-1 text-caption text-muted">检查中…</p>
+              <p v-else-if="!appChecked" class="mt-1 text-caption text-muted">
+                没查到最新版本（网络不通？可点「检查更新」重试）
+              </p>
+              <p v-else class="mt-1 text-caption text-muted">已是最新（发现新版本会在托盘与「关于」页提示）。</p>
             </section>
 
             <section
               v-if="kernelVersion"
-              class="mb-3 rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-3"
-              :class="kernelUpdate ? 'border-accent/70' : 'border-line'"
+              class="mb-3 rounded-lg border border-line bg-panel px-4 py-3"
             >
-              <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-2">
                     <UiIcon name="cpu" :size="14" class="text-muted" />
-                    <span class="text-[13px] font-semibold">内核</span>
-                    <span v-if="kernelUpdate" class="launcher-chip text-accentink">有新版本</span>
+                    <span class="text-body font-semibold">内核</span>
+                    <span v-if="kernelUpdate" class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
                   </div>
-                  <div class="mt-0.5 text-[11.5px] text-muted">
-                    <span>v{{ kernelVersion }}</span>
+                  <div class="mt-1 flex items-baseline gap-1 text-caption text-muted tabular-nums">
+                    <span class="w-14">v{{ kernelVersion }}</span>
                     <template v-if="kernelUpdate">
-                      <span class="mx-1">→</span>
-                      <span class="font-medium text-accentink">v{{ kernelUpdate.latest }}</span>
+                      <span class="text-faint" aria-hidden="true">→</span>
+                      <span>v{{ kernelUpdate.latest }}</span>
                     </template>
                   </div>
-                  <ChangelogNotes v-if="kernelUpdate?.notes" :notes="kernelUpdate.notes" />
-                  <p v-if="kernelUpdate && !kernelUpdate.hotOk" class="mt-1 text-[11.5px] text-danger">
-                    当前热更新机制版本过低（需要 {{ kernelUpdate.minHotVersion ?? '—' }}），请先升级应用
-                  </p>
-                  <p v-else-if="kernelUpdate" class="mt-1 text-[11px] text-muted">
-                    替换内核与 UI 并优雅重启内核（不重启 App）；连续两次启动失败会自动回滚。
-                  </p>
-                  <p v-else-if="kernelChecked === null" class="mt-1 text-[11px] text-muted">检查中…</p>
-                  <p v-else-if="!kernelChecked" class="mt-1 text-[11px] text-muted">
-                    没查到最新版本（网络不通？可点「检查更新」重试）
-                  </p>
-                  <p v-else class="mt-1 text-[11px] text-muted">已是最新。</p>
                 </div>
                 <button
                   v-if="kernelUpdate"
-                  class="h-7 shrink-0 rounded-full px-3.5 text-[12px] font-semibold disabled:opacity-40"
-                  :class="kernelUpdate.hotOk ? 'bg-[var(--launcher-accent)] text-[var(--launcher-accent-fg)]' : 'border border-line text-muted'"
+                  type="button"
+                  class="h-7 shrink-0 rounded-full px-3 text-ui font-semibold disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  :class="kernelUpdate.hotOk ? 'bg-accent text-accentfg' : 'border border-line text-muted'"
                   :disabled="!kernelUpdate.hotOk || !!busy"
                   @click="updateKernel"
                 >
                   {{ busy === 'kernel' ? '更新中…' : '更新内核' }}
                 </button>
               </div>
+              <ChangelogNotes v-if="kernelUpdate?.notes" :notes="kernelUpdate.notes" />
+              <p v-if="kernelUpdate && !kernelUpdate.hotOk" class="mt-1 text-caption text-danger">
+                当前热更新机制版本过低（需要 {{ kernelUpdate.minHotVersion ?? '—' }}），请先升级应用
+              </p>
+              <p v-else-if="kernelUpdate" class="mt-1 text-caption text-muted">
+                替换内核与 UI 并优雅重启内核（不重启 App）；连续两次启动失败会自动回滚。
+              </p>
+              <p v-else-if="kernelChecked === null" class="mt-1 text-caption text-muted">检查中…</p>
+              <p v-else-if="!kernelChecked" class="mt-1 text-caption text-muted">
+                没查到最新版本（网络不通？可点「检查更新」重试）
+              </p>
+              <p v-else class="mt-1 text-caption text-muted">已是最新。</p>
             </section>
 
-            <div v-if="pluginRows.length" class="mb-1.5 text-[11.5px] text-muted">
+            <div v-if="pluginRows.length" class="mb-2 text-caption text-muted">
               插件 · 共 {{ pluginRows.length }} 个
             </div>
             <ul v-if="pluginRows.length" class="space-y-2">
               <li
                 v-for="item in pluginRows"
                 :key="item.id"
-                class="rounded-[var(--launcher-radius-lg)] border bg-panel px-4 py-2.5"
-                :class="item.hasUpdate ? 'border-accent/70' : 'border-line'"
+                class="rounded-lg border border-line bg-panel px-4 py-3"
               >
-                <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center justify-between gap-3">
                   <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                      <span class="truncate text-[13px] font-medium">{{ item.title }}</span>
-                      <span v-if="item.hasUpdate" class="launcher-chip shrink-0 text-accentink">有新版本</span>
+                    <div class="flex items-center gap-2">
+                      <span class="truncate text-body font-medium">{{ item.title }}</span>
+                      <span v-if="item.hasUpdate" class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
                     </div>
-                    <div class="mt-0.5 text-[11.5px] text-muted">
-                      <span>v{{ item.current }}</span>
+                    <div class="mt-1 flex items-baseline gap-1 text-caption text-muted tabular-nums">
+                      <span class="w-14">v{{ item.current }}</span>
                       <template v-if="item.hasUpdate">
-                        <span class="mx-1">→</span>
-                        <span class="font-medium text-accentink">v{{ item.latest }}</span>
+                        <span class="text-faint" aria-hidden="true">→</span>
+                        <span>v{{ item.latest }}</span>
                       </template>
                     </div>
-                    <ChangelogNotes v-if="item.hasUpdate && item.notes" :notes="item.notes" />
-                    <p v-if="item.hasUpdate && !item.minKernelOk" class="mt-1 text-[11.5px] text-danger">
-                      当前底座版本过低，请先升级应用
-                    </p>
                   </div>
-                  <div class="flex shrink-0 items-center gap-1.5">
+                  <div class="flex shrink-0 items-center gap-2">
                     <button
                       v-if="item.hasUpdate"
-                      class="h-7 rounded-full border border-line px-3 text-[12px] font-medium hover:bg-hover disabled:opacity-40"
+                      type="button"
+                      class="h-7 rounded-full border border-line px-3 text-ui font-medium hover:bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       :disabled="!item.minKernelOk || !!busy"
                       @click="updateOne(item)"
                     >
@@ -533,7 +531,8 @@ onMounted(async () => {
                     </button>
                     <button
                       v-if="item.overridden"
-                      class="h-7 rounded-full border border-line px-3 text-[12px] text-muted hover:bg-hover disabled:opacity-40"
+                      type="button"
+                      class="h-7 rounded-full border border-line px-3 text-ui text-muted hover:bg-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                       :disabled="!!busy"
                       @click="revert(item)"
                     >
@@ -541,15 +540,28 @@ onMounted(async () => {
                     </button>
                   </div>
                 </div>
+                <ChangelogNotes v-if="item.hasUpdate && item.notes" :notes="item.notes" />
+                <p v-if="item.hasUpdate && !item.minKernelOk" class="mt-1 text-caption text-danger">
+                  当前底座版本过低，请先升级应用
+                </p>
               </li>
             </ul>
-            <p v-else class="text-[12.5px] text-muted">没有可展示的出厂插件。</p>
+            <div v-else class="flex items-center gap-3">
+              <p class="text-ui text-muted">没有可展示的出厂插件。</p>
+              <button
+                type="button"
+                class="inline-flex h-7 items-center rounded-full border border-line px-3 text-ui font-medium hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                @click="check"
+              >
+                重新检查
+              </button>
+            </div>
           </template>
         </template>
       </div>
     <footer
       v-if="error || notice"
-      class="border-t border-line px-3 py-1.5 text-[11.5px]"
+      class="border-t border-line px-3 py-2 text-caption"
       :class="error ? 'text-danger' : 'text-muted'"
     >
       {{ error || notice }}

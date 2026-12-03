@@ -36,7 +36,9 @@
     "icon": "node scripts/make-icon.mjs",
     "app:local": "node scripts/pack-local-app.mjs",
     "app:win": "node scripts/pack-win.mjs",
-    "shell:dev": "cargo run --manifest-path apps/shell/Cargo.toml"
+    "shell:dev": "cargo run --manifest-path apps/shell/Cargo.toml",
+    "design:shots": "node scripts/design-shots.mjs",
+    "design:check": "node scripts/check-design.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
