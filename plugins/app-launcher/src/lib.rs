@@ -187,7 +187,8 @@ pub fn search_apps(apps: &[AppEntry], query: &str, limit: usize) -> Vec<AppHit> 
 /// 图标缓存：结果按 `sha1(图标源路径)` 命名，落 `<dataPath>/icons/`。
 ///
 /// 平台差异（都在这一层收口）：
-///  - macOS：`.icns` → `sips` 转 64px PNG；
+///  - macOS：`.icns` → `sips` 转 64px PNG；没有 `.icns` 的新式 app（图标在 Assets.car）
+///    交给 `NSWorkspace` 取系统图标，再走同一条 sips 缩放；
 ///  - Windows：`.lnk` / `.exe` → shell 图标（`SHGetFileInfoW`）→ PNG。
 pub struct IconCache {
     dir: std::path::PathBuf,
@@ -220,7 +221,11 @@ impl IconCache {
                 let _ = std::fs::create_dir_all(&self.dir);
                 #[cfg(target_os = "macos")]
                 {
-                    ready = mac::convert_with_sips(source, &target).await;
+                    ready = if mac::is_app_bundle(source) {
+                        mac::convert_app_icon(source, &target).await
+                    } else {
+                        mac::convert_with_sips(source, &target).await
+                    };
                 }
                 #[cfg(windows)]
                 {

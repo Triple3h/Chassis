@@ -3,7 +3,8 @@
 //! 扫描与本地化名称解析逻辑衍生自 ZTools `macScanner.ts`
 //! （MIT License, Copyright (c) 2025 lzx8589561 —— 声明与许可原文见 `docs/THIRD-PARTY.md`），
 //! 按本仓库的零 Electron 约束改造：语言列表走 `defaults read -g AppleLanguages`、
-//! 图标输出 `.icns` 路径再用系统 `sips` 转 PNG。
+//! 图标优先用 `.icns` 路径再交给系统 `sips`；新式 app 没有 `.icns`（图标在 Assets.car），
+//! 以 bundle 为源交给 `NSWorkspace` 取系统图标。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -386,7 +387,14 @@ fn resolve_icon_file(app_path: &Path, info: Option<&plist::Dictionary>) -> Optio
             return Some(candidate.to_string_lossy().to_string());
         }
     }
-    None
+    // 新式 app 把图标放在 Assets.car（CFBundleIconName），没有 .icns 可读；
+    // 把 bundle 本身当图标源，交给 NSWorkspace 取系统图标。
+    Some(app_path.to_string_lossy().to_string())
+}
+
+/// 图标源是否是 `.app` bundle（没有 `.icns` 的新式 app）。
+pub fn is_app_bundle(source: &str) -> bool {
+    source.ends_with(".app") || source.ends_with(".app/")
 }
 
 fn bundle_names(app_path: &Path, info: Option<&plist::Dictionary>) -> Vec<String> {
@@ -481,6 +489,29 @@ pub async fn scan_applications() -> ScanResult {
     ScanResult { apps, scanned_dirs: search_paths, duration_ms: started.elapsed().as_millis() as i64 }
 }
 
+/// 新式 app 的真实图标：NSWorkspace 会连同 Asset catalog 一起解析；
+/// 先落 TIFF 临时文件，再复用 sips 缩到 64px，缓存里的产物仍是纯 PNG。
+pub async fn convert_app_icon(app_path: &str, target: &Path) -> bool {
+    let Some(tiff) = app_icon_tiff(app_path) else { return false };
+    let temp = target.with_extension("tiff");
+    if std::fs::write(&temp, tiff).is_err() {
+        return false;
+    }
+    let ok = convert_with_sips(&temp.to_string_lossy(), target).await;
+    let _ = std::fs::remove_file(&temp);
+    ok
+}
+
+fn app_icon_tiff(app_path: &str) -> Option<Vec<u8>> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+
+    let path = NSString::from_str(app_path);
+    let workspace = NSWorkspace::sharedWorkspace();
+    let image = workspace.iconForFile(&path);
+    image.TIFFRepresentation().map(|data| data.to_vec())
+}
+
 /// 用系统 `sips` 把 `.icns` 转成 64px PNG（不接受调用方传入的目标路径：
 /// source 来自扫描结果，target 由 hash 生成）。
 pub async fn convert_with_sips(source: &str, target: &Path) -> bool {
@@ -498,6 +529,33 @@ pub async fn convert_with_sips(source: &str, target: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ns_workspace_icon_returns_tiff_for_bundled_app() {
+        let app = "/Applications/Safari.app";
+        if !Path::new(app).exists() {
+            return;
+        }
+        let tiff = app_icon_tiff(app).expect("NSWorkspace 应返回 Safari 图标");
+        assert!(tiff.len() > 1024, "图标 TIFF 太小：{} 字节", tiff.len());
+    }
+
+    #[test]
+    fn convert_app_icon_writes_png() {
+        let app = "/Applications/Safari.app";
+        if !Path::new(app).exists() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("app-launcher-icon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("safari.png");
+        let ok = runtime().block_on(convert_app_icon(app, &target));
+        let bytes = std::fs::read(&target).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ok, "sips 转换失败");
+        assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']), "产物不是 PNG");
+    }
 
     #[test]
     fn lproj_candidates_follow_bcp47_rules() {
