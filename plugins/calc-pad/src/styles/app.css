@@ -5,6 +5,19 @@
 @source "../";
 @source "../../../../packages/ui";
 
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* 稿纸：算式与结果都用等宽字体，数字列对齐 */
 .pad-mono {
   font-family: var(--font-mono);

@@ -343,9 +343,9 @@ onUnmounted(() => {
   <AppShell>
     <PageHeader>
       <UiIcon name="calculator" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">计算稿纸</span>
+      <span class="text-body font-semibold">计算稿纸</span>
       <span class="launcher-chip">{{ pads.length }} 张 · {{ rows.length }} 行</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <button class="launcher-btn ghost" @click="copyResult(current ? padText(current) : '', '已复制整张稿纸')">
           <UiIcon name="copy" :size="13" />
           复制整张
@@ -359,18 +359,18 @@ onUnmounted(() => {
 
     <div class="flex min-h-0 flex-1">
       <!-- 稿纸列表 -->
-      <aside class="launcher-scroll w-[168px] shrink-0 max-[620px]:w-[120px] border-r border-line">
+      <aside class="launcher-scroll w-42 shrink-0 max-[620px]:w-30 border-r border-line">
         <button
           v-for="pad in pads"
           :key="pad.id"
-          class="flex w-full flex-col gap-0.5 border-b border-line px-3 py-2 text-left"
+          class="flex w-full flex-col gap-1 border-b border-line px-3 py-2 text-left"
           :class="current?.id === pad.id ? 'bg-active' : 'hover:bg-hover'"
           @click="selectPad(pad.id)"
         >
-          <span class="truncate text-[12.5px] font-medium" :class="current?.id === pad.id ? 'text-accentink' : ''">{{ pad.title }}</span>
-          <span class="truncate text-[11px] text-muted">{{ pad.rows.length }} 行 · {{ padSummary(pad) }}</span>
+          <span class="truncate text-ui font-medium" :class="current?.id === pad.id ? 'text-accentink' : ''">{{ pad.title }}</span>
+          <span class="truncate text-caption text-muted">{{ pad.rows.length }} 行 · {{ padSummary(pad) }}</span>
         </button>
-        <div v-if="!pads.length && !loaded" class="px-3 py-4 text-[11.5px] text-muted">正在读取…</div>
+        <div v-if="!pads.length && !loaded" class="px-3 py-4 text-caption text-muted">正在读取…</div>
       </aside>
 
       <!-- 稿纸正文 -->
@@ -378,12 +378,12 @@ onUnmounted(() => {
         <div class="flex items-center gap-2 border-b border-line px-3 py-2">
           <input
             v-model="titleDraft"
-            class="launcher-input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[12.5px] font-medium"
+            class="launcher-input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-ui font-medium"
             placeholder="稿纸名称"
             @change="commitTitle"
             @blur="commitTitle"
           />
-          <span class="shrink-0 text-[11px] text-muted">改完自动保存</span>
+          <span class="shrink-0 text-caption text-muted">改完自动保存</span>
         </div>
 
         <div ref="rowsEl" class="launcher-scroll min-h-0 flex-1 px-3 py-2">
@@ -395,12 +395,12 @@ onUnmounted(() => {
             @click="selectRow(index)"
           >
             <span class="pad-mono min-w-0 flex-1 truncate text-fg" :title="row.expr">{{ row.expr }}</span>
-            <span v-if="row.note" class="pad-mono shrink-0 truncate text-[11px] text-muted" :title="row.note">// {{ row.note }}</span>
+            <span v-if="row.note" class="pad-mono shrink-0 truncate text-caption text-muted" :title="row.note">// {{ row.note }}</span>
             <span class="pad-mono shrink-0 text-muted">=</span>
             <!-- 结果用正文色 + 等宽：一屏几十个结果，整列染成强调色就没有「强调」了 -->
             <span
               class="pad-result shrink-0 text-fg"
-              :class="row.error ? 'max-w-[45%] truncate text-danger' : ''"
+              :class="row.error ? 'max-w-9/20 truncate text-danger' : ''"
               :title="row.error ?? row.text"
             >
               {{ row.error ?? row.text }}
@@ -432,9 +432,9 @@ onUnmounted(() => {
               @input="carried = false"
             />
             <span v-if="preview.text" class="pad-result shrink-0 text-accentink">= {{ preview.text }}</span>
-            <span v-else-if="preview.error" class="shrink-0 text-[11.5px] text-danger">{{ preview.error }}</span>
+            <span v-else-if="preview.error" class="shrink-0 text-caption text-danger">{{ preview.error }}</span>
           </div>
-          <div class="mt-1 flex items-center gap-3 text-[11px] text-muted">
+          <div class="mt-1 flex items-center gap-3 text-caption text-muted">
             <span>{{ SYNTAX_HINT }}</span>
           </div>
         </div>
