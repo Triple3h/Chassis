@@ -121,7 +121,7 @@ async function copyCommand() {
   >
     <div class="flex flex-col gap-3">
       <!-- 目标信息 -->
-      <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-line bg-panel2 p-3 text-[12.5px]">
+      <div class="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-line bg-panel2 p-3 text-ui">
         <div class="flex justify-between"><span class="text-muted">PID</span><span class="launcher-mono">{{ target.pid }}</span></div>
         <div class="flex justify-between"><span class="text-muted">用户</span><span class="launcher-mono">{{ target.user || '—' }}</span></div>
         <div class="flex justify-between">
@@ -145,59 +145,59 @@ async function copyCommand() {
       <!-- 风险级别 -->
       <div
         v-if="!blocked"
-        class="flex items-start gap-2 rounded-lg border border-line p-2.5 text-[11.5px] leading-relaxed"
+        class="flex items-start gap-2 rounded-lg border border-line p-3 text-caption leading-relaxed"
         :class="caution ? 'text-warn' : 'text-muted'"
       >
-        <span class="mt-0.5"><UiIcon :name="caution ? 'alert' : 'info'" :size="13" /></span>
+        <span class="mt-1"><UiIcon :name="caution ? 'alert' : 'info'" :size="13" /></span>
         <div>
           <span class="font-semibold">{{ RISK_LABEL[target.risk] }}</span>
           <span v-if="RISK_HINT[target.risk]"> · {{ RISK_HINT[target.risk] }}</span>
         </div>
       </div>
-      <div v-else class="flex items-start gap-2 rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] leading-relaxed text-muted">
-        <span class="mt-0.5 text-danger"><UiIcon name="shield" :size="13" /></span>
+      <div v-else class="flex items-start gap-2 rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed text-muted">
+        <span class="mt-1 text-danger"><UiIcon name="shield" :size="13" /></span>
         <div>
           「{{ target.name }}」{{ RISK_HINT.blocked }}。要处理它，请走系统自带的工具或启动台自己的退出入口。
         </div>
       </div>
 
       <!-- 系统组件：需要显式勾选 -->
-      <label v-if="caution && phase === 'confirm'" class="flex items-center gap-2 text-[12.5px]">
+      <label v-if="caution && phase === 'confirm'" class="flex items-center gap-2 text-ui">
         <input v-model="acknowledged" type="checkbox" class="accent-[var(--launcher-warn,orange)]" />
         我了解风险，仍要终止
       </label>
 
       <!-- 进程还在 -->
-      <div v-if="phase === 'alive'" class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] leading-relaxed">
+      <div v-if="phase === 'alive'" class="rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed">
         <div class="font-semibold text-warn">信号已送达，但进程仍在运行</div>
-        <div class="mt-0.5 text-muted">
+        <div class="mt-1 text-muted">
           它可能在处理收尾工作，也可能忽略了终止信号。可以稍后再看，或直接强制终止（SIGKILL，不给收尾机会）。
         </div>
       </div>
 
       <!-- 权限不足 -->
-      <div v-if="phase === 'denied'" class="flex flex-col gap-2 rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] leading-relaxed">
+      <div v-if="phase === 'denied'" class="flex flex-col gap-2 rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed">
         <div class="font-semibold text-warn">需要管理员权限</div>
         <div class="text-muted">
           「{{ target.name }}」不属于当前用户（{{ target.user || 'root' }}）。{{ elevateNote }}，
           或者复制下面的命令到终端自行执行。
         </div>
-        <div class="launcher-mono launcher-scroll max-h-16 rounded border border-line bg-bg p-2 text-[11.5px] break-all">
+        <div class="launcher-mono launcher-scroll max-h-16 rounded border border-line bg-bg p-2 text-caption break-all">
           {{ shownCommand }}
         </div>
       </div>
 
       <!-- 完成 / 失败 -->
-      <div v-if="phase === 'done'" class="flex items-center gap-2 rounded-lg border border-line bg-panel2 p-2.5 text-[12.5px] text-success">
+      <div v-if="phase === 'done'" class="flex items-center gap-2 rounded-lg border border-line bg-panel2 p-3 text-ui text-success">
         <UiIcon name="check" :size="14" />
         {{ outcome?.notFound ? '进程已不存在（可能刚刚自己退出）' : `已终止「${target.name}」` }}
       </div>
-      <div v-if="phase === 'failed'" class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] leading-relaxed text-warn">
+      <div v-if="phase === 'failed'" class="rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed text-warn">
         <div class="font-semibold">没能完成</div>
-        <div class="mt-0.5 break-all">{{ failure }}</div>
+        <div class="mt-1 break-all">{{ failure }}</div>
       </div>
 
-      <div v-if="phase === 'busy'" class="flex items-center gap-2 text-[12.5px] text-muted">
+      <div v-if="phase === 'busy'" class="flex items-center gap-2 text-ui text-muted">
         <UiIcon name="refresh" :size="13" class="animate-spin" />
         {{ busyForce ? '正在强制终止…' : '正在发送终止信号…' }}
       </div>

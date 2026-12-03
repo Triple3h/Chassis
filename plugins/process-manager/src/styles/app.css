@@ -4,3 +4,16 @@
 /* Tailwind v4 不会自动跨目录扫描，必须显式声明 */
 @source "../";
 @source "../../../../packages/ui";
+
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}

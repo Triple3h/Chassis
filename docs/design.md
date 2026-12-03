@@ -6,8 +6,8 @@
 材质与窗口规则以 `docs/motion.md` §4 为准。本文件只记「怎么用」，不重复令牌表。
 
 已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）、
-`plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）。
-下一批按命中数：`plugins/process-manager`（28 处）。
+`plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）、
+`plugins/process-manager`（进程与端口，2026-12-03）。下一批按命中数：`plugins/screen-recorder`（25 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -74,6 +74,17 @@
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 
+### 1.5 process-manager（3 个 Vue 文件 + app.css，28 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题 |
+| 字阶 | `text-ui` 12.5px | 表格行、对话框正文 |
+| 字阶 | `text-caption` 11.5px | 表头、筛选、徽标、提示 |
+| 间距 | 4 / 8 / 12 | 行内 `gap-1/2`、`py-2`、`p-3`、`mt-1` |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
 
 ## 2. 原则与反例
 
@@ -125,9 +136,6 @@ R1 只报**使用处**：`--*:` 自定义属性声明是令牌定义，不报；
 
 | 文件:行 | 反例 | 期望 |
 |---|---|---|
-| `plugins/process-manager/src/App.vue:247` | `text-[13px]` | `text-body` |
-| `plugins/process-manager/src/App.vue:259` | `gap-1.5 text-[11.5px]` | `gap-2 text-caption` |
-| `plugins/process-manager/src/App.vue:926` | `text-[11.5px]` | `text-caption` |
 | `plugins/screen-recorder/src/App.vue:492` | `text-[13px]` | `text-body` |
 | `plugins/screen-recorder/src/App.vue:518` | `text-[11.5px]` | `text-caption` |
 | `plugins/json-tools/src/App.vue:670` | `text-[13px]` | `text-body` |

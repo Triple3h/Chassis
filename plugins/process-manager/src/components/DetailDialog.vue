@@ -34,9 +34,9 @@ const uptime = computed(() => formatUptime(props.detail.startedAt, nowMs.value))
 <template>
   <UiDialog title="进程详情" :subtitle="`${detail.name}（PID ${detail.pid}）`" size="wide" @close="emit('close')">
     <div class="flex flex-col gap-3">
-      <div class="flex items-center gap-2 text-[11.5px]">
+      <div class="flex items-center gap-2 text-caption">
         <span
-          class="rounded-full border border-line px-2 py-0.5"
+          class="rounded-full border border-line px-2 py-1"
           :class="{
             'text-muted': detail.risk === 'safe',
             'text-warn': detail.risk === 'caution',
@@ -45,11 +45,11 @@ const uptime = computed(() => formatUptime(props.detail.startedAt, nowMs.value))
         >
           {{ RISK_LABEL[detail.risk] }}
         </span>
-        <span v-if="detail.selfRelated" class="rounded-full border border-line px-2 py-0.5 text-danger">启动台自身</span>
+        <span v-if="detail.selfRelated" class="rounded-full border border-line px-2 py-1 text-danger">启动台自身</span>
         <span v-if="RISK_HINT[detail.risk]" class="text-muted">{{ RISK_HINT[detail.risk] }}</span>
       </div>
 
-      <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg border border-line bg-panel2 p-3 text-[12.5px]">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-line bg-panel2 p-3 text-ui">
         <div class="flex justify-between gap-2"><span class="text-muted">PID</span><span class="launcher-mono">{{ detail.pid }}</span></div>
         <div class="flex justify-between gap-2"><span class="text-muted">用户</span><span class="launcher-mono">{{ detail.user || '—' }}</span></div>
         <div class="flex justify-between gap-2">
@@ -78,22 +78,22 @@ const uptime = computed(() => formatUptime(props.detail.startedAt, nowMs.value))
           <span class="text-muted shrink-0">可执行文件</span>
           <span class="launcher-mono truncate" :title="detail.exe ?? ''">{{ detail.exe || '—' }}</span>
         </div>
-        <div class="col-span-2 flex flex-col gap-0.5">
+        <div class="col-span-2 flex flex-col gap-1">
           <span class="text-muted">命令行</span>
           <span class="launcher-mono break-all">{{ detail.cmd || '—' }}</span>
         </div>
       </div>
 
       <div>
-        <div class="mb-1.5 text-[11.5px] text-muted">占用的端口（{{ detail.ports.length }}）</div>
-        <div v-if="detail.ports.length === 0" class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] text-muted">
+        <div class="mb-2 text-caption text-muted">占用的端口（{{ detail.ports.length }}）</div>
+        <div v-if="detail.ports.length === 0" class="rounded-lg border border-line bg-panel2 p-3 text-caption text-muted">
           没有监听或连接的端口。
         </div>
         <div v-else class="flex flex-col gap-1">
           <div
             v-for="port in detail.ports"
             :key="`${port.protocol}-${port.port}-${port.pid}`"
-            class="flex items-center gap-2 rounded-lg border border-line bg-panel2 px-2.5 py-1.5 text-[11.5px]"
+            class="flex items-center gap-2 rounded-lg border border-line bg-panel2 px-3 py-2 text-caption"
           >
             <span class="launcher-mono font-semibold">:{{ port.port }}</span>
             <span class="text-muted">{{ port.protocol.toUpperCase() }}</span>

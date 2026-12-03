@@ -244,7 +244,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
     <!-- 顶栏：标题 + 过滤 + 刷新 -->
     <PageHeader>
       <span class="text-accentink"><UiIcon name="list" :size="15" /></span>
-      <span class="text-[13px] font-semibold">进程与端口</span>
+      <span class="text-body font-semibold">进程与端口</span>
       <div class="ml-2 min-w-0 flex-1">
         <input
           ref="searchRef"
@@ -256,13 +256,13 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
       <button class="launcher-btn ghost" title="刷新" :disabled="loading || demoMode" @click="refresh()">
         <UiIcon name="refresh" :size="14" :class="loading ? 'animate-spin' : ''" />
       </button>
-      <label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11.5px] text-muted">
+      <label class="flex shrink-0 cursor-pointer items-center gap-2 text-caption text-muted">
         <input v-model="autoRefresh" type="checkbox" :disabled="demoMode" />
         自动
       </label>
     </PageHeader>
 
-    <div v-if="demoMode" class="border-b border-line bg-panel2 px-3 py-1.5 text-[11.5px] text-warn">
+    <div v-if="demoMode" class="border-b border-line bg-panel2 px-3 py-2 text-caption text-warn">
       演示模式：未检测到启动台宿主，下面是示例数据，「终止」不会真的执行。
     </div>
 
@@ -278,7 +278,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
       <!-- 范围是二级筛选：小一号的药丸，和上面两个主标签区分开 -->
       <template v-if="tab === 'ports'">
         <button
-          class="launcher-btn ghost text-[11.5px]"
+          class="launcher-btn ghost text-caption"
           :class="{ 'bg-active text-fg': scope === 'listen' }"
           title="只看监听中的端口（TCP LISTEN + UDP）"
           @click="scope = 'listen'"
@@ -286,7 +286,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
           监听
         </button>
         <button
-          class="launcher-btn ghost text-[11.5px]"
+          class="launcher-btn ghost text-caption"
           :class="{ 'bg-active text-fg': scope === 'all' }"
           title="包含所有连接（established 等）"
           @click="scope = 'all'"
@@ -297,7 +297,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
     </div>
 
     <!-- 错误 -->
-    <div v-if="scanError" class="border-b border-line bg-panel2 px-3 py-1.5 text-[11.5px] text-warn">
+    <div v-if="scanError" class="border-b border-line bg-panel2 px-3 py-2 text-caption text-warn">
       {{ scanError }}
     </div>
 
@@ -305,35 +305,35 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
     <div class="launcher-scroll min-h-0 flex-1">
       <!-- 端口表 -->
       <template v-if="tab === 'ports'">
-        <div class="grid grid-cols-[70px_78px_minmax(0,1fr)_70px_84px_80px_56px] items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-muted">
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="portSort = 'port'">
+        <div class="grid grid-cols-[70px_78px_minmax(0,1fr)_70px_84px_80px_56px] items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
+          <button class="flex items-center gap-1 hover:text-fg" @click="portSort = 'port'">
             端口 <UiIcon v-if="portSort === 'port'" name="sortAsc" :size="10" />
           </button>
           <span>协议</span>
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="portSort = 'process'">
+          <button class="flex items-center gap-1 hover:text-fg" @click="portSort = 'process'">
             进程 <UiIcon v-if="portSort === 'process'" name="sortAsc" :size="10" />
           </button>
           <span>PID</span>
           <span>用户</span>
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="portSort = 'memory'">
+          <button class="flex items-center gap-1 hover:text-fg" @click="portSort = 'memory'">
             内存 <UiIcon v-if="portSort === 'memory'" name="sortAsc" :size="10" />
           </button>
           <span />
         </div>
-        <div v-if="visiblePorts.length === 0" class="px-3 py-8 text-center text-[12.5px] text-muted">
+        <div v-if="visiblePorts.length === 0" class="px-3 py-8 text-center text-ui text-muted">
           {{ ports.length === 0 ? '没有扫描到端口占用' : '没有匹配的端口' }}
         </div>
         <div
           v-for="entry in visiblePorts"
           :key="`${entry.protocol}-${entry.port}-${entry.pid}`"
-          class="grid cursor-pointer grid-cols-[70px_78px_minmax(0,1fr)_70px_84px_80px_56px] items-center gap-2 border-b border-line/60 px-3 py-1.5 text-[12.5px] hover:bg-hover"
+          class="grid cursor-pointer grid-cols-[70px_78px_minmax(0,1fr)_70px_84px_80px_56px] items-center gap-2 border-b border-line/60 px-3 py-2 text-ui hover:bg-hover"
           @click="openDetail(entry.pid)"
         >
           <!-- 端口是这页的「主键」，用正文色 + 等宽数字让它对齐；
                不用强调色 —— 一整列都染蓝等于没有强调 -->
           <span class="launcher-mono font-medium text-fg">{{ entry.port }}</span>
           <span class="truncate text-muted">{{ entry.protocol.toUpperCase() }} · {{ stateLabel(entry.state) }}</span>
-          <span class="flex min-w-0 items-center gap-1.5">
+          <span class="flex min-w-0 items-center gap-2">
             <UiIcon v-if="entry.risk === 'blocked'" name="shield" :size="11" class="shrink-0 text-danger" />
             <UiIcon v-else-if="entry.risk === 'caution'" name="alert" :size="11" class="shrink-0 text-warn" />
             <span class="truncate" :title="`${entry.process}（${entry.address}）`">{{ entry.process || '未知进程' }}</span>
@@ -343,7 +343,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
           <span class="launcher-mono text-muted">{{ formatBytes(entry.memory) }}</span>
           <span class="flex justify-end">
             <button
-              class="launcher-btn ghost px-1.5 py-0.5"
+              class="launcher-btn ghost px-2 py-1"
               :disabled="entry.risk === 'blocked' || entry.selfRelated"
               :title="entry.risk === 'blocked' || entry.selfRelated ? '受保护进程，不允许终止' : '终止该进程'"
               @click.stop="requestKillPort(entry)"
@@ -356,37 +356,37 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
 
       <!-- 进程表 -->
       <template v-else>
-        <div class="grid grid-cols-[minmax(0,1fr)_70px_62px_80px_84px_56px] items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-muted">
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="procSort = 'name'">
+        <div class="grid grid-cols-[minmax(0,1fr)_70px_62px_80px_84px_56px] items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
+          <button class="flex items-center gap-1 hover:text-fg" @click="procSort = 'name'">
             进程 <UiIcon v-if="procSort === 'name'" name="sortAsc" :size="10" />
           </button>
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="procSort = 'pid'">
+          <button class="flex items-center gap-1 hover:text-fg" @click="procSort = 'pid'">
             PID <UiIcon v-if="procSort === 'pid'" name="sortAsc" :size="10" />
           </button>
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="procSort = 'cpu'">
+          <button class="flex items-center gap-1 hover:text-fg" @click="procSort = 'cpu'">
             CPU <UiIcon v-if="procSort === 'cpu'" name="sortAsc" :size="10" />
           </button>
-          <button class="flex items-center gap-0.5 hover:text-fg" @click="procSort = 'memory'">
+          <button class="flex items-center gap-1 hover:text-fg" @click="procSort = 'memory'">
             内存 <UiIcon v-if="procSort === 'memory'" name="sortAsc" :size="10" />
           </button>
           <span>用户</span>
           <span />
         </div>
-        <div v-if="visibleProcs.length === 0" class="px-3 py-8 text-center text-[12.5px] text-muted">
+        <div v-if="visibleProcs.length === 0" class="px-3 py-8 text-center text-ui text-muted">
           {{ procs.length === 0 ? '没有扫描到进程' : '没有匹配的进程' }}
         </div>
         <div
           v-for="entry in visibleProcs"
           :key="entry.pid"
-          class="grid cursor-pointer grid-cols-[minmax(0,1fr)_70px_62px_80px_84px_56px] items-center gap-2 border-b border-line/60 px-3 py-1.5 text-[12.5px] hover:bg-hover"
+          class="grid cursor-pointer grid-cols-[minmax(0,1fr)_70px_62px_80px_84px_56px] items-center gap-2 border-b border-line/60 px-3 py-2 text-ui hover:bg-hover"
           :class="{ 'opacity-60': currentPid === entry.pid && killTarget != null }"
           @click="openDetail(entry.pid)"
         >
-          <span class="flex min-w-0 items-center gap-1.5">
+          <span class="flex min-w-0 items-center gap-2">
             <UiIcon v-if="entry.risk === 'blocked'" name="shield" :size="11" class="shrink-0 text-danger" />
             <UiIcon v-else-if="entry.risk === 'caution'" name="alert" :size="11" class="shrink-0 text-warn" />
             <span class="truncate" :title="entry.name">{{ entry.name || '未知进程' }}</span>
-            <span v-if="entry.selfRelated" class="shrink-0 rounded border border-line px-1 text-[11px] text-danger">自身</span>
+            <span v-if="entry.selfRelated" class="shrink-0 rounded border border-line px-1 text-caption text-danger">自身</span>
           </span>
           <span class="launcher-mono text-muted">{{ entry.pid }}</span>
           <span class="launcher-mono" :class="entry.cpu >= 20 ? 'text-warn' : 'text-muted'">{{ formatPercent(entry.cpu) }}</span>
@@ -394,7 +394,7 @@ const tabCount = computed(() => (tab.value === 'ports' ? visiblePorts.value.leng
           <span class="truncate text-muted">{{ entry.user || '—' }}</span>
           <span class="flex justify-end">
             <button
-              class="launcher-btn ghost px-1.5 py-0.5"
+              class="launcher-btn ghost px-2 py-1"
               :disabled="entry.risk === 'blocked' || entry.selfRelated"
               :title="entry.risk === 'blocked' || entry.selfRelated ? '受保护进程，不允许终止' : '终止该进程'"
               @click.stop="requestKillProc(entry)"
