@@ -5,8 +5,8 @@
 读者：改插件页 / 共享 UI 的人。令牌定义在 `packages/ui/styles/theme.css`，动效见 `docs/motion.md`，
 材质与窗口规则以 `docs/motion.md` §4 为准。本文件只记「怎么用」，不重复令牌表。
 
-已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）。
-下一批按命中数：`plugins/host-manager`（69 处 R2）。
+已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）、
+`plugins/host-manager`（Hosts 管家，2026-12-03）。下一批按命中数：`plugins/totp`（47 处 R2）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -45,12 +45,28 @@
 
 例外：`.launcher-kbd`（快捷键帽）保持 11px —— 它是指令帽不是正文，与控制台/宿主的键帽一致。
 
+### 1.3 host-manager（11 个文件，69 处 R2 + 31 处 R1 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题、块名 |
+| 字阶 | `text-ui` 12.5px | 工具条、行内操作、按钮 |
+| 字阶 | `text-caption` 11.5px | 计数、路径、注释、chip |
+| 组件例外 | 10.5px 行号 gutter、11px 快捷键帽 | 代码行号 / kbd，不是正文 |
+| 间距 | 4 / 8 / 12 / 16 | 左栏卡片、行内操作、右栏代码行 |
+| 尺寸 | `w-22/24/75`、`max-w-43`、`max-h-62/80` | 原 px 就近 4px |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 局部令牌 | `--hm-fill/edge/knob` | 六组块色 + 开关滑块，R1 视为令牌定义不报 |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+
 ## 2. 原则与反例
 
 ### 2.1 令牌是唯一来源，任意值必须有令牌才准用
 
 字号只用桥接后的 `text-hero/title/body/ui/caption/micro`；圆角只用 `rounded-xs/sm/md/lg/2xl/full`；
 颜色只用 `text-fg/muted/faint/accentink/danger/...` 与 `bg-panel/accent/hover/...`。
+R1 只报**使用处**：`--*:` 自定义属性声明是令牌定义，不报；`packages/ui/styles/theme.css` 整体不扫（全仓唯一的全局令牌表）。
 
 反例：`text-[11px]`、`text-[12.5px]`、`rounded-[var(--launcher-radius-lg)]`、
 `bg-[var(--launcher-accent)]` —— 令牌明明已有对应工具类，却绕开它写任意值。
@@ -94,17 +110,17 @@
 
 | 文件:行 | 反例 | 期望 |
 |---|---|---|
-| `plugins/host-manager/src/App.vue:820` | `text-[13px]` | `text-body` |
-| `plugins/host-manager/src/App.vue:822` | `max-w-[170px]` | `max-w-43` 等刻度 |
-| `plugins/host-manager/src/App.vue:871` | `text-[11.5px]` | `text-caption` |
 | `plugins/totp/src/App.vue:734` | `text-[13px]` | `text-body` |
+| `plugins/totp/src/App.vue:735` | `text-[11px]` | `text-caption` |
 | `plugins/totp/src/App.vue:741` | `min-w-[120px]` | 用 `min-w-` 刻度或布局解决 |
 | `plugins/process-manager/src/App.vue:247` | `text-[13px]` | `text-body` |
 | `plugins/process-manager/src/App.vue:259` | `gap-1.5 text-[11.5px]` | `gap-2 text-caption` |
 | `plugins/process-manager/src/App.vue:926` | `text-[11.5px]` | `text-caption` |
+| `plugins/screen-recorder/src/App.vue:492` | `text-[13px]` | `text-body` |
 | `plugins/screen-recorder/src/App.vue:518` | `text-[11.5px]` | `text-caption` |
 | `plugins/json-tools/src/App.vue:670` | `text-[13px]` | `text-body` |
 | `plugins/json-tools/src/App.vue:762` | `text-[11.5px]` | `text-caption` |
+| `plugins/json-tools/src/App.vue:787` | `text-[11.5px]` | `text-caption` |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:103` | `min-w-[240px] max-w-[320px] max-h-[320px]` | 定宽令牌或 4px 刻度 |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:106` | `text-[10.5px]` | `text-micro` / `text-caption` |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:114` | `rounded-[8px] text-[13px]` | `rounded-sm text-body` |

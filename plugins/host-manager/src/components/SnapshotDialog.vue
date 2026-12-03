@@ -54,22 +54,22 @@ function when(ts: number): string {
         </button>
       </div>
 
-      <div v-if="!snapshots.length" class="rounded-lg border border-line bg-panel2 p-4 text-center text-[12.5px] text-muted">
+      <div v-if="!snapshots.length" class="rounded-lg border border-line bg-panel2 p-4 text-center text-ui text-muted">
         还没有快照。改完第一次写入系统文件时，这里会自动出现一份。
       </div>
 
-      <div v-else class="launcher-scroll flex max-h-[46vh] flex-col gap-1.5">
+      <div v-else class="launcher-scroll flex max-h-80 flex-col gap-2">
         <div
           v-for="snap in snapshots"
           :key="snap.id"
-          class="group flex items-center gap-2.5 rounded-lg border border-line bg-panel2 px-2.5 py-2"
+          class="group flex items-center gap-3 rounded-lg border border-line bg-panel2 px-3 py-2"
         >
           <span :class="snap.kind === 'auto' ? 'text-muted' : 'text-accentink'">
             <UiIcon :name="snap.kind === 'auto' ? 'history' : 'save'" :size="13" />
           </span>
           <div class="min-w-0 flex-1">
-            <div class="truncate text-[12.5px]">{{ snap.name }}</div>
-            <div class="text-[11px] text-muted">
+            <div class="truncate text-ui">{{ snap.name }}</div>
+            <div class="text-caption text-muted">
               {{ when(snap.createdAt) }} · {{ snap.entries }} 条
               <span v-if="snap.kind === 'auto'"> · 自动</span>
             </div>
@@ -81,7 +81,7 @@ function when(ts: number): string {
         </div>
       </div>
 
-      <div class="text-[11.5px] text-muted">
+      <div class="text-caption text-muted">
         当前托管区里有 {{ currentEntries }} 条记录。存档只存本插件的块（含尚未写入系统的改动），
         系统行与别的程序写的行不在其中。
       </div>

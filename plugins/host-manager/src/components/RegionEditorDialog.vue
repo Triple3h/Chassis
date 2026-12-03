@@ -120,7 +120,7 @@ function submit() {
         spellcheck="false"
       />
 
-      <div class="flex flex-wrap items-center gap-2 text-[12.5px]">
+      <div class="flex flex-wrap items-center gap-2 text-ui">
         <button class="launcher-btn" @click="reset">
           <UiIcon name="refresh" :size="12" /> 还原为当前内容
         </button>
@@ -135,27 +135,27 @@ function submit() {
       </div>
 
       <div v-if="preview.length" class="launcher-scroll max-h-32 rounded-lg border border-line bg-panel2 p-2">
-        <div v-for="block in preview" :key="block.id" class="flex items-center gap-2 py-0.5 text-[11.5px]">
+        <div v-for="block in preview" :key="block.id" class="flex items-center gap-2 py-1 text-caption">
           <UiIcon :name="block.enabled ? 'check' : 'minus'" :size="11" :class="block.enabled ? 'text-accentink' : 'text-faint'" />
           <span class="min-w-0 flex-1 truncate" :class="block.enabled ? '' : 'text-muted'">{{ block.name }}</span>
           <span class="shrink-0 text-muted">{{ entryCount(block) }} 条</span>
         </div>
-        <div v-if="blocks.length > preview.length" class="pt-1 text-[11.5px] text-muted">
+        <div v-if="blocks.length > preview.length" class="pt-1 text-caption text-muted">
           …还有 {{ blocks.length - preview.length }} 个块
         </div>
       </div>
 
-      <div v-if="!blocks.length" class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] text-warn">
+      <div v-if="!blocks.length" class="rounded-lg border border-line bg-panel2 p-3 text-caption text-warn">
         这里至少要有一个块才能提交；想清空托管区请用左侧的「删除块」。
       </div>
       <div
         v-else-if="!hasMarker && text.trim()"
-        class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] text-muted"
+        class="rounded-lg border border-line bg-panel2 p-3 text-caption text-muted"
       >
         没有 <span class="launcher-mono"># @block 名字</span> 标记，所有记录会收进一个「未分组」块。
       </div>
 
-      <div class="text-[11.5px] leading-relaxed text-muted">
+      <div class="text-caption leading-relaxed text-muted">
         <span class="launcher-mono"># @block 名字</span> … <span class="launcher-mono"># @/block</span> 包住一个块；
         块名后加 <span class="launcher-mono">| off</span> 关掉整块；行首 <span class="launcher-mono">#</span> 注释掉单条，
         导入时按「禁用条目」认。

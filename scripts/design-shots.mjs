@@ -43,6 +43,8 @@ const prefix = arg('prefix', '')
 const fixedDataRoot = arg('data-root', '')
 const unlockPassword = arg('unlock-password', '')
 const themes = arg('themes', 'light,dark').split(',')
+/** hosts = Hosts 管家这类只读页：截主界面即可 */
+const scene = arg('scene', '')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -358,6 +360,36 @@ async function capture(cdp, kernel, theme) {
         await save('detail')
       }
     }
+    return results
+  }
+
+  if (mode === 'unlocked' && scene === 'hosts') {
+    // 启动台会把查询词透传成插件过滤条件；截图要完整列表：先清宿主搜索框（停止透传），再清插件过滤
+    await evaluate(
+      cdp,
+      `(() => { const el = document.querySelector('.search-input'); if (!el) return false; el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`,
+    )
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await evaluate(
+        cdp,
+        `(() => { const el = document.querySelector('input.launcher-input'); if (!el) return false; el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); return true })()`,
+        context,
+      )
+      await sleep(400)
+      const filtered = await evaluate(
+        cdp,
+        `(() => { const el = document.querySelector('input.launcher-input'); return (el?.value ?? '') !== '' || document.body.innerText.includes('正在过滤') })()`,
+        context,
+      )
+      if (!filtered) break
+    }
+    await waitFor(
+      cdp,
+      `(() => { const t = document.body.innerText; return !t.includes('正在读取') && (t.includes('块 ·') || t.includes('与磁盘一致')) })()`,
+      { timeout: 20000, contextId: context },
+    )
+    await sleep(600)
+    await save('main')
     return results
   }
 

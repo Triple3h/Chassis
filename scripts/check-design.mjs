@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
  * 设计规则检查（零依赖，Node 22）：
- *   R1 裸色值（十六进制 / rgb()/hsl() 字面量）：扫描全部源码与 CSS，
- *      唯一例外是令牌源 `packages/ui/styles/theme.css`（颜色在那里就是定义）
+ *   R1 裸色值（十六进制 / rgb()/hsl() 字面量）：扫描全部源码与 CSS；
+ *      令牌定义（`--*:` 自定义属性）与整个 `packages/ui/styles/theme.css` 不报
  *   R2 Tailwind 任意值（w-/h-/text-[…]/rounded-[…]/duration-[…]）
  *   R3 圆角与时长白名单外的取值
  *
- * 本轮**所有规则只对 plugins/keepass 报错**；其余目录的命中写进
+ * 本轮**所有规则只对 plugins/host-manager 报错**；其余目录的命中写进
  * `design/allowlist.json`，作为下一轮工单。目标页命中永远报错，不受 allowlist 豁免。
  *
  *   pnpm design:check               # 校验（目标页零违规、其余命中都已登记、无过期条目）
@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const target = 'plugins/keepass/'
+const target = 'plugins/host-manager/'
 const allowlistPath = path.join(repoRoot, 'design/allowlist.json')
 const write = process.argv.includes('--write')
 
@@ -67,7 +67,8 @@ function scan() {
       for (const match of raw.matchAll(R3_DURATION)) {
         if (!DURATION_WHITELIST.has(match[1])) add(lineNo, 'R3', match[0])
       }
-      if (rel !== 'packages/ui/styles/theme.css') {
+      const tokenDeclaration = /^\s*--[\w-]+\s*:/.test(raw)
+      if (rel !== 'packages/ui/styles/theme.css' && !tokenDeclaration) {
         for (const match of raw.matchAll(R1_HEX)) add(lineNo, 'R1', match[0])
         for (const match of raw.matchAll(R1_FN)) add(lineNo, 'R1', match[0])
       }

@@ -34,7 +34,7 @@ const namesTitle = computed(() => props.line.names.join(' '))
 
 <template>
   <div
-    class="launcher-row hm-entry group flex h-10 cursor-pointer items-center gap-2.5 border-b border-line px-3 hover:bg-hover"
+    class="launcher-row hm-entry group flex h-10 cursor-pointer items-center gap-3 border-b border-line px-3 hover:bg-hover"
     :class="{ 'opacity-50': line.disabled }"
     @click="emit('edit')"
   >
@@ -46,16 +46,16 @@ const namesTitle = computed(() => props.line.names.join(' '))
     />
 
     <span
-      class="launcher-mono w-[86px] shrink-0 truncate text-[12.5px]"
+      class="launcher-mono w-22 shrink-0 truncate text-ui"
       :class="ipBad ? 'text-danger' : 'text-fg'"
       :title="line.ip"
     >
       {{ line.ip }}
     </span>
 
-    <div class="min-w-0 flex-1 truncate text-[12.5px]" :title="namesTitle">
+    <div class="min-w-0 flex-1 truncate text-ui" :title="namesTitle">
       <span class="text-accentink">{{ line.names.join('  ') }}</span>
-      <span v-if="line.comment" class="ml-2 text-[11.5px] text-muted"># {{ line.comment }}</span>
+      <span v-if="line.comment" class="ml-2 text-caption text-muted"># {{ line.comment }}</span>
     </div>
 
     <span v-if="locked" class="shrink-0 text-muted" title="系统关键条目，删掉可能影响本机解析">

@@ -56,10 +56,10 @@ async function copyCommand() {
     <div class="flex flex-col gap-3">
       <!-- 当前状态 -->
       <div class="flex items-start gap-2 rounded-lg border border-line bg-panel2 p-3">
-        <span class="mt-0.5" :class="writable ? 'text-accentink' : 'text-warn'">
+        <span class="mt-1" :class="writable ? 'text-accentink' : 'text-warn'">
           <UiIcon :name="writable ? 'unlock' : 'lock'" :size="14" />
         </span>
-        <div class="min-w-0 flex-1 text-[12.5px] leading-relaxed">
+        <div class="min-w-0 flex-1 text-ui leading-relaxed">
           <template v-if="writable && granted">
             <div class="font-semibold">免授权写入已开启</div>
             <div class="text-muted">保存时直接写入，不再弹出授权窗口。</div>
@@ -76,19 +76,19 @@ async function copyCommand() {
       </div>
 
       <!-- 出错 -->
-      <div v-if="error" class="rounded-lg border border-line bg-panel2 p-2.5 text-[11.5px] text-warn">
+      <div v-if="error" class="rounded-lg border border-line bg-panel2 p-3 text-caption text-warn">
         {{ error }}
       </div>
 
       <!-- 未开启：说明 + 开启 -->
       <template v-if="!writable && supported">
-        <div class="rounded-lg border border-line bg-panel2 p-3 text-[12.5px] leading-relaxed text-muted">
+        <div class="rounded-lg border border-line bg-panel2 p-3 text-ui leading-relaxed text-muted">
           开启「免授权写入」：把 <span class="launcher-mono">{{ path }}</span> 的写权限
           <span v-if="username">授给当前账户（<span class="launcher-mono">{{ username }}</span>）</span>
           一次，之后保存直接写入、不再弹窗 —— 与 uTools / SwitchHosts 引导你手动做的是同一件事。
           随时可以在这里撤销。
         </div>
-        <div class="rounded-lg border border-line bg-panel2 p-3 text-[11.5px] leading-relaxed text-muted">
+        <div class="rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed text-muted">
           <span class="text-warn">安全提示：</span>
           开启后，任何以你的账户运行的程序都能改 hosts（DNS 劫持的常见落脚点）。
           改完重要的环境后建议撤销，恢复系统默认。
@@ -97,15 +97,15 @@ async function copyCommand() {
 
       <!-- 已开启：撤销 -->
       <template v-if="granted">
-        <div class="rounded-lg border border-line bg-panel2 p-3 text-[11.5px] leading-relaxed text-muted">
+        <div class="rounded-lg border border-line bg-panel2 p-3 text-caption leading-relaxed text-muted">
           撤销后会回到系统默认：每次保存都要经过系统授权窗口。
         </div>
       </template>
 
       <!-- 手工做的话就是这条 -->
-      <div v-if="command && supported" class="flex flex-col gap-1.5">
-        <div class="text-[11.5px] text-muted">手工做的话，等价命令是：</div>
-        <div class="launcher-mono launcher-scroll max-h-20 rounded-lg border border-line bg-bg p-2.5 text-[11.5px] break-all">
+      <div v-if="command && supported" class="flex flex-col gap-2">
+        <div class="text-caption text-muted">手工做的话，等价命令是：</div>
+        <div class="launcher-mono launcher-scroll max-h-20 rounded-lg border border-line bg-bg p-3 text-caption break-all">
           {{ command }}
         </div>
       </div>

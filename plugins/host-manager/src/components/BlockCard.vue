@@ -98,9 +98,9 @@ function commitRename() {
         @blur="commitRename"
       />
       <template v-else>
-        <span class="min-w-0 flex-1 truncate text-[12.5px] font-semibold" :title="block.name">{{ block.name }}</span>
+        <span class="min-w-0 flex-1 truncate text-ui font-semibold" :title="block.name">{{ block.name }}</span>
         <span v-if="!block.enabled" class="launcher-chip text-warn">已关闭</span>
-        <span class="shrink-0 text-[11px] text-muted">{{ entries.length }} 条</span>
+        <span class="shrink-0 text-caption text-muted">{{ entries.length }} 条</span>
       </template>
 
       <UiIcon
@@ -128,10 +128,10 @@ function commitRename() {
     </div>
 
     <div v-if="expanded" class="border-t border-line">
-      <div v-if="!entries.length" class="px-3 py-2.5 text-[12.5px] text-muted">
+      <div v-if="!entries.length" class="px-3 py-3 text-ui text-muted">
         这个块还是空的，下面加两条试试。
       </div>
-      <div v-else-if="!matched.length" class="px-3 py-2.5 text-[12.5px] text-muted">没有匹配的记录</div>
+      <div v-else-if="!matched.length" class="px-3 py-3 text-ui text-muted">没有匹配的记录</div>
 
       <div v-else :class="{ 'opacity-55': !block.enabled }">
         <EntryRow
@@ -144,12 +144,12 @@ function commitRename() {
           @edit="emit('edit', line)"
           @remove="emit('remove-entry', line)"
         />
-        <div v-if="hiddenCount" class="px-3 py-2 text-[11.5px] text-muted">
+        <div v-if="hiddenCount" class="px-3 py-2 text-caption text-muted">
           还有 {{ hiddenCount }} 条没显示 —— 在搜索框里筛一下
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 px-2.5 py-1.5">
+      <div class="flex items-center gap-2 px-3 py-2">
         <button class="launcher-btn" @click="emit('add-entry')">
           <UiIcon name="plus" :size="12" /> 新增条目
         </button>

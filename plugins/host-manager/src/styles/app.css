@@ -5,10 +5,25 @@
 @source "../";
 @source "../../../../packages/ui";
 
+/* theme.css 关掉了 button 的默认 outline；键盘用户需要看得见焦点 */
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* 共享控件在本页统一字阶：按钮 = text-ui（12.5）、chip = text-caption（11.5） */
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* ── 块色号（左栏卡片与右栏行底色共用）──────────────────────────────
    色号是**功能**：左栏块的边条颜色 = 右栏最终文件里那一段行的底色，
    一眼能对上是哪个块写的。所以保留六个色相，但全部压到「低饱和的染色表面」，
-   不再是六个原色条 —— 原来那套（#2563eb / #16a34a / #7b5cff …）在 720px 的窗口里
+   不再是六个原色条 —— 原来那套原色在 720px 的窗口里
    比主强调色还抢眼，而且蓝色和主色撞在一起分不清哪个是「可点」。
 
    显式的 rgba 成对写死：**不要用 color-mix** —— 构建器（Lightning CSS）会把它拆成
@@ -29,6 +44,9 @@
   --hm-edge-5: var(--launcher-if-light, #2f7268) var(--launcher-if-dark, #6fb3a8);
   /* 选中块时叠在行上的一层薄色（用 background-image 叠，保住块底色） */
   --hm-active-layer: var(--launcher-if-light, rgba(0, 0, 0, 0.05)) var(--launcher-if-dark, rgba(255, 255, 255, 0.07));
+  /* 开关滑块：两种主题都保持亮色，阴影跟着滑块走 */
+  --hm-knob: #fff;
+  --hm-knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 .launcher-row {
@@ -56,8 +74,8 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  background: var(--hm-knob);
+  box-shadow: var(--hm-knob-shadow);
   transition: transform 0.15s ease;
 }
 .launcher-switch[data-on="true"] {

@@ -817,9 +817,9 @@ async function copyFinal() {
     <!-- 顶栏 -->
     <PageHeader>
       <span class="text-accentink"><UiIcon name="server" :size="15" /></span>
-      <span class="shrink-0 text-[13px] font-semibold">Hosts 管家</span>
+      <span class="shrink-0 text-body font-semibold">Hosts 管家</span>
 
-      <button class="launcher-chip max-w-[170px] truncate" :title="path" @click="copyPath">
+      <button class="launcher-chip max-w-43 truncate" :title="path" @click="copyPath">
         <UiIcon name="file" :size="11" />
         {{ path }}
       </button>
@@ -867,8 +867,8 @@ async function copyFinal() {
 
     <!-- 左右分屏：左 = 块，右 = 最终 hosts -->
     <div class="flex min-h-0 flex-1">
-      <aside class="flex w-[300px] shrink-0 flex-col border-r border-line">
-        <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[11.5px] text-muted">
+      <aside class="flex w-75 shrink-0 flex-col border-r border-line">
+        <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-caption text-muted">
           <span>托管块</span>
           <span class="text-muted tabular-nums">{{ stats.blocks }}</span>
           <div class="flex-1" />
@@ -876,8 +876,8 @@ async function copyFinal() {
         </div>
 
         <div class="launcher-scroll min-h-0 flex-1">
-          <div class="flex flex-col gap-1.5 p-2">
-            <div v-if="loading" class="py-6 text-center text-[12.5px] text-muted">正在读取…</div>
+          <div class="flex flex-col gap-2 p-2">
+            <div v-if="loading" class="py-6 text-center text-ui text-muted">正在读取…</div>
 
             <template v-else>
               <OutsideCard
@@ -922,11 +922,11 @@ async function copyFinal() {
                 class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-linestrong px-4 py-5 text-center"
               >
                 <UiIcon name="folder" :size="20" class="text-faint" />
-                <div class="text-[12.5px] font-semibold">还没有托管块</div>
-                <div class="text-[11.5px] leading-relaxed text-muted">
+                <div class="text-ui font-semibold">还没有托管块</div>
+                <div class="text-caption leading-relaxed text-muted">
                   一个项目一个块：域名放进去，整块随时开关。<br />保存时只改这一块，别的程序写的行不碰。
                 </div>
-                <div class="mt-1 flex items-center gap-1.5">
+                <div class="mt-1 flex items-center gap-2">
                   <button class="launcher-btn primary" @click="onCreateBlock">
                     <UiIcon name="plus" :size="12" /> 新建块
                   </button>
@@ -942,7 +942,7 @@ async function copyFinal() {
 
       <section class="flex min-w-0 flex-1 flex-col">
         <!-- 两张表的栏头都不做药丸：数字是等宽中性文本，只有「未保存」这种状态才上色 -->
-        <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[11.5px] text-muted">
+        <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-caption text-muted">
           <span>最终 hosts 文件</span>
           <span class="text-muted tabular-nums">{{ lines.length }} 行</span>
           <span v-if="diffCount.added" class="text-addfg tabular-nums" title="相对磁盘上那份新增的行">
@@ -970,7 +970,7 @@ async function copyFinal() {
     </div>
 
     <!-- 底栏 -->
-    <div class="flex h-8 shrink-0 items-center gap-3 border-t border-line px-3 text-[11.5px] text-muted">
+    <div class="flex h-8 shrink-0 items-center gap-3 border-t border-line px-3 text-caption text-muted">
       <span>
         {{ stats.blocks }} 块 · {{ stats.entries }} 条<span v-if="stats.disabled">（{{ stats.disabled }} 条不生效）</span>
         <template v-if="stats.outside"> · 外部 {{ stats.outside }} 条</template>

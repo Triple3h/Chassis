@@ -80,9 +80,9 @@ function submit() {
 
 <template>
   <UiDialog :title="title" subtitle="改完点保存，才会真正写进系统文件" @close="emit('close')">
-    <div class="flex flex-col gap-3.5">
-      <label class="flex flex-col gap-1.5">
-        <span class="text-[12.5px] text-muted">IP 地址</span>
+    <div class="flex flex-col gap-4">
+      <label class="flex flex-col gap-2">
+        <span class="text-ui text-muted">IP 地址</span>
         <input
           v-model="ip"
           class="launcher-input launcher-mono"
@@ -90,27 +90,27 @@ function submit() {
           autofocus
           @keydown.enter="submit"
         />
-        <span v-if="ipIssue" class="text-[11.5px] text-danger">{{ ipIssue }}</span>
+        <span v-if="ipIssue" class="text-caption text-danger">{{ ipIssue }}</span>
       </label>
 
-      <label class="flex flex-col gap-1.5">
-        <span class="text-[12.5px] text-muted">域名（多个用空格或逗号分隔）</span>
+      <label class="flex flex-col gap-2">
+        <span class="text-ui text-muted">域名（多个用空格或逗号分隔）</span>
         <input
           v-model="namesText"
           class="launcher-input launcher-mono"
           placeholder="dev.example.com api.dev.example.com"
           @keydown.enter="submit"
         />
-        <span v-for="issue in nameIssues" :key="issue" class="text-[11.5px] text-danger">{{ issue }}</span>
+        <span v-for="issue in nameIssues" :key="issue" class="text-caption text-danger">{{ issue }}</span>
       </label>
 
-      <label class="flex flex-col gap-1.5">
-        <span class="text-[12.5px] text-muted">备注（可选）</span>
+      <label class="flex flex-col gap-2">
+        <span class="text-ui text-muted">备注（可选）</span>
         <input v-model="comment" class="launcher-input" placeholder="写给自己看的说明" @keydown.enter="submit" />
       </label>
 
-      <div class="flex flex-col gap-1.5">
-        <span class="text-[12.5px] text-muted">所属块</span>
+      <div class="flex flex-col gap-2">
+        <span class="text-ui text-muted">所属块</span>
         <UiSelect v-model="target" :options="options" />
         <input
           v-if="target === NEW_BLOCK"
@@ -119,14 +119,14 @@ function submit() {
           placeholder="给新块起个名字"
           @keydown.enter="submit"
         />
-        <span v-if="external" class="text-[11.5px] text-muted">
+        <span v-if="external" class="text-caption text-muted">
           这条现在在托管区之外（别的程序加的）。收进块之后由本插件负责写入与开关。
         </span>
       </div>
 
       <div class="flex items-center gap-2">
         <button class="launcher-switch" :data-on="enabled" @click="enabled = !enabled" />
-        <span class="text-[12.5px]">{{ enabled ? '启用（写入后立即生效）' : '禁用（写入时保持注释状态）' }}</span>
+        <span class="text-ui">{{ enabled ? '启用（写入后立即生效）' : '禁用（写入时保持注释状态）' }}</span>
       </div>
     </div>
 

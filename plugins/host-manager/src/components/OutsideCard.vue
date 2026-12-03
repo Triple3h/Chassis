@@ -48,11 +48,11 @@ const protectedIds = computed(() => {
 
 <template>
   <div class="hm-outside group" :class="{ 'opacity-45': dimmed }">
-    <div class="flex cursor-pointer items-center gap-2 px-2.5 py-2" @click="emit('expand')">
+    <div class="flex cursor-pointer items-center gap-2 px-3 py-2" @click="emit('expand')">
       <span class="text-faint"><UiIcon name="lock" :size="13" /></span>
-      <span class="min-w-0 flex-1 truncate text-[12.5px] font-semibold">外部条目</span>
+      <span class="min-w-0 flex-1 truncate text-ui font-semibold">外部条目</span>
       <span class="launcher-chip" title="不属于本插件托管区的内容，插件不会去改它们">非插件添加</span>
-      <span class="text-[11px] text-muted">{{ entries.length }} 条</span>
+      <span class="text-caption text-muted">{{ entries.length }} 条</span>
       <UiIcon
         name="chevronDown"
         :size="13"
@@ -62,27 +62,27 @@ const protectedIds = computed(() => {
     </div>
 
     <div v-if="expanded" class="border-t border-line">
-      <div class="px-3 pt-2 text-[11.5px] text-muted">
+      <div class="px-3 pt-2 text-caption text-muted">
         {{ raw ? `另有 ${raw} 行读不出结构。` : '' }}系统与其它程序维护的行，收进块后才归本插件调度。
       </div>
 
-      <div v-if="!matched.length" class="px-3 py-2 text-[12.5px] text-muted">
+      <div v-if="!matched.length" class="px-3 py-2 text-ui text-muted">
         {{ query ? '没有匹配的记录' : '托管区之外没有能识别的记录' }}
       </div>
 
       <!-- 条目多时自己在卡片里滚：不然二十来行就把下面的块卡片顶出视野 -->
-      <div v-else class="launcher-scroll mt-1 max-h-[248px]">
+      <div v-else class="launcher-scroll mt-1 max-h-62">
         <div
           v-for="line in visible"
           :key="line.id"
           class="hm-out-row flex h-8 items-center gap-3 px-3 pr-12 hover:bg-hover"
         >
-          <span class="launcher-mono w-[94px] shrink-0 truncate text-[11.5px] text-muted" :title="line.ip">
+          <span class="launcher-mono w-24 shrink-0 truncate text-caption text-muted" :title="line.ip">
             {{ line.ip }}
           </span>
-          <span class="min-w-0 flex-1 truncate text-[12.5px]" :title="line.names.join(' ')">
+          <span class="min-w-0 flex-1 truncate text-ui" :title="line.names.join(' ')">
             <span class="text-accentink">{{ line.names.join('  ') }}</span>
-            <span v-if="line.comment" class="ml-2 text-[11px] text-muted"># {{ line.comment }}</span>
+            <span v-if="line.comment" class="ml-2 text-caption text-muted"># {{ line.comment }}</span>
           </span>
           <span v-if="conflicts.has(line.id)" class="shrink-0 text-warn" title="这个域名在别处指向了另一个 IP">
             <UiIcon name="alert" :size="12" />
@@ -99,14 +99,14 @@ const protectedIds = computed(() => {
             收进
           </button>
         </div>
-        <div v-if="hiddenCount" class="px-3 py-1 text-[11.5px] text-muted">还有 {{ hiddenCount }} 条没显示</div>
+        <div v-if="hiddenCount" class="px-3 py-1 text-caption text-muted">还有 {{ hiddenCount }} 条没显示</div>
       </div>
 
-      <div class="flex h-9 items-center gap-2 border-t border-line px-2.5">
+      <div class="flex h-9 items-center gap-2 border-t border-line px-3">
         <button class="launcher-btn" :disabled="!adoptable.length" @click="emit('adopt-all')">
           <UiIcon name="download" :size="12" /> 全部收进新块
         </button>
-        <span class="min-w-0 flex-1 truncate text-[11px] text-muted">系统回环行留在外面</span>
+        <span class="min-w-0 flex-1 truncate text-caption text-muted">系统回环行留在外面</span>
       </div>
     </div>
   </div>
