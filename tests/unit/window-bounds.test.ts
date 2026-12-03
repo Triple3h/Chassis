@@ -1,14 +1,10 @@
 /**
- * 窗口几何记忆（requirements §3.1「窗口几何记忆」/ architecture D20）。
+ * 插件页窗口（requirements §3.1）：
+ *  - 初始尺寸来自清单 `windowSize`（缺省 720×560），可缩放但**不记忆**；
+ *  - `/api/window/detach` 把一个已打开的会话交给独立窗口（壳建原生窗口）；
+ *  - 独立窗口关闭（壳通知 `window/detachedClosed`）⇒ 会话结束并广播 `session/closed`。
  *
- * 守四件事：
- *  - **清洗**：插件页的记忆值要落盘、下次进插件页直接拿来设窗口 —— 半个坐标 / 迷你尺寸 / 非法键
- *    必须在入口被丢掉（留一个脏数字 ⇒ 下次唤出窗口跑到屏幕外，而用户不知道为什么）；
- *    （纯函数侧由 `apps/kernel/src/config.rs` 的单测覆盖；这里守它经 HTTP 的落盘行为）
- *  - **按窗口态分开记**：`host` / `plugin:<id>` 互不干扰（patchConfig 是浅合并，
- *    UI 每次写回都得把整个对象给全；少给一个键 = 把别的窗口态的记忆悄悄抹掉）；
- *  - **只记合法的一半**：只拖过窗口 ⇒ 「只有位置」也是合法记忆（不能因为没尺寸就整项丢）；
- *  - **先钳制再转发**：UI 算错时不能把窗口拉成 5 像素高 —— 发给壳的必须是钳制后的值。
+ * 尺寸记忆（config.windowBounds）已移除：这里守住「不落盘」与新的独立窗口生命周期。
  */
 import { assert, assertEqual, run, test } from '../helpers/assert'
 import { createHarness } from '../helpers/harness'
@@ -17,67 +13,55 @@ import { createHarness } from '../helpers/harness'
 const MIN_WINDOW_HEIGHT = 64
 const MAX_WINDOW_WIDTH = 2000
 
-const h = await createHarness({ label: 'window-bounds', fakeShell: true })
+const h = await createHarness({ label: 'window-detach', fixtures: ['echo-plugin'], fakeShell: true })
 const shell = h.shell
 if (!shell) throw new Error('fakeShell 未启用')
 
-test('落盘：每个窗口态各记一份（host 与 plugin:<id> 互不干扰）', async () => {
-  await h.patchConfig({
-    windowBounds: {
-      host: { x: 120, y: 80, width: 900, height: 700 },
-      'plugin:demo': { x: 40, y: -20, width: 1000, height: 800 },
-    },
-  })
-  const bounds = (await h.config()).windowBounds
-  assertEqual(bounds.host?.x, 120, '宿主的位置应当落盘')
-  assertEqual(bounds['plugin:demo']?.y, -20, '插件页的位置可以是负数（副屏在主屏左侧）')
-
-  // 「只拖过窗口」的写回：整项只剩位置，尺寸那一半不再有
-  await h.patchConfig({ windowBounds: { ...bounds, 'plugin:demo': { x: 40, y: -20 } } })
-  const next = (await h.config()).windowBounds
-  assertEqual(next.host?.height, 700, '写插件那份不该把宿主那份弄丢')
-  assertEqual(next['plugin:demo']?.width, undefined, '只记位置也合法（用户只拖过窗口）')
+test('view 结果带初始尺寸：未声明 windowSize 时 720×560', async () => {
+  const view = await h.invoke('echo-plugin:echo')
+  const data = view.data as { width?: number; height?: number } | undefined
+  assertEqual(data?.width, 720, '缺省宽度 720')
+  assertEqual(data?.height, 560, '缺省高度 560')
 })
 
-test('清洗：半个坐标 / 迷你尺寸 / 非法键都不落盘', async () => {
-  await h.patchConfig({
-    windowBounds: {
-      host: { x: 10, width: 800, height: 600 },
-      'plugin:tiny': { width: 100, height: 600 },
-      ghost: { width: 800, height: 600 },
-    },
-  })
-  const bounds = (await h.config()).windowBounds
-  assertEqual(bounds.host?.x, undefined, '半个位置（只有 x）必须整半丢掉')
-  assertEqual(bounds.host?.width, 800, '尺寸那一半要留下')
-  assertEqual(bounds['plugin:tiny'], undefined, '比最小尺寸还小 ⇒ 整项丢')
-  assertEqual(bounds.ghost, undefined, '只认 host / plugin / plugin:<id>')
+test('窗口几何不再进 config：windowBounds 字段不存在', async () => {
+  const config = await h.config()
+  assertEqual(config.windowBounds, undefined, '配置里不该再有 windowBounds（尺寸不跨会话记忆）')
 })
 
-test('恢复默认：只清尺寸、位置保留，别的窗口态不受影响', async () => {
+test('保存尺寸：windowSizes 落盘，越界 / 折叠高度一律丢弃', async () => {
   await h.patchConfig({
-    windowBounds: {
-      host: { x: 120, y: 80, width: 900, height: 700 },
-      'plugin:demo': { x: 40, y: 60, width: 1000, height: 800 },
+    windowSizes: {
+      keepass: { width: 1080, height: 720 },
+      tiny: { width: 720, height: 74 },
+      'too-wide': { width: 99999, height: 800 },
+      half: { width: 900 },
     },
   })
-  // UI 的「恢复默认大小」：删掉当前窗口态的 width / height，位置原样留下
-  const before = (await h.config()).windowBounds
-  await h.patchConfig({ windowBounds: { ...before, host: { x: 120, y: 80 } } })
-  const bounds = (await h.config()).windowBounds
-  assertEqual(bounds.host?.width, undefined, '尺寸记忆被清掉')
-  assertEqual(bounds.host?.x, 120, '位置记忆保留（用户没说要忘掉"放在哪儿"）')
-  assertEqual(bounds['plugin:demo']?.width, 1000, '别的窗口态不受影响')
+  const config = await h.config()
+  assertEqual(config.windowSizes.keepass?.width, 1080, '合法尺寸要落盘')
+  assertEqual(config.windowSizes.keepass?.height, 720)
+  assertEqual(config.windowSizes.tiny, undefined, '折叠高度不能当用户尺寸保存')
+  assertEqual(config.windowSizes['too-wide']?.width, 2000, '超上限夹住')
+  assertEqual(config.windowSizes.half, undefined, '半个尺寸丢弃')
 })
 
-test('/api/window/bounds：把壳报的当前几何原样交给 UI', async () => {
-  shell.bounds = { x: -300, y: 90, width: 900, height: 640 }
-  const res = await h.api<{ ok: boolean; bounds: { x: number; y: number; width: number; height: number } | null }>(
-    '/api/window/bounds',
-  )
+test('独立窗口尺寸：用户保存值优先于清单默认值', async () => {
+  await h.patchConfig({ windowSizes: { 'echo-plugin': { width: 900, height: 650 } } })
+  const view = await h.invoke('echo-plugin:echo')
+  const sid = (view.data as { sid?: string } | undefined)?.sid
+  assert(sid !== undefined)
+  shell.calls.length = 0
+  const res = await h.api<{ ok: boolean }>('/api/window/detach', {
+    method: 'POST',
+    body: JSON.stringify({ sid }),
+  })
   assertEqual(res.ok, true)
-  assertEqual(res.bounds?.x, -300, '位置要原样转发（多屏可为负）')
-  assertEqual(res.bounds?.width, 900)
+  const call = shell.calls.find((item) => item.method === 'window.detach')
+  assert(call !== undefined, '壳必须收到 window.detach')
+  assertEqual(call?.params.width, 900, '保存的宽度优先于清单 / 默认值')
+  assertEqual(call?.params.height, 650, '保存的高度优先于清单 / 默认值')
+  await h.patchConfig({ windowSizes: {} })
 })
 
 test('/api/window/setBounds：先钳制、再转发壳，返回壳应用后的几何', async () => {
@@ -102,7 +86,7 @@ test('/api/window/setBounds：半个坐标 / 空请求直接拒绝，绝不转�
     body: JSON.stringify({ x: 10, width: 800, height: 600 }),
   })
   assertEqual(half.ok, false, '半个位置必须拒绝')
-  assertEqual(half.error?.code, 'BAD_ARGS', '按参数错误返回（400），不是内部错误')
+  assertEqual(half.error?.code, 'BAD_ARGS', '按参数错误返回（400）')
   const empty = await h.api<{ ok: boolean; error?: { code: string } }>('/api/window/setBounds', {
     method: 'POST',
     body: JSON.stringify({}),
@@ -132,6 +116,63 @@ test('/api/window/resizable：折叠态关掉原生缩放要转发给壳', async
   assertEqual(bad.ok, false, 'enabled 必须是布尔')
 })
 
-const failed = await run('窗口几何记忆')
+test('/api/window/detach：把会话的插件页 URL 交给壳开独立窗口', async () => {
+  const view = await h.invoke('echo-plugin:echo')
+  const sid = (view.data as { sid?: string } | undefined)?.sid
+  assert(sid !== undefined, '必须先拿到会话 sid')
+  shell.calls.length = 0
+  const res = await h.api<{ ok: boolean; sid?: string }>('/api/window/detach', {
+    method: 'POST',
+    body: JSON.stringify({ sid }),
+  })
+  assertEqual(res.ok, true)
+  assertEqual(res.sid, sid, '响应里带回 sid')
+  const call = shell.calls.find((item) => item.method === 'window.detach')
+  assert(call !== undefined, '壳必须收到 window.detach')
+  assertEqual(call?.params.sid, sid, 'sid 原样交给壳（窗口 label 用它）')
+  const url = String(call?.params.url ?? '')
+  assert(url.includes('detached=1'), 'URL 必须带 detached=1（同一 UI 包的简化布局）')
+  assert(url.includes(`sid=${sid}`), 'URL 必须带 sid')
+  assert(url.includes('view='), 'URL 必须带插件页的 iframe 地址')
+  assertEqual(call?.params.width, 720, '未声明时独立窗口用 720 宽')
+  assertEqual(call?.params.height, 560, '未声明时独立窗口用 560 高')
+})
+
+test('/api/window/detach：未知会话按 NOT_FOUND 拒绝', async () => {
+  const res = await h.api<{ ok: boolean; error?: { code: string } }>('/api/window/detach', {
+    method: 'POST',
+    body: JSON.stringify({ sid: 'no-such-session' }),
+  })
+  assertEqual(res.ok, false)
+  assertEqual(res.error?.code, 'NOT_FOUND')
+})
+
+test('/api/window/closeDetached：把关闭请求转给壳（幂等）', async () => {
+  shell.calls.length = 0
+  const res = await h.api<{ ok: boolean }>('/api/window/closeDetached', {
+    method: 'POST',
+    body: JSON.stringify({ sid: 'whatever' }),
+  })
+  assertEqual(res.ok, true)
+  const call = shell.calls.find((item) => item.method === 'window.closeDetached')
+  assert(call !== undefined, '壳必须收到 window.closeDetached')
+  assertEqual(call?.params.sid, 'whatever')
+})
+
+test('独立窗口关闭：壳通知 detachedClosed ⇒ 会话结束并广播 session/closed', async () => {
+  const view = await h.invoke('echo-plugin:echo')
+  const sid = (view.data as { sid?: string } | undefined)?.sid
+  assert(sid !== undefined)
+  const closed: Array<Record<string, unknown>> = []
+  const sub = h.subscribe((event) => {
+    if (event.event === 'session/closed') closed.push(event.data as Record<string, unknown>)
+  })
+  await sub.ready
+  shell.notify('window/detachedClosed', { sid })
+  await h.waitFor(() => closed.some((item) => item.sid === sid), 5000, 'session/closed 广播')
+  sub.stop()
+})
+
+const failed = await run('插件页窗口与独立窗口')
 await h.stop()
 if (failed > 0) process.exit(1)

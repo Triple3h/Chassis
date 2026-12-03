@@ -818,10 +818,18 @@ impl Kernel {
         // disper 不保存：订阅活到进程结束（drop 句柄不会取消订阅）
         {
             let bus = self.bus.clone();
+            let primitives = self.primitives.clone();
             let _disposer = self.sessions.on(Arc::new(move |session, kind, reason| {
                 if kind != crate::session::SessionEvent::Close {
                     return;
                 }
+                // 会话结束 ⇒ 对应的独立窗口也收掉（用户关窗那条路反过来：窗口关 → 会话关）。
+                // 幂等：窗口不存在时壳直接返回成功。
+                let sid = session.sid.clone();
+                let primitives = primitives.clone();
+                tokio::spawn(async move {
+                    let _ = primitives.close_detached(&sid).await;
+                });
                 bus.emit(
                     names::SESSION_CLOSED,
                     &json!({
@@ -1110,14 +1118,57 @@ impl Kernel {
             .collect::<Vec<_>>()
             .join("&");
         let url = format!("{base}/index.html?{query}");
+        self.sessions.set_url(&session.sid, &url);
 
+        // 插件页初始尺寸：清单声明优先，缺省 720×560（宿主内与独立窗口共用）
+        let (width, height) = self.plugins.window_size_of(plugin_id).unwrap_or((720.0, 560.0));
         let mut result = ActionResult::with_data(
             "view",
-            json!({ "sid": session.sid, "url": url, "pluginId": plugin_id, "command": command, "title": self.plugins.title_of(plugin_id) }),
+            json!({
+                "sid": session.sid,
+                "url": url,
+                "pluginId": plugin_id,
+                "command": command,
+                "title": self.plugins.title_of(plugin_id),
+                "width": width,
+                "height": height,
+            }),
         );
         // view 命令保持窗口可见：启动台切换到插件视图（requirements §3.2 二级面板）
         result.hide_launcher = Some(false);
         result
+    }
+
+    /// 把某个已打开的插件页移到独立窗口（requirements §3.1「独立窗口」）。
+    ///
+    /// 会话沿用不重建：宿主只是把 iframe 交出去，独立窗口的 UI 接着用同一个 sid / token。
+    /// 窗口 URL 由内核拼（壳不认识 UI 路由，只负责建一个原生窗口）。
+    pub async fn detach_session(self: &Arc<Self>, sid: &str) -> Result<Value> {
+        let Some(session) = self.sessions.get(sid) else {
+            return Err(KernelError::new("NOT_FOUND", "会话不存在（插件页可能已关闭）"));
+        };
+        let title = self.plugins.title_of(&session.plugin_id);
+        // 用户「保存当前大小」优先于清单声明；都没有才用 720×560
+        let (width, height) = self
+            .config
+            .get()
+            .window_sizes
+            .get(&session.plugin_id)
+            .map(|size| (size.width as f64, size.height as f64))
+            .or_else(|| self.plugins.window_size_of(&session.plugin_id))
+            .unwrap_or((720.0, 560.0));
+        let url = format!(
+            "http://127.0.0.1:{}/?detached=1&sid={}&plugin={}&command={}&title={}&theme={}&view={}",
+            self.ui_port(),
+            url_encode(sid),
+            url_encode(&session.plugin_id),
+            url_encode(&session.command),
+            url_encode(&title),
+            url_encode(&self.host_ui.theme()),
+            url_encode(&session.url),
+        );
+        self.primitives.detach_window(sid, &url, &title, width, height).await?;
+        Ok(json!({ "ok": true, "sid": sid }))
     }
 
     /// 执行结果项的 ActionDecl（UI 点击 / Enter）。

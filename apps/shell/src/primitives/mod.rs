@@ -31,6 +31,8 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
         "window.isVisible" => Outcome::Now(window::is_visible(app)),
         "window.bounds" => Outcome::Now(window::bounds(app)),
         "window.setBounds" => Outcome::Now(window::set_bounds(app, params)),
+        "window.detach" => Outcome::Now(window::detach(app, params)),
+        "window.closeDetached" => Outcome::Now(window::close_detached(app, params)),
         "window.setHeight" => Outcome::Now(window::set_height(app, params)),
         "window.setShadow" => Outcome::Now(window::set_shadow(app, params)),
         "window.setResizable" => Outcome::Now(window::set_resizable(app, params)),

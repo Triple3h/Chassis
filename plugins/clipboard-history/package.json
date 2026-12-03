@@ -4,6 +4,7 @@
   "author": "triple3h",
   "description": "自动记录复制过的文本 / 图片 / 文件，随时搜回来再贴一次（Windows 专属）",
   "version": "0.1.4",
+  "windowSize": { "width": 1020, "height": 700 },
   "private": true,
   "type": "module",
   "apiVersion": "2",

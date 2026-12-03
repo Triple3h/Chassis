@@ -305,6 +305,19 @@ export function validateManifest(raw: unknown): ManifestValidation {
     }
     manifest.settings = settings
   }
+  // 插件页默认窗口尺寸（plugin-spec §3.7）：可选；给了就必须在可用范围内
+  if (raw.windowSize !== undefined) {
+    const size = raw.windowSize
+    if (!isPlainObject(size)) return fail('MANIFEST_INVALID', 'windowSize 必须是 { width, height } 对象')
+    const { width, height } = size
+    if (typeof width !== 'number' || !Number.isFinite(width) || width < 480 || width > 2000) {
+      return fail('MANIFEST_INVALID', 'windowSize.width 必须是 480–2000 的数字')
+    }
+    if (typeof height !== 'number' || !Number.isFinite(height) || height < 240 || height > 1400) {
+      return fail('MANIFEST_INVALID', 'windowSize.height 必须是 240–1400 的数字')
+    }
+    manifest.windowSize = { width: Math.round(width), height: Math.round(height) }
+  }
   // 平台 / 架构声明（plugin-spec §3.5）：可选；给了就必须是已知值的非空数组
   const platforms = validateDimension(raw.platforms, 'platforms', PLATFORMS)
   if (typeof platforms === 'string') return fail('MANIFEST_INVALID', platforms)

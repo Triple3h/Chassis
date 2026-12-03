@@ -41,6 +41,7 @@ impl SessionManager {
             token: Uuid::new_v4().simple().to_string(),
             port,
             created_at: now_ms(),
+            url: String::new(),
             last_search_token: 0,
         };
         self.sessions
@@ -91,6 +92,18 @@ impl SessionManager {
             .map(|session| session.sid.clone())
             .collect();
         sids.into_iter().filter(|sid| self.close(sid, reason)).count()
+    }
+
+    /// 记下插件页 URL（打开时一次性写入；独立窗口 / 诊断都直接复用）。
+    pub fn set_url(&self, sid: &str, url: &str) {
+        if let Some(session) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .get_mut(sid)
+        {
+            session.url = url.to_string();
+        }
     }
 
     /// 更新最近一次搜索广播的 token（`searchResult.set` 的新鲜度校验）。

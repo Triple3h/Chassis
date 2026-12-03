@@ -99,14 +99,6 @@ export interface PluginInfo {
   [key: string]: unknown
 }
 
-/** 一个窗口态记下的几何：位置（屏幕物理坐标）+ 尺寸（逻辑像素），两半可各自缺省 */
-export interface WindowBoundsEntry {
-  x?: number
-  y?: number
-  width?: number
-  height?: number
-}
-
 export interface KernelConfig {
   disabled: string[]
   hideOnBlur: boolean
@@ -115,7 +107,7 @@ export interface KernelConfig {
   density: string
   historyLimit: number
   hotkey: { accelerator: string; [key: string]: unknown }
-  windowBounds: Record<string, WindowBoundsEntry>
+  windowSizes: Record<string, { width: number; height: number }>
   [key: string]: unknown
 }
 

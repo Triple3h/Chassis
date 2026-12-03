@@ -4,7 +4,6 @@
 //! - **宽容清洗**：任何脏值（类型不对 / 越界 / 非法枚举）都回落默认，绝不把脏值写回去
 //! - **浅合并 patch**：`{...cache, ...patch}`（与 v1 一致；调用方要整体替换某个键就把整个对象给全）
 //! - **原子写**：临时文件 + rename（`util::fsx::write_json_atomic`）
-//! - `sanitize_window_bounds` 是「什么算合法窗口几何记忆」的唯一定义处（UI 提交 / 落盘 / 广播都过它）
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -25,6 +24,16 @@ pub const MAX_WINDOW_HEIGHT: i64 = 1400;
 /// 窗口位置（屏幕物理坐标）的夹取范围：多屏时副屏在主屏左侧 / 上方 ⇒ 坐标可以是负数，
 /// 但 ±5 万足够表达任何真实布局，更大的值一律当脏数据（防手改的 config 把窗口丢到屏幕外）
 pub const MAX_WINDOW_POS: i64 = 50_000;
+/// 插件页尺寸下限（与清单 `windowSize` 的校验范围一致）：折叠高度（74px）绝不进这里
+pub const MIN_PLUGIN_WINDOW_HEIGHT: i64 = 240;
+
+/// 用户「保存当前大小」留下的插件页尺寸（逻辑像素）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSizeOverride {
+    pub width: i64,
+    pub height: i64,
+}
 
 /// 搜索行快捷入口的推荐组合（应用启动器 / 文件搜索 / 备忘快贴）与上限。
 /// 只在用户还没有任何固定项时作为圆钮的回退来源；有固定项时圆钮取固定项（前 4 个）。
@@ -52,23 +61,6 @@ impl Default for HotkeyConfig {
     fn default() -> Self {
         Self { accelerator: default_accelerator().to_string() }
     }
-}
-
-/// 一个「窗口态」记下的几何：位置（屏幕物理坐标）+ 尺寸（逻辑像素，与壳 `window.setBounds` 同口径）。
-///
-/// 两半可各自缺省：只拖过窗口 ⇒ 只有位置；从没改过尺寸 ⇒ 没有尺寸（内容自适应）。
-/// 位置成对（x、y）、尺寸也成对（width、height）—— 半个一定是脏数据。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindowBounds {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub x: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub y: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub width: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub height: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,8 +94,10 @@ pub struct Config {
     pub denied: HashMap<String, Vec<String>>,
     /// 开发模式插件：pluginId → devUrl
     pub dev_plugins: HashMap<String, String>,
-    /// 用户调过的窗口几何（按窗口态：`host` / `plugin` / `plugin:<插件id>`；`plugin` 是兜底）
-    pub window_bounds: HashMap<String, WindowBounds>,
+    /// 用户显式保存的插件页尺寸：pluginId → 逻辑像素。
+    /// 覆盖清单 `windowSize`；拖动本身不写这里（只有「保存当前大小」会），
+    /// 「恢复默认大小」删除对应项。
+    pub window_sizes: HashMap<String, WindowSizeOverride>,
 }
 
 impl Default for Config {
@@ -125,7 +119,7 @@ impl Default for Config {
             disabled: Vec::new(),
             denied: HashMap::new(),
             dev_plugins: HashMap::new(),
-            window_bounds: HashMap::new(),
+            window_sizes: HashMap::new(),
         }
     }
 }
@@ -207,12 +201,7 @@ pub fn migrate_config(raw: &Value) -> Config {
                 .collect()
         })
         .unwrap_or_default();
-    config.window_bounds = sanitize_window_bounds(raw.get("windowBounds"));
-    if config.window_bounds.is_empty() {
-        // ≤0.1.5 的旧键：只有尺寸、按 `host` / `plugin` 两档（`windowSizes.host` / `.plugin`）。
-        // 形状兼容（缺位置照收），而且 `.plugin` 在新模型里正好是「所有插件页的兜底」—— 语义不变
-        config.window_bounds = sanitize_window_bounds(raw.get("windowSizes"));
-    }
+    config.window_sizes = sanitize_window_sizes(raw.get("windowSizes"));
 
     sanitize_config(config)
 }
@@ -249,51 +238,38 @@ fn normalize_pinned_shortcuts(ids: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-/// 窗口几何记忆清洗：键只认 `host` / `plugin` / `plugin:<插件id>`；
-/// 位置（x、y）与尺寸（width、height）各自成对才有意义 —— 半个 / 非数一律丢掉那一半
-/// （位置丢只影响「恢复到哪」，尺寸丢只影响「多大」，没有理由整项连坐）；
-/// 尺寸小于最小值那一半丢弃、超过上限夹住；两半都丢光的项不落盘。
-pub fn sanitize_window_bounds(raw: Option<&Value>) -> HashMap<String, WindowBounds> {
+/// 用户保存的插件页尺寸清洗：键必须是插件 id 形状；宽 480–2000、高 240–1400，
+/// 越界 / 非数一律丢弃（宁可回到清单默认，也不把折叠高度或屏幕外的尺寸写进去）。
+pub fn sanitize_window_sizes(raw: Option<&Value>) -> HashMap<String, WindowSizeOverride> {
     let mut out = HashMap::new();
     let Some(Value::Object(map)) = raw else { return out };
     for (key, entry) in map {
-        if !is_valid_bounds_key(key) {
+        if key.is_empty() || key.len() > 64 {
+            continue;
+        }
+        if !key.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') {
             continue;
         }
         let Some(entry) = entry.as_object() else { continue };
-        let mut bounds = WindowBounds::default();
-        if let (Some(x), Some(y)) = (entry.get("x").and_then(number_like), entry.get("y").and_then(number_like)) {
-            if x.is_finite() && y.is_finite() {
-                bounds.x = Some((x.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS));
-                bounds.y = Some((y.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS));
-            }
-        }
-        if let (Some(width), Some(height)) = (
+        let (Some(width), Some(height)) = (
             entry.get("width").and_then(number_like),
             entry.get("height").and_then(number_like),
-        ) {
-            if width.is_finite() && height.is_finite() {
-                let (width, height) = (width.round() as i64, height.round() as i64);
-                if width >= MIN_WINDOW_WIDTH && height >= MIN_WINDOW_HEIGHT {
-                    bounds.width = Some(width.min(MAX_WINDOW_WIDTH));
-                    bounds.height = Some(height.min(MAX_WINDOW_HEIGHT));
-                }
-            }
+        ) else {
+            continue;
+        };
+        if !width.is_finite() || !height.is_finite() {
+            continue;
         }
-        if bounds.x.is_some() || bounds.width.is_some() {
-            out.insert(key.clone(), bounds);
+        let (width, height) = (width.round() as i64, height.round() as i64);
+        if width < MIN_WINDOW_WIDTH || height < MIN_PLUGIN_WINDOW_HEIGHT {
+            continue;
         }
+        out.insert(
+            key.clone(),
+            WindowSizeOverride { width: width.min(MAX_WINDOW_WIDTH), height: height.min(MAX_WINDOW_HEIGHT) },
+        );
     }
     out
-}
-
-/// 几何记忆的键：`host` = 搜索态、`plugin` = 所有插件页的兜底、`plugin:<id>` = 某个插件页。
-fn is_valid_bounds_key(key: &str) -> bool {
-    if key == "host" || key == "plugin" {
-        return true;
-    }
-    let Some(id) = key.strip_prefix("plugin:") else { return false };
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
 }
 
 /// 配置存储：内存缓存 + 原子落盘（与 v1 `ConfigStore` 等价；写是同步的，调用方在 async 里按需 spawn_blocking）。
@@ -402,7 +378,7 @@ mod tests {
         assert_eq!(config.pinned_shortcuts, vec!["app-launcher", "file-search", "snips"]);
         assert_eq!(config.history_limit, 500);
         assert!(config.history_in_search);
-        assert!(config.disabled.is_empty() && config.window_bounds.is_empty());
+        assert!(config.disabled.is_empty());
         assert!(config.auto_update_check, "默认自动检查更新（只提示，不自动更新）");
     }
 
@@ -464,48 +440,24 @@ mod tests {
     }
 
     #[test]
-    fn window_bounds_drop_partial_and_clamp_out_of_range() {
-        let raw = json!({
-            "host": { "x": 120, "y": -40, "width": 900, "height": 620 },
-            "plugin:demo": { "x": 10, "y": 20 },
-            "plugin:half": { "x": 10, "width": 800, "height": 600 },
-            "plugin:big": { "width": 3000, "height": 5000 },
-            "plugin:tiny": { "width": 100, "height": 600 },
-            "ghost": { "width": 800, "height": 600 }
-        });
-        let bounds = sanitize_window_bounds(Some(&raw));
-        assert_eq!(bounds.get("host").unwrap().x, Some(120));
-        assert_eq!(bounds.get("host").unwrap().y, Some(-40), "副屏坐标可以是负数");
-        assert_eq!(bounds.get("host").unwrap().width, Some(900));
-        assert_eq!(bounds.get("plugin:demo").unwrap().width, None, "只记位置（只拖过窗口）也合法");
-        assert_eq!(bounds.get("plugin:half").unwrap().x, None, "半个位置必须整半丢掉");
-        assert_eq!(bounds.get("plugin:half").unwrap().width, Some(800), "位置丢不该连坐尺寸");
-        assert_eq!(bounds.get("plugin:big").unwrap().width, Some(MAX_WINDOW_WIDTH));
-        assert_eq!(bounds.get("plugin:big").unwrap().height, Some(MAX_WINDOW_HEIGHT));
-        assert!(!bounds.contains_key("plugin:tiny"), "尺寸不合法又没有位置 ⇒ 整项丢");
-        assert!(!bounds.contains_key("ghost"), "只认 host / plugin / plugin:<id>");
+    fn window_sizes_keep_only_usable_overrides() {
+        let sizes = sanitize_window_sizes(Some(&json!({
+            "keepass": { "width": 1080, "height": 720 },
+            "internal-settings": { "width": 1100, "height": 760 },
+            "tiny": { "width": 720, "height": 74 },
+            "too-wide": { "width": 99999, "height": 800 },
+            "half": { "width": 900 },
+            "ghost!": { "width": 900, "height": 700 },
+        })));
+        assert_eq!(sizes.get("keepass").unwrap().width, 1080);
+        assert_eq!(sizes.get("internal-settings").unwrap().height, 760);
+        assert!(!sizes.contains_key("tiny"), "折叠高度不是可保存的尺寸");
+        assert_eq!(sizes.get("too-wide").unwrap().width, MAX_WINDOW_WIDTH, "超上限夹住");
+        assert!(!sizes.contains_key("half"), "半个尺寸直接丢弃");
+        assert!(!sizes.contains_key("ghost!"), "键必须是插件 id 形状");
 
-        let clamped_pos = sanitize_window_bounds(Some(&json!({ "host": { "x": 999999, "y": -999999 } })));
-        assert_eq!(clamped_pos.get("host").unwrap().x, Some(MAX_WINDOW_POS));
-        assert_eq!(clamped_pos.get("host").unwrap().y, Some(-MAX_WINDOW_POS));
-    }
-
-    /// ≤0.1.5 的 `windowSizes`（只有尺寸）继续有效：`host` 沿用、`plugin` 成为插件页的兜底；
-    /// 新键 `windowBounds` 一旦存在就以它为准（不合并，避免半新半旧两份记忆打架）。
-    #[test]
-    fn window_bounds_migrate_from_legacy_sizes_key() {
-        let legacy = migrate_config(&json!({
-            "windowSizes": { "host": { "width": 900, "height": 620 }, "plugin": { "width": 1000, "height": 800 } }
-        }));
-        assert_eq!(legacy.window_bounds.get("host").unwrap().width, Some(900));
-        assert_eq!(legacy.window_bounds.get("plugin").unwrap().width, Some(1000), "旧 plugin = 新兜底");
-
-        let both = migrate_config(&json!({
-            "windowSizes": { "host": { "width": 500, "height": 500 } },
-            "windowBounds": { "host": { "x": 12, "y": 34, "width": 900, "height": 620 } }
-        }));
-        assert_eq!(both.window_bounds.get("host").unwrap().width, Some(900), "新键优先");
-        assert_eq!(both.window_bounds.get("host").unwrap().x, Some(12));
+        let config = migrate_config(&json!({ "windowSizes": { "keepass": { "width": 1080, "height": 720 } } }));
+        assert_eq!(config.window_sizes.get("keepass").unwrap().height, 720);
     }
 
     #[test]
@@ -523,11 +475,6 @@ mod tests {
         let reloaded = ConfigStore::new(&dir);
         assert_eq!(reloaded.load().history_limit, 800, "落盘后重载必须读回新值");
 
-        // 浅合并：patch 整个 windowBounds 必须给全（少一个键 = 别的窗口态的记忆丢）
-        store.patch(&json!({ "windowBounds": { "host": { "width": 900, "height": 620 } } })).unwrap();
-        let config = store.get();
-        assert_eq!(config.window_bounds.get("host").unwrap().width, Some(900));
-        assert!(!config.window_bounds.contains_key("plugin"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

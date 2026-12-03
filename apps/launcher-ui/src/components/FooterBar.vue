@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import IconGlyph from './IconGlyph.vue'
 import ResetSizeButton from './ResetSizeButton.vue'
+import SaveSizeButton from './SaveSizeButton.vue'
 import { formatKeys } from '../lib/keys'
 import type { FooterButtonView } from '../stores/ui'
 
@@ -20,6 +21,9 @@ defineProps<{
   defaultHints: Array<{ keys: string[]; label: string }>
   back?: boolean
   canResetSize?: boolean
+  canSaveSize?: boolean
+  resetDisabled?: boolean
+  saveDisabled?: boolean
 }>()
 
 /** 两个等价的退出键（App.vue 的键盘处理里它们走同一条分支）：Esc 与 ⌘W */
@@ -29,42 +33,44 @@ const emit = defineEmits<{
   (e: 'action', button: FooterButtonView, itemId?: string): void
   (e: 'back'): void
   (e: 'reset-size'): void
+  (e: 'save-size'): void
+  (e: 'detach'): void
 }>()
 </script>
 
 <template>
-  <div class="footer-bar flex items-center gap-3 px-3 h-8 text-micro text-faint">
+  <div class="footer-bar flex flex-nowrap items-center gap-2 px-3 h-8 text-micro text-faint" :class="{ 'is-plugin': back }">
     <!-- 退出入口：与插件自己的按钮之间留一道竖线，别让「返回」混进主要动作里被误点 -->
-    <template v-if="back">
-      <div class="flex items-center gap-1.5">
-        <button type="button" class="footer-back" title="返回启动台" @click="emit('back')">
-          <IconGlyph name="chevron-left" :size="13" />
-          <span>返回</span>
-        </button>
-        <span v-for="key in backKeys" :key="key" class="kbd">{{ key }}</span>
-      </div>
-      <span v-if="buttons.length > 0" class="footer-sep" />
-    </template>
+    <div v-if="back" class="footer-group flex shrink-0 items-center gap-1.5">
+      <button type="button" class="footer-back" title="返回启动台" @click="emit('back')">
+        <IconGlyph name="chevron-left" :size="13" />
+        <span>返回</span>
+      </button>
+      <span v-for="key in backKeys" :key="key" class="kbd">{{ key }}</span>
+      <button type="button" class="footer-back" title="移到独立窗口（可自由拖动 / 缩放）" @click="emit('detach')">
+        <IconGlyph name="external" :size="12" />
+        <span>独立窗口</span>
+      </button>
+    </div>
+    <span v-if="back && buttons.length > 0" class="footer-sep shrink-0" />
 
-    <div v-for="button in buttons" :key="button.id" class="flex items-center gap-1.5">
-      <template v-if="button.type === 'button'">
+    <!-- 插件按钮区：窄窗口时横向滚动（不换行）；键位提示在空间不足时先隐藏 -->
+    <div class="footer-actions flex min-w-0 flex-1 items-center gap-3">
+      <div v-for="button in buttons" :key="button.id" class="flex shrink-0 items-center gap-1.5">
         <button type="button" class="footer-btn" @click="emit('action', button)">
           <IconGlyph v-if="button.icon" :name="button.icon" :size="12" />
           <span>{{ button.label }}</span>
         </button>
-      </template>
-      <template v-else>
-        <button type="button" class="footer-btn" @click="emit('action', button)">
-          <IconGlyph v-if="button.icon" :name="button.icon" :size="12" />
-          <span>{{ button.label }}</span>
-        </button>
+        <span v-for="key in formatKeys(button.keys)" :key="key" class="kbd footer-kbd">{{ key }}</span>
+      </div>
+      <span v-for="button in buttons" :key="'items-' + button.id" class="hidden">
         <span v-for="item in button.items ?? []" :key="item.id" class="hidden" />
-      </template>
-      <span v-for="key in formatKeys(button.keys)" :key="key" class="kbd">{{ key }}</span>
+      </span>
     </div>
 
-    <div class="ml-auto flex items-center gap-3">
-      <ResetSizeButton v-if="canResetSize" label @reset="emit('reset-size')" />
+    <div class="footer-group flex shrink-0 items-center gap-3">
+      <SaveSizeButton v-if="canSaveSize" :disabled="saveDisabled" label @save="emit('save-size')" />
+      <ResetSizeButton v-if="canResetSize" :disabled="resetDisabled" label @reset="emit('reset-size')" />
       <span v-for="hint in defaultHints" :key="hint.label" class="flex items-center gap-1">
         <span v-for="key in hint.keys" :key="key" class="kbd">{{ key }}</span>
         <span>{{ hint.label }}</span>
@@ -79,12 +85,39 @@ const emit = defineEmits<{
 .footer-bar {
   flex: none;
   border-top: 1px solid var(--cx-border-soft);
+  white-space: nowrap;
+  /* 容器查询：窄窗口先收插件按钮的键位提示，保证永远是单行 */
+  container-type: inline-size;
+}
+
+/* 插件按钮区：空间不足时横向滚动，不换行、不挤压宿主按钮 */
+.footer-actions {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.footer-actions::-webkit-scrollbar {
+  display: none;
+}
+
+@container (max-width: 940px) {
+  .footer-kbd {
+    display: none;
+  }
+}
+
+@container (max-width: 780px) {
+  /* 插件页再窄时把宿主的按键提示也收掉（按钮本身永远保留）；宿主搜索态的提示不动 */
+  .footer-bar.is-plugin .footer-group .kbd {
+    display: none;
+  }
 }
 
 .footer-btn {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   padding: 2px 8px;
   transition:

@@ -4,6 +4,7 @@
   "author": "launcher",
   "description": "检查并更新出厂插件与内核（更新源固定，下载后校验 sha256，安装不重启 App）",
   "version": "0.1.10",
+  "windowSize": { "width": 1060, "height": 720 },
   "private": true,
   "type": "module",
   "apiVersion": "2",

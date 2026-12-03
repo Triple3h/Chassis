@@ -43,6 +43,9 @@ pub struct Session {
     pub token: String,
     pub port: u16,
     pub created_at: i64,
+    /// 插件页 iframe 的完整 URL（打开时写一次；移到独立窗口时直接复用，不重建参数）
+    #[serde(default)]
+    pub url: String,
     /// 最近一次搜索广播的 token（`searchResult.set` 的新鲜度校验）
     pub last_search_token: u64,
 }

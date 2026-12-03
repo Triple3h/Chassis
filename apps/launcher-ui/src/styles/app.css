@@ -601,3 +601,11 @@ body {
 ::-webkit-scrollbar-thumb:active {
   background-color: var(--scroll-thumb-active);
 }
+
+/* ── 独立插件窗口（requirements §3.1）────────────────────────────
+   原生窗口不透明：页面自己铺底，否则深色主题下会透出 WebView 的白色默认底。 */
+html.is-detached,
+html.is-detached body,
+html.is-detached #app {
+  background: var(--bg-solid);
+}

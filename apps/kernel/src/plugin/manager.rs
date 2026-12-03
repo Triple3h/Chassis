@@ -152,6 +152,15 @@ impl PluginManager {
             .unwrap_or_else(|| id.to_string())
     }
 
+    /// 插件声明的插件页默认尺寸（逻辑像素）；没声明返回 None（调用方用 720×560）。
+    pub fn window_size_of(&self, id: &str) -> Option<(f64, f64)> {
+        self.records()
+            .get(id)
+            .and_then(|record| record.manifest.as_ref())
+            .and_then(|manifest| manifest.window_size)
+            .map(|size| (size.width, size.height))
+    }
+
     pub fn data_path_for(&self, id: &str) -> PathBuf {
         plugin_data_path(&self.deps.data_root, id)
     }

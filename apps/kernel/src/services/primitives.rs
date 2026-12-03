@@ -312,8 +312,8 @@ impl Primitives {
         Ok(())
     }
 
-    /// 窗口当前几何（UI 落盘「窗口几何记忆」时读它）。**问不到就返回 `None`** ——
-    /// 半份几何绝不能拿去落盘 / 恢复（会把窗口设到诡异的位置或大小）。
+    /// 当前窗口几何：进入插件页前记下宿主位置，返回时还原（只活在本会话）。
+    /// **问不到就返回 `None`** —— 半份几何绝不能拿去设窗口。
     pub async fn window_bounds(&self) -> Option<WindowGeometry> {
         if !self.link.is_connected() {
             return None;
@@ -322,7 +322,25 @@ impl Primitives {
         WindowGeometry::parse(&value)
     }
 
-    /// 应用用户记忆的窗口几何（唤出 / 切换窗口态）：位置与尺寸各自可缺（只动给到的那一半）。
+    /// 打开独立插件窗口（壳建**原生**窗口；URL 已由内核拼好）。
+    /// `sid` 同时进窗口 label，关窗时壳据此回报内核。
+    pub async fn detach_window(&self, sid: &str, url: &str, title: &str, width: f64, height: f64) -> Result<()> {
+        self.link
+            .request(
+                "window.detach",
+                Some(json!({ "sid": sid, "url": url, "title": title, "width": width, "height": height })),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// 关掉某个会话对应的独立窗口（窗口不存在时壳按幂等处理）。
+    pub async fn close_detached(&self, sid: &str) -> Result<()> {
+        self.link.request("window.closeDetached", Some(json!({ "sid": sid }))).await?;
+        Ok(())
+    }
+
+    /// 应用插件页的初始尺寸（清单声明或恢复默认）：位置与尺寸各自可缺（只动给到的那一半）。
     /// 与 `set_height` 的「内容自适应」是两条路，别混用。
     pub async fn set_bounds(
         &self,

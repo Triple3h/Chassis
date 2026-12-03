@@ -167,6 +167,15 @@ export const api = {
   setWindowBounds: (bounds: { x?: number; y?: number; width?: number; height?: number }) =>
     request<{ ok: boolean }>('/api/window/setBounds', { method: 'POST', body: JSON.stringify(bounds) }),
   /**
+   * 把当前插件页移到独立窗口（原生标题栏，自由拖动 / 缩放）。
+   * 会话不重建：宿主只清掉 iframe，由独立窗口接着用同一个 sid。
+   */
+  detachView: (sid: string) =>
+    request<{ ok: boolean; sid: string }>('/api/window/detach', { method: 'POST', body: JSON.stringify({ sid }) }),
+  /** 关掉某个会话的独立窗口（停用 / 卸载 / 重载、页面自行关闭时用；不存在 = 幂等成功） */
+  closeDetached: (sid: string) =>
+    request<{ ok: boolean }>('/api/window/closeDetached', { method: 'POST', body: JSON.stringify({ sid }) }),
+  /**
    * 无边框窗口的拖动：拖拽区 mousedown 时调一次即可 —— 系统接管后的移动
    * 不会再经过这里（不是每帧请求，也不会跟动画抢频）。
    */

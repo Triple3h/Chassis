@@ -70,6 +70,8 @@ pub fn builtin_routes() -> Vec<(&'static str, MethodRouter<Arc<Kernel>>)> {
         ("/api/window/visible", get(window_visible)),
         ("/api/window/bounds", get(window_bounds)),
         ("/api/window/setBounds", post(window_set_bounds)),
+        ("/api/window/detach", post(window_detach)),
+        ("/api/window/closeDetached", post(window_close_detached)),
         ("/api/window/setHeight", post(window_set_height)),
         ("/api/window/shadow", post(window_set_shadow)),
         ("/api/window/resizable", post(window_set_resizable)),
@@ -479,14 +481,37 @@ async fn window_set_resizable(State(kernel): State<Arc<Kernel>>, body: Option<Js
     ok_json(json!({ "ok": true, "enabled": enabled }))
 }
 
-/// 当前窗口几何（UI 落盘「窗口几何记忆」时读它）：`bounds` 为 `null` = 问不到壳（standalone / 未连接）——
-/// 与 `window_visible` 同一条规矩，「问不到」不等于「没有」。
+/// 当前窗口几何：进入插件页前记下宿主位置，返回时还原（只活在本会话，不落盘）。
 async fn window_bounds(State(kernel): State<Arc<Kernel>>) -> Response {
     let bounds = kernel.primitives.window_bounds().await;
     ok_json(json!({ "ok": true, "bounds": bounds }))
 }
 
-/// 应用用户记忆的窗口几何（唤出 / 切换窗口态时）：位置与尺寸各自成对，至少给一对。
+/// 把当前插件页移到独立窗口（原生标题栏，自由拖动 / 缩放）；会话不关，由独立窗口持有。
+async fn window_detach(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
+    let body = body_of(body);
+    let Ok(sid) = required(body.get("sid").and_then(Value::as_str), "sid") else {
+        return error_json(KernelError::bad_args("sid 必填"));
+    };
+    match kernel.detach_session(sid).await {
+        Ok(payload) => ok_json(payload),
+        Err(err) => error_json(err),
+    }
+}
+
+/// 关掉某个会话的独立窗口（插件停用 / 卸载 / 重载、插件页自行关闭时用；不存在 = 幂等成功）。
+async fn window_close_detached(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
+    let body = body_of(body);
+    let Ok(sid) = required(body.get("sid").and_then(Value::as_str), "sid") else {
+        return error_json(KernelError::bad_args("sid 必填"));
+    };
+    if let Err(err) = kernel.primitives.close_detached(sid).await {
+        return error_json(err);
+    }
+    ok_json(json!({ "ok": true }))
+}
+
+/// 应用插件页的初始尺寸（清单声明 / 恢复默认）：位置与尺寸各自成对，至少给一对。
 /// 钳制与旧的 `window.setSize` 同款（尺寸 480–2000 / 240–1400，位置 ±50000）——
 /// 壳拿到的永远是合法值，UI 算错最多是「看起来不对」，不会是「窗口跑到屏幕外」。
 async fn window_set_bounds(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
@@ -859,6 +884,21 @@ pub fn register_link_handlers(kernel: &Arc<Kernel>) {
                     return Ok(json!({ "ok": true }));
                 }
                 let _ = kernel.hide_window_animated().await;
+                Ok(json!({ "ok": true }))
+            })
+        });
+    }
+    {
+        // 独立窗口被用户关掉（原生红绿灯）：会话随窗口结束。
+        // 幂等 —— 停用 / 卸载 / 重载已经关过会话时这里是空操作。
+        let kernel = kernel.clone();
+        link.handle("window/detachedClosed", move |params| {
+            let sid = params.get("sid").and_then(Value::as_str).map(str::to_string);
+            let kernel = kernel.clone();
+            Box::pin(async move {
+                if let Some(sid) = sid {
+                    kernel.sessions.close(&sid, SessionCloseReason::Close);
+                }
                 Ok(json!({ "ok": true }))
             })
         });

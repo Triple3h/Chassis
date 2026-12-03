@@ -2,13 +2,11 @@
 import IconGlyph from './IconGlyph.vue'
 
 /**
- * 「恢复默认大小」（requirements §3.1）：**只在当前模式的尺寸被用户改过时出现**
- * （宿主态 / 插件页各记一份，谁被改过就在谁那里露头）。
- *
- * 两个落点共用它：宿主搜索态在搜索栏右侧（`label=false`，那一行空间紧，靠 title 说明），
- * 插件页在宿主 footer 右侧（`label=true` —— footer 是插件自己的页面，光一个图标没人猜得到）。
+ * 「恢复」（requirements §3.1）：删掉用户保存的尺寸覆盖、回到清单声明的默认值。
+ * 插件页 footer 常驻；宿主搜索态在搜索栏右侧（`label=false`，那一行空间紧，靠 title 说明），
+ * 插件页在宿主 footer 右侧（`label=true`）。
  */
-withDefaults(defineProps<{ label?: boolean }>(), { label: false })
+withDefaults(defineProps<{ label?: boolean; disabled?: boolean }>(), { label: false, disabled: false })
 
 const emit = defineEmits<{ (e: 'reset'): void }>()
 </script>
@@ -18,11 +16,12 @@ const emit = defineEmits<{ (e: 'reset'): void }>()
     type="button"
     class="reset-size"
     :class="{ 'reset-size-labeled': label }"
-    title="恢复默认大小（清掉记住的窗口尺寸）"
+    :disabled="disabled"
+    :title="disabled ? '已经是插件默认尺寸' : '恢复默认大小（清掉保存的尺寸，回到插件声明的尺寸）'"
     @click="emit('reset')"
   >
     <IconGlyph name="maximize" :size="13" />
-    <span v-if="label">恢复默认大小</span>
+    <span v-if="label">恢复</span>
   </button>
 </template>
 
@@ -50,12 +49,17 @@ const emit = defineEmits<{ (e: 'reset'): void }>()
   padding: 0 10px;
 }
 
-.reset-size:hover {
+.reset-size:hover:not(:disabled) {
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
-.reset-size:active {
+.reset-size:active:not(:disabled) {
   background: var(--sel);
+}
+
+.reset-size:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 </style>

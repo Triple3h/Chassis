@@ -10,6 +10,9 @@ export interface PluginViewState {
   pluginId: string
   command: string
   title: string
+  /** 清单声明的初始尺寸（插件页打开时应用；缺省 720×560） */
+  width?: number
+  height?: number
 }
 
 export interface FooterButtonView {
@@ -60,10 +63,15 @@ export const useUiStore = defineStore('ui', () => {
 
   function closePluginView(): void {
     const current = pluginView.value
+    dismissPluginView()
+    if (current) void api.closeSession(current.sid).catch(() => undefined)
+  }
+
+  /** 只卸载本地插件视图、**不关会话**（移到独立窗口：会话交给新窗口持有） */
+  function dismissPluginView(): void {
     pluginView.value = null
     footer.value = []
     pluginLoading.value = false
-    if (current) void api.closeSession(current.sid).catch(() => undefined)
   }
 
   function showToast(message: string): void {
@@ -119,6 +127,7 @@ export const useUiStore = defineStore('ui', () => {
     toggleGroup,
     openPluginView,
     closePluginView,
+    dismissPluginView,
     showToast,
     clampSelection,
     pinPayload,

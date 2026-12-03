@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import IconGlyph from './IconGlyph.vue'
+
+/**
+ * 「保存」（requirements §3.1）：把当前窗口尺寸显式写进配置，覆盖插件清单声明的默认值。
+ * 拖动本身不记忆 —— 只有点了这个按钮，下次打开（含独立窗口）才沿用。
+ */
+withDefaults(defineProps<{ label?: boolean; disabled?: boolean }>(), { label: false, disabled: false })
+
+const emit = defineEmits<{ (e: 'save'): void }>()
+</script>
+
+<template>
+  <button
+    type="button"
+    class="save-size"
+    :class="{ 'save-size-labeled': label }"
+    :disabled="disabled"
+    :title="disabled ? '大小没有变化（保存只记宽高，不记位置）' : '保存当前大小（只记宽高、覆盖插件默认值，下次沿用）'"
+    @click="emit('save')"
+  >
+    <IconGlyph name="save" :size="13" />
+    <span v-if="label">保存</span>
+  </button>
+</template>
+
+<style scoped>
+.save-size {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  color: var(--fg-muted);
+  background: var(--panel-2);
+  font-size: 11.5px;
+  transition:
+    color var(--motion-instant) var(--motion-ease-move),
+    border-color var(--motion-instant) var(--motion-ease-move),
+    background-color var(--motion-instant) var(--motion-ease-move);
+}
+
+.save-size-labeled {
+  padding: 0 10px;
+}
+
+.save-size:hover:not(:disabled) {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+.save-size:active:not(:disabled) {
+  background: var(--sel);
+}
+
+.save-size:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+</style>

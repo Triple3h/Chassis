@@ -4,6 +4,7 @@
   "author": "triple3h",
   "description": "像稿纸一样一行行算下去：实时求值、变量复用、自动保存；在启动台输入算式会直接给出结果并回车打开稿纸",
   "version": "0.2.4",
+  "windowSize": { "width": 880, "height": 640 },
   "private": true,
   "type": "module",
   "apiVersion": "2",

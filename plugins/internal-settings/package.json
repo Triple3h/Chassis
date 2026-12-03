@@ -2,6 +2,7 @@
   "name": "internal-settings",
   "title": "设置与插件管理",
   "version": "0.1.2",
+  "windowSize": { "width": 1200, "height": 780 },
   "private": true,
   "type": "module",
   "apiVersion": "1",

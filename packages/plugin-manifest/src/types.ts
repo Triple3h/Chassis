@@ -104,6 +104,16 @@ export interface PluginManifest {
    * **省略 = 这个插件没有「进行中」的概念**。
    */
   session?: SessionDecl
+  /**
+   * 插件页默认窗口尺寸（逻辑像素，plugin-spec §3.7）：宿主内插件页与独立窗口打开时
+   * 都以它为初始尺寸。**省略 = 720×560**；宽 480–2000、高 240–1400。
+   */
+  windowSize?: WindowSize
+}
+
+export interface WindowSize {
+  width: number
+  height: number
 }
 
 /**

@@ -33,4 +33,6 @@ export const MANIFEST_KEYS = [
   'arch',
   // 进行中会话（托盘控制区：状态行 + 暂停 / 结束；plugin-spec §3.6）
   'session',
+  // 插件页初始尺寸（plugin-spec §3.7）
+  'windowSize',
 ]

@@ -412,3 +412,57 @@ pub fn set_height(app: &AppHandle, params: &Value) -> Result<Value, String> {
     ));
     Ok(json!({ "height": height }))
 }
+
+/// 独立插件窗口的 label 前缀：`plugin-<sid>`。
+pub const DETACHED_PREFIX: &str = "plugin-";
+
+/// 打开独立插件窗口（requirements §3.1「独立窗口」）。
+///
+/// 原生标题栏 + 原生缩放：拖动 / 改大小交给系统，UI 不自绘把手，也不落盘尺寸。
+/// URL 由内核拼好（带 `detached=1&sid=…`），壳只负责建窗、定位与聚焦。
+pub fn detach(app: &AppHandle, params: &Value) -> Result<Value, String> {
+    let sid = params
+        .get("sid")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "sid 必填".to_string())?;
+    let url = params.get("url").and_then(Value::as_str).ok_or_else(|| "url 必填".to_string())?;
+    let title = params.get("title").and_then(Value::as_str).unwrap_or("Chassis");
+    let width = params.get("width").and_then(Value::as_f64).unwrap_or(720.0).clamp(480.0, 2000.0);
+    let height = params.get("height").and_then(Value::as_f64).unwrap_or(560.0).clamp(240.0, 1400.0);
+    let label = format!("{DETACHED_PREFIX}{sid}");
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.set_focus();
+        return Ok(json!({ "label": label }));
+    }
+    let parsed: tauri::Url = url.parse().map_err(|err| format!("独立窗口 URL 非法：{err}"))?;
+    let window = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::External(parsed))
+        .title(title)
+        .inner_size(width, height)
+        .min_inner_size(480.0, 240.0)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
+        .decorations(true)
+        .transparent(false)
+        .always_on_top(false)
+        .skip_taskbar(false)
+        .build()
+        .map_err(|err| err.to_string())?;
+    center_on_cursor_screen(app, &window);
+    let _ = window.show();
+    let _ = window.set_focus();
+    log(&format!("[window] 独立窗口已打开：{label}（{width:.0}×{height:.0}）"));
+    Ok(json!({ "label": label }))
+}
+
+/// 关掉某个会话的独立窗口（幂等：窗口不存在 = 已经关了）。
+pub fn close_detached(app: &AppHandle, params: &Value) -> Result<Value, String> {
+    let sid = params.get("sid").and_then(Value::as_str).unwrap_or_default();
+    let label = format!("{DETACHED_PREFIX}{sid}");
+    if let Some(window) = app.get_webview_window(&label) {
+        window.close().map_err(|err| err.to_string())?;
+        log(&format!("[window] 独立窗口关闭：{label}"));
+    }
+    Ok(json!(null))
+}

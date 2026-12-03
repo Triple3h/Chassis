@@ -172,6 +172,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // 独立插件窗口（`plugin-<sid>`）：原生标题栏关闭即销毁，销毁后通知内核结束会话。
+            // 失焦隐藏 / 关窗转隐藏只属于主窗口 —— 独立窗口该像普通应用窗口一样留着。
+            if let Some(sid) = window.label().strip_prefix(primitives::window::DETACHED_PREFIX) {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    if let Some(link) = window.app_handle().try_state::<Arc<Link>>() {
+                        link.notify("window/detachedClosed", json!({ "sid": sid }));
+                    }
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }

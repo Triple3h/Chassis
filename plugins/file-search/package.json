@@ -2,6 +2,7 @@
   "name": "file-search",
   "title": "文件搜索",
   "version": "0.1.0",
+  "windowSize": { "width": 900, "height": 640 },
   "private": true,
   "type": "module",
   "apiVersion": "2",
