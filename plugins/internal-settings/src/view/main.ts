@@ -113,7 +113,7 @@ let pluginQuery = ''
 let pluginFilter: PluginFilter = 'all'
 
 // ── 外观 · 快捷入口（搜索行圆钮；DESIGN §15.4）──────────────────
-const MAX_SHORTCUTS = 6
+const MAX_SHORTCUTS = 4
 const RECOMMENDED_SHORTCUTS = ['app-launcher', 'file-search', 'snips']
 let shortcutsAddOpen = false
 let shortcutQuery = ''
@@ -289,7 +289,7 @@ function shortcutLogo(plugin: PluginLike | undefined, size: number): string {
 function renderShortcutSlots(): string {
   const ids = shortcutIds()
   if (ids.length === 0) {
-    return '<p class="slot-empty">还没有快捷入口；搜索框会占满整行。</p>'
+    return '<p class="slot-empty">还没有插件快捷入口；没有固定项时搜索框会占满整行。</p>'
   }
   return ids
     .map((id, index) => {
@@ -342,11 +342,11 @@ function renderShortcutsSection(): string {
       <h3 class="group-title">快捷入口</h3>
       <button type="button" class="btn-text" id="shortcuts-reset">恢复推荐</button>
     </div>
-    <p class="hint">选 0–6 个已启用插件，按顺序显示在搜索框右侧；0 个时搜索框占满整行。</p>
-    <div class="slot-list" role="list" aria-label="已固定的快捷入口">${renderShortcutSlots()}</div>
+    <p class="hint">面板里「已固定」的结果项会自动成为搜索栏圆钮（最多 4 个，按固定顺序，点击直接执行）。这里配置的插件入口只在还没有任何固定项时显示；0 个时搜索框占满整行。</p>
+    <div class="slot-list" role="list" aria-label="插件快捷入口">${renderShortcutSlots()}</div>
     <div class="slot-actions">
       <button type="button" class="btn" id="addShortcut" ${atMax ? 'disabled' : ''}>${SHORTCUT_ADD_ICON}<span>添加插件</span></button>
-      <span class="slot-limit">${atMax ? '最多 6 个快捷入口' : `已选 ${ids.length} / ${MAX_SHORTCUTS}`}</span>
+      <span class="slot-limit">${atMax ? '最多 4 个快捷入口' : `已选 ${ids.length} / ${MAX_SHORTCUTS}`}</span>
     </div>
     ${shortcutsAddOpen && !atMax ? renderShortcutAdd() : ''}
   </div>`

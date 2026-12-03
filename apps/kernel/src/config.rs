@@ -26,9 +26,10 @@ pub const MAX_WINDOW_HEIGHT: i64 = 1400;
 /// 但 ±5 万足够表达任何真实布局，更大的值一律当脏数据（防手改的 config 把窗口丢到屏幕外）
 pub const MAX_WINDOW_POS: i64 = 50_000;
 
-/// 搜索行快捷入口的推荐组合（应用启动器 / 文件搜索 / 备忘快贴）与上限
+/// 搜索行快捷入口的推荐组合（应用启动器 / 文件搜索 / 备忘快贴）与上限。
+/// 只在用户还没有任何固定项时作为圆钮的回退来源；有固定项时圆钮取固定项（前 4 个）。
 pub const DEFAULT_PINNED_SHORTCUTS: [&str; 3] = ["app-launcher", "file-search", "snips"];
-pub const MAX_PINNED_SHORTCUTS: usize = 6;
+pub const MAX_PINNED_SHORTCUTS: usize = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,7 +90,8 @@ pub struct Config {
     pub accent: String,
     /// `comfortable` | `compact`
     pub density: String,
-    /// 搜索行右侧固定的插件快捷入口（插件 id，按显示顺序；0–6 个）
+    /// 搜索行右侧的插件快捷入口（插件 id，按显示顺序；0–4 个）。
+    /// 只在没有任何固定项时使用，否则圆钮来自固定项。
     pub pinned_shortcuts: Vec<String>,
     /// 历史上限 100–2000
     pub history_limit: i64,
