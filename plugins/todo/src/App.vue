@@ -343,10 +343,10 @@ const pomoProgress = computed(() => progress(pomodoro.value))
   <AppShell>
     <PageHeader>
       <UiIcon name="check" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">ToDo 待办</span>
+      <span class="text-body font-semibold">ToDo 待办</span>
       <!-- 计数只在下面那排标签里出现一次；页头只留「逾期」这条警告 -->
       <span v-if="summary.overdue" class="launcher-chip text-danger">逾期 {{ summary.overdue }}</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <button class="launcher-btn ghost" :class="pomoOpen ? 'bg-active text-accentink' : ''" @click="pomoOpen = !pomoOpen">
           <UiIcon name="timer" :size="13" />
           番茄钟
@@ -359,7 +359,7 @@ const pomoProgress = computed(() => progress(pomodoro.value))
     </PageHeader>
 
     <!-- 新增待办 -->
-    <div class="flex items-center gap-1.5 border-b border-line px-3 py-2">
+    <div class="flex items-center gap-2 border-b border-line px-3 py-2">
       <UiIcon name="plus" :size="14" class="text-faint" />
       <input
         ref="addEl"
@@ -368,10 +368,10 @@ const pomoProgress = computed(() => progress(pomodoro.value))
         placeholder="要做什么？回车加入（搜索框里的文字会带进来）"
         @keydown.enter.prevent="addTask"
       />
-      <div class="w-[92px] shrink-0">
+      <div class="w-23 shrink-0">
         <UiSelect :model-value="draftPriority" :options="priorityOptions" @update:model-value="(value) => (draftPriority = Number(value) as Priority)" />
       </div>
-      <input v-model="draftDue" class="launcher-input w-[132px] shrink-0" placeholder="截止：明天" @keydown.enter.prevent="addTask" />
+      <input v-model="draftDue" class="launcher-input w-33 shrink-0" placeholder="截止：明天" @keydown.enter.prevent="addTask" />
       <button class="launcher-btn primary shrink-0" @click="addTask">添加</button>
     </div>
 
@@ -386,7 +386,7 @@ const pomoProgress = computed(() => progress(pomodoro.value))
       >
         {{ tab.label }}<span class="launcher-tab-n">{{ tab.count() }}</span>
       </button>
-      <span class="ml-auto text-[11px] text-muted">↑↓ 选择 · 空格完成</span>
+      <span class="ml-auto text-caption text-muted">↑↓ 选择 · 空格完成</span>
     </div>
 
     <div class="flex min-h-0 flex-1">
@@ -397,7 +397,7 @@ const pomoProgress = computed(() => progress(pomodoro.value))
             <div
               v-for="task in rows"
               :key="task.id"
-              class="group flex items-center gap-2.5 border-b border-line px-3"
+              class="group flex items-center gap-3 border-b border-line px-3"
               :style="{ height: `${ROW_HEIGHT}px` }"
               :class="selectedId === task.id ? 'bg-active' : 'hover:bg-hover'"
               @click="selectedId = task.id"
@@ -412,16 +412,16 @@ const pomoProgress = computed(() => progress(pomodoro.value))
               </button>
 
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="truncate text-[12.5px]" :class="task.done ? 'task-done' : ''">{{ task.title }}</span>
+                <div class="flex items-center gap-2">
+                  <span class="truncate text-ui" :class="task.done ? 'task-done' : ''">{{ task.title }}</span>
                   <span v-if="task.priority === 2" class="launcher-chip shrink-0 text-danger">紧急</span>
                   <span v-else-if="task.priority === 1" class="launcher-chip shrink-0 text-accentink">重要</span>
                 </div>
-                <div class="flex items-center gap-2 text-[11px] text-muted">
+                <div class="flex items-center gap-2 text-caption text-muted">
                   <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone === 'danger' ? 'text-danger' : dueLabel(task)?.tone === 'warn' ? 'text-accentink' : ''">
-                    <UiIcon name="calendar" :size="10" class="mr-0.5 inline align-[-1px]" />{{ dueLabel(task)?.text }}
+                    <UiIcon name="calendar" :size="10" class="mr-1 inline align-[-1px]" />{{ dueLabel(task)?.text }}
                   </span>
-                  <span v-if="task.pomodoros" class="inline-flex items-center gap-0.5">
+                  <span v-if="task.pomodoros" class="inline-flex items-center gap-1">
                     <UiIcon name="timer" :size="10" />{{ task.pomodoros }}
                   </span>
                   <span v-if="task.note" class="truncate">{{ task.note }}</span>
@@ -449,19 +449,19 @@ const pomoProgress = computed(() => progress(pomodoro.value))
       </div>
 
       <!-- 番茄钟 -->
-      <aside v-if="pomoOpen" class="flex w-[228px] shrink-0 flex-col gap-2.5 border-l border-line px-3 py-3">
+      <aside v-if="pomoOpen" class="flex w-57 shrink-0 flex-col gap-3 border-l border-line px-3 py-3">
         <div class="flex items-center gap-2">
-          <span class="text-[11.5px] text-muted">{{ pomodoro.phase === 'focus' ? '专注中' : '休息中' }}</span>
+          <span class="text-caption text-muted">{{ pomodoro.phase === 'focus' ? '专注中' : '休息中' }}</span>
           <span class="launcher-chip">{{ pomodoro.running ? '计时中' : '已暂停' }}</span>
         </div>
         <div class="pomo-clock" :class="pomodoro.running ? 'pomo-running' : ''">{{ formatClock(pomodoro.remaining) }}</div>
         <div class="h-1 overflow-hidden rounded-full bg-panel2">
           <div class="h-full rounded-full bg-accent" :style="{ width: `${Math.round(pomoProgress * 100)}%` }" />
         </div>
-        <div class="truncate text-[11.5px]" :title="selectedTask?.title ?? ''">
+        <div class="truncate text-caption" :title="selectedTask?.title ?? ''">
           <span class="text-muted">当前任务：</span>{{ selectedTask?.title ?? '未选择' }}
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-2">
           <button class="launcher-btn primary flex-1" @click="togglePomo">
             <UiIcon :name="pomodoro.running ? 'stop' : 'play'" :size="12" />
             {{ pomodoro.running ? '暂停' : '开始' }}
@@ -473,23 +473,23 @@ const pomoProgress = computed(() => progress(pomodoro.value))
             <UiIcon name="arrowRight" :size="12" />
           </button>
         </div>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] text-muted">专注</span>
+        <div class="flex items-center gap-2">
+          <span class="text-caption text-muted">专注</span>
           <UiSelect
             :model-value="Math.round(pomodoro.focusMs / 60_000)"
             :options="focusOptions"
             @update:model-value="(value) => changeDurations(Number(value), Math.round(pomodoro.breakMs / 60_000))"
           />
         </div>
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11px] text-muted">休息</span>
+        <div class="flex items-center gap-2">
+          <span class="text-caption text-muted">休息</span>
           <UiSelect
             :model-value="Math.round(pomodoro.breakMs / 60_000)"
             :options="breakOptions"
             @update:model-value="(value) => changeDurations(Math.round(pomodoro.focusMs / 60_000), Number(value))"
           />
         </div>
-        <p class="mt-auto text-[11px] leading-4 text-muted">
+        <p class="mt-auto text-caption leading-4 text-muted">
           累计完成 {{ pomodoro.rounds }} 个番茄；当前任务记了 {{ selectedTask?.pomodoros ?? 0 }} 个。专注结束时会给系统通知。
         </p>
       </aside>

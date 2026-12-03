@@ -5,6 +5,19 @@
 @source "../";
 @source "../../../../packages/ui";
 
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* 番茄钟大数字：等宽 + 表格数字，秒数跳动时不抖 */
 .pomo-clock {
   font-family: var(--font-mono);

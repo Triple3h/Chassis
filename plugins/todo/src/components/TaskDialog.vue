@@ -46,21 +46,21 @@ function clearDue(): void {
 
 <template>
   <UiDialog title="编辑待办" :subtitle="task.title" size="md" @close="emit('close')">
-    <div class="flex flex-col gap-2.5">
+    <div class="flex flex-col gap-3">
       <input v-model="title" class="launcher-input" placeholder="要做什么" @keydown.enter.prevent="submit" />
 
-      <textarea v-model="note" class="launcher-input h-[92px] resize-none" placeholder="备注（可选）" />
+      <textarea v-model="note" class="launcher-input h-23 resize-none" placeholder="备注（可选）" />
 
       <div class="flex items-center gap-2">
-        <span class="w-[52px] shrink-0 text-[11.5px] text-muted">优先级</span>
-        <div class="w-[120px]">
+        <span class="w-13 shrink-0 text-caption text-muted">优先级</span>
+        <div class="w-30">
           <UiSelect :model-value="priority" :options="priorityOptions" @update:model-value="(value) => (priority = Number(value) as Priority)" />
         </div>
-        <span class="ml-auto text-[11px] text-muted">已完成 {{ task.pomodoros }} 个番茄</span>
+        <span class="ml-auto text-caption text-muted">已完成 {{ task.pomodoros }} 个番茄</span>
       </div>
 
       <div class="flex items-center gap-2">
-        <span class="w-[52px] shrink-0 text-[11.5px] text-muted">截止</span>
+        <span class="w-13 shrink-0 text-caption text-muted">截止</span>
         <input v-model="dueText" class="launcher-input flex-1" placeholder="明天 / 周五 / 3天后 / 2026-09-20" />
         <button class="launcher-btn ghost" @click="clearDue">
           <UiIcon name="close" :size="12" />
