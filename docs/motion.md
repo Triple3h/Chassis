@@ -17,7 +17,8 @@
 | `--motion-ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | 进场：强减速「落到位」 |
 | `--motion-ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | 离场：加速「果断走」 |
 | `--motion-ease-move` | `cubic-bezier(0.4, 0, 0.2, 1)` | 位移 / 颜色 |
-| `--motion-ease-spring` | `cubic-bezier(0.34, 1.4, 0.64, 1)` | 只给「弹出」用（轻微过冲） |
+| `--motion-ease-spring` | `cubic-bezier(0.22, 1, 0.36, 1)` | 旧名，保留给组件弹出；当前取值不再过冲 |
+| `--motion-ease-pop` | `cubic-bezier(0.34, 1.32, 0.64, 1)` | **只给窗口进场**：Spotlight 式弹出，约 3–5% 过冲 |
 
 两条硬规矩：
 
@@ -54,7 +55,8 @@
 ## 3. UI 侧实现规则
 
 - **两个稳定态之间做 `transition`，不用 keyframes 重放**：隐藏态是静止态
-  （`opacity: 0` + `scale(0.94) translateY(-10px)`，落差对齐聚焦搜索）。keyframes 需要「移除类 → 强制重排 → 加回类」，
+  （`opacity: 0` + `scale(0.82) translateY(-6px)`，取值对齐 macOS Spotlight 的弹出落差；
+  进场时透明度 180ms 先亮，缩放走 320ms 的 `--motion-ease-pop` 轻微过冲后落位）。keyframes 需要「移除类 → 强制重排 → 加回类」，
   且窗口被提前隐藏时 WebView 暂停渲染，动画可能永远卡在半透明。
 - **显示要等页面真的在画**：统一走 `setWindowVisible()` —— 隐藏立即做；显示先等 `visibilitychange`
   （400ms 兜底）、再等 `waitForPaint()`（页面可见后两帧；120ms 上限 + setTimeout 保险），然后才摘掉隐藏态。
@@ -119,9 +121,9 @@
 
 ### 4.4 动效与材质的关系
 
-材质不改变 §1 的时长档位。面板进出场沿用 `--motion-*` / `--motion-ease-*`，全局只有一条减速曲线
-（`cubic-bezier(0.22, 1, 0.36, 1)`），不再有过冲弹簧；
-`prefers-reduced-motion` 仍然只重定义令牌。
+材质不改变 §1 的时长档位。面板进出场沿用 `--motion-*` / `--motion-ease-*`；除**窗口进场**使用
+`--motion-ease-pop` 的轻微过冲（对齐 Spotlight 的弹出）外，其余全局只有一条减速曲线
+（`cubic-bezier(0.22, 1, 0.36, 1)`）。`prefers-reduced-motion` 仍然只重定义令牌（缩放归 1、弹出曲线归 linear）。
 
 ### 4.5 文字三档与强调色
 

@@ -522,24 +522,6 @@
     border-color: rgba(255,255,255,0.10);
   }
   .search:hover { border-color: rgba(255,255,255,0.16); }
-  .search-disclosure {
-    flex: none;
-    width: 28px;
-    height: 28px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--cx-text-tertiary);
-    cursor: pointer;
-    transition: background-color var(--cx-dur-fast) var(--cx-ease-standard), color var(--cx-dur-fast) var(--cx-ease-standard);
-  }
-  .search-disclosure:hover { background: var(--cx-control-hover); color: var(--cx-text-primary); }
-  .search-disclosure:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
-  .search-disclosure svg { width: 14px; height: 14px; }
   .pin-btn,
   .settings-btn {
     background: rgba(255,255,255,0.10);
@@ -575,11 +557,6 @@
               <path d="M15.8 15.8 20.5 20.5" />
             </svg>
             <input type="text" placeholder="聚焦搜索" aria-label="聚焦搜索" autocomplete="off" spellcheck="false" />
-          <button class="search-disclosure" type="button" aria-label="收起面板" aria-expanded="true" title="收起面板 ⌘↑">
-            <svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m5 15 7-7 7 7" />
-            </svg>
-          </button>
           </div>
 
           <div class="pinned-shortcuts" role="group" aria-label="固定插件快捷入口">
