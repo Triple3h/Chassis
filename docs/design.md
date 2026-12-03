@@ -10,7 +10,8 @@
 `plugins/process-manager`（进程与端口，2026-12-03）、`plugins/screen-recorder`（录屏助手，2026-12-03）、
 `plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）、
 `plugins/markdown-notes`（Markdown 笔记，2026-12-03）、`plugins/calc-pad`（计算稿纸，2026-12-03）、
-`plugins/translate`（聚合翻译，2026-12-03）。下一批按命中数：`plugins/json-tools`（10 处）。
+`plugins/translate`（聚合翻译，2026-12-03）、`plugins/json-tools`（JSON 工具箱，2026-12-03）。
+下一批按命中数：`plugins/clipboard-history`（9 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -158,6 +159,17 @@
 | 字阶 | `text-caption` 11.5px | 字数、元信息、计数 |
 | 尺寸 | `w-28`、`w-35` | 112 / 140px |
 | 间距 | 4 / 8 / 12 / 16 | `gap-2`、`px-3/4`、`py-2/3` |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.12 json-tools（App.vue + HistoryDialog.vue + app.css，10 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题 |
+| 字阶 | `text-ui` 12.5px | 树视图、历史条目 |
+| 字阶 | `text-caption` 11.5px | 错误片段、计数、提示 |
+| 间距 | 4 / 8 / 12 | `gap-1/2/3`、`px-2`、`py-2`、`mt-1` |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 

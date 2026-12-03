@@ -667,11 +667,11 @@ onUnmounted(() => {
     <!-- 顶栏：右侧只剩「文件」（打开 / 导出都在它的下拉里） -->
     <PageHeader>
       <UiIcon name="braces" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">JSON 工具箱</span>
+      <span class="text-body font-semibold">JSON 工具箱</span>
       <span v-if="cur.busy" class="launcher-chip">计算中…</span>
       <span v-if="repaired" class="launcher-chip" title="严格 JSON 解析失败，已用宽松模式修好">宽松修复</span>
 
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <ToolMenu label="文件" icon="folder" :items="fileItems" @pick="onFileAction" />
       </div>
     </PageHeader>
@@ -711,7 +711,7 @@ onUnmounted(() => {
     <!-- 工具条：全部作用于当前标签页。
          「格式化 / 压缩 / 键排序」是命令，蓝底只表示**当前文档处于哪种形态**；
          用一层浅表面（bg-active）而不是强调色实心块 —— 实心蓝读起来像「该点这个」。 -->
-    <div class="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
+    <div class="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
       <button
         class="launcher-btn"
         :class="{ 'bg-active text-fg': !cur.minify }"
@@ -759,7 +759,7 @@ onUnmounted(() => {
     <div ref="wrapRef" class="flex min-h-0 flex-1" @drop="onDrop" @dragover.prevent>
       <div v-for="t in tabs" v-show="t.id === activeId" :key="t.id" class="flex min-h-0 min-w-0 flex-1">
         <div class="flex min-w-0 flex-col" :style="{ width: split + '%' }">
-          <div class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px] text-muted">
+          <div class="flex items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
             <span>输入</span>
             <span v-if="t.result?.stats" class="text-muted">{{ t.result.stats.inChars.toLocaleString() }} 字符</span>
             <span class="ml-auto text-muted">{{ modLabel }}Z 撤销 · Tab 缩进 · 可直接拖入 .json 文件</span>
@@ -783,11 +783,11 @@ onUnmounted(() => {
           <!-- 右栏只有半扇窗宽（720 窗口下约 388px）：这一行必须能缩。
                标签不换行、三个动作收成图标，剩下的交给 flex-wrap 兜底 —— 
                原来写死一行时「树视图」被挤成 29px 宽、竖着折了四行。 -->
-          <div class="flex flex-wrap items-center gap-0.5 border-b border-line px-3 py-1.5">
-            <span class="shrink-0 whitespace-nowrap text-[11.5px] text-muted">树视图</span>
+          <div class="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2">
+            <span class="shrink-0 whitespace-nowrap text-caption text-muted">树视图</span>
 
-            <button class="launcher-btn ghost px-1.5" @click="treeRefs.get(t.id)?.expandAll()">全展开</button>
-            <button class="launcher-btn ghost px-1.5" @click="treeRefs.get(t.id)?.collapseAll()">全折叠</button>
+            <button class="launcher-btn ghost px-2" @click="treeRefs.get(t.id)?.expandAll()">全展开</button>
+            <button class="launcher-btn ghost px-2" @click="treeRefs.get(t.id)?.collapseAll()">全折叠</button>
 
             <!-- 缩进是文档属性（每页各记一份），所以跟着本页走 -->
             <select
@@ -817,16 +817,16 @@ onUnmounted(() => {
 
           <div v-if="issueOf(t)" class="flex items-start gap-2 border-b border-line bg-[color:var(--launcher-del-bg)] px-3 py-2">
             <UiIcon name="alert" :size="14" class="mt-[2px] text-danger" />
-            <div class="min-w-0 flex-1 text-[12.5px]">
+            <div class="min-w-0 flex-1 text-ui">
               <div class="text-danger">
                 JSON 格式错误：第 {{ issueOf(t)!.line }} 行 第 {{ issueOf(t)!.column }} 列 —— {{ issueOf(t)!.message }}
               </div>
-              <pre v-if="issueOf(t)!.snippet" class="launcher-scroll mt-0.5 overflow-x-auto font-mono text-[11.5px] leading-[16px] text-muted">{{ issueOf(t)!.snippet }}
+              <pre v-if="issueOf(t)!.snippet" class="launcher-scroll mt-1 overflow-x-auto font-mono text-caption leading-[16px] text-muted">{{ issueOf(t)!.snippet }}
 {{ caretOf(t) }}</pre>
             </div>
           </div>
 
-          <div v-if="t.treeIssue" class="flex items-center gap-2 border-b border-line px-3 py-2 text-[12.5px] text-muted">
+          <div v-if="t.treeIssue" class="flex items-center gap-2 border-b border-line px-3 py-2 text-ui text-muted">
             <UiIcon name="info" :size="13" />{{ t.treeIssue }}
           </div>
 
@@ -855,7 +855,7 @@ onUnmounted(() => {
         {{ stats.outLines.toLocaleString() }} 行 · {{ fmtBytes(stats.outBytes) }} · {{ stats.nodes.toLocaleString() }} 节点 ·
         深度 {{ stats.depth }}
       </span>
-      <span v-if="stats && stats.nodes" class="flex items-center gap-2.5" title="按类型统计的节点数">
+      <span v-if="stats && stats.nodes" class="flex items-center gap-3" title="按类型统计的节点数">
         <span>对象 {{ stats.kinds.object }}</span>
         <span>数组 {{ stats.kinds.array }}</span>
         <span>字符串 {{ stats.kinds.string }}</span>
