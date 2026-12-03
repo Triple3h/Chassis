@@ -5,6 +5,19 @@
 @source "../";
 @source "../../../../packages/ui";
 
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* 录制中的红点：跟着秒数呼吸 */
 @keyframes rec-blink {
   0%,

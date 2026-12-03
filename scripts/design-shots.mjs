@@ -302,6 +302,7 @@ async function capture(cdp, kernel, theme) {
     `(() => {
       const t = document.body.innerText
       if (t.includes('请在启动台中打开此页')) return 'outside'
+      if (${JSON.stringify(scene)} === 'page' && t.trim().length > 4) return 'page'
       if (t.includes('解锁密码库')) return 'locked'
       if (t.includes('正在检查更新')) return ''
       if (t.includes('插件 · 共') || t.includes('没有可展示') || t.includes('无法检查更新')) return 'update'
@@ -364,6 +365,12 @@ async function capture(cdp, kernel, theme) {
         await save('detail')
       }
     }
+    return results
+  }
+
+  if (mode === 'page') {
+    await sleep(1200)
+    await save('main')
     return results
   }
 
@@ -478,6 +485,8 @@ async function main() {
       if (!all.some((item) => item.probe.updates)) console.log('· 可更新项状态不可达（索引没有比已装更新的版本），未伪造')
       if (!all.some((item) => item.probe.notes)) console.log('· 长 notes 状态不可达（没有可更新项携带 notes），未伪造')
       console.log('· idle / checking 是瞬时过渡态（onMounted 立即 check），不单独截图')
+    } else if (scene === 'page') {
+      console.log('· 已截：插件主界面（空数据根，无本机数据）')
     } else if (scene === 'totp') {
       console.log('· 已截：账户列表主界面；对话框 / 解锁页 / 过滤态未截')
     } else {
