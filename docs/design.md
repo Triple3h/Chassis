@@ -11,7 +11,8 @@
 `plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）、
 `plugins/markdown-notes`（Markdown 笔记，2026-12-03）、`plugins/calc-pad`（计算稿纸，2026-12-03）、
 `plugins/translate`（聚合翻译，2026-12-03）、`plugins/json-tools`（JSON 工具箱，2026-12-03）、
-`plugins/clipboard-history`（剪贴板历史，2026-12-03）。下一批按命中数：`plugins/text-diff`（6 处）。
+`plugins/clipboard-history`（剪贴板历史，2026-12-03）、`plugins/text-diff`（文本比对，2026-12-03）。
+插件豁免：`plugins/internal-settings`（独立内嵌样式 + 调色板数据，不适用令牌规则，见 §3.1）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -182,6 +183,17 @@
 | 字阶 | `text-caption` 11.5px | 元信息、空态、提示 |
 | 尺寸 | `max-h-94` | 原 52vh（720 视口约 374px）就近 376px |
 | 间距 | 4 / 8 / 12 | `gap-2/3`、`ml-2` |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.14 text-diff（App.vue + app.css，6 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题、空态正文 |
+| 字阶 | `text-ui` 12.5px | 字号控件 |
+| 字阶 | `text-caption` 11.5px | 种子提示、工具条、说明 |
+| 间距 | 8 / 12 | `px-2`、`py-2` |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 

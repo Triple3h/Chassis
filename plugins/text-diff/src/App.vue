@@ -281,13 +281,13 @@ watch([ignoreCase, ignoreWhitespace, collapse], () => void syncFooter())
   <AppShell>
     <PageHeader>
       <UiIcon name="branch" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">文本比对</span>
+      <span class="text-body font-semibold">文本比对</span>
       <span v-if="busy" class="launcher-chip">计算中…</span>
       <span v-else-if="result" class="launcher-chip">{{ result.ms }}ms</span>
 
       <div class="ml-auto flex items-center gap-1">
         <button class="launcher-btn ghost" :class="{ 'bg-active text-fg': ignoreCase }" title="忽略大小写" @click="ignoreCase = !ignoreCase">
-          <span class="text-[12.5px] font-medium">Aa</span>
+          <span class="text-ui font-medium">Aa</span>
         </button>
         <button
           class="launcher-btn ghost"
@@ -324,7 +324,7 @@ watch([ignoreCase, ignoreWhitespace, collapse], () => void syncFooter())
       </template>
     </div>
 
-    <div v-if="seedNotice" class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px] text-muted">
+    <div v-if="seedNotice" class="flex items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
       <UiIcon name="info" :size="13" />{{ seedNotice }}
     </div>
 
@@ -338,21 +338,21 @@ watch([ignoreCase, ignoreWhitespace, collapse], () => void syncFooter())
         @drop="onDrop(side, $event)"
         @dragover.prevent
       >
-        <div class="flex items-center gap-2 border-b border-line px-3 py-1.5 text-[11.5px] text-muted">
+        <div class="flex items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
           <span>{{ side === 'a' ? '原始文本' : '修改后文本' }}</span>
           <span class="text-muted">
             {{ (side === 'a' ? textA : textB).length.toLocaleString() }} 字符 ·
             {{ (side === 'a' ? textA : textB).split('\n').length }} 行
           </span>
           <span class="ml-auto flex items-center gap-1">
-            <button class="launcher-btn ghost !px-1.5" title="粘贴剪贴板" @click="pasteInto(side)">
+            <button class="launcher-btn ghost !px-2" title="粘贴剪贴板" @click="pasteInto(side)">
               <UiIcon name="clipboard" :size="12" />
             </button>
-            <button class="launcher-btn ghost !px-1.5" title="打开文件" @click="openInto(side)">
+            <button class="launcher-btn ghost !px-2" title="打开文件" @click="openInto(side)">
               <UiIcon name="folder" :size="12" />
             </button>
             <button
-              class="launcher-btn ghost !px-1.5"
+              class="launcher-btn ghost !px-2"
               title="清空"
               @click="side === 'a' ? (textA = '') : (textB = '')"
             >
@@ -383,10 +383,10 @@ watch([ignoreCase, ignoreWhitespace, collapse], () => void syncFooter())
       <div v-else class="grid h-full place-items-center px-6 text-center">
         <div class="space-y-2">
           <UiIcon name="branch" :size="26" class="mx-auto text-faint" />
-          <p class="text-[13px] text-muted">
+          <p class="text-body text-muted">
             {{ hasBoth ? '没有差异' : '还没有内容可以比对' }}
           </p>
-          <p class="text-[11.5px] text-muted">
+          <p class="text-caption text-muted">
             在「编辑两侧」里粘贴文本；一段文本里含 <code class="font-mono">---</code> 单独成行时会自动拆成两侧
           </p>
           <button class="launcher-btn mx-auto" @click="view = 'edit'">

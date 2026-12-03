@@ -86,12 +86,6 @@
     "plugins/internal-settings/src/view/main.ts|R1|#30D158|1",
     "plugins/internal-settings/src/view/main.ts|R1|#8E8E93|1",
     "plugins/internal-settings/src/view/main.ts|R1|#FF375F|1",
-    "plugins/internal-settings/src/view/main.ts|R1|#FF9F0A|1",
-    "plugins/text-diff/src/App.vue|R2|text-[11.5px]|1",
-    "plugins/text-diff/src/App.vue|R2|text-[11.5px]|2",
-    "plugins/text-diff/src/App.vue|R2|text-[11.5px]|3",
-    "plugins/text-diff/src/App.vue|R2|text-[12.5px]|1",
-    "plugins/text-diff/src/App.vue|R2|text-[13px]|1",
-    "plugins/text-diff/src/App.vue|R2|text-[13px]|2"
+    "plugins/internal-settings/src/view/main.ts|R1|#FF9F0A|1"
   ]
 }
