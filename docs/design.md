@@ -8,8 +8,8 @@
 已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）、
 `plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）、
 `plugins/process-manager`（进程与端口，2026-12-03）、`plugins/screen-recorder`（录屏助手，2026-12-03）、
-`plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）。
-下一批按命中数：`plugins/internal-settings` / `plugins/markdown-notes`（各 16 处）。
+`plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）、
+`plugins/markdown-notes`（Markdown 笔记，2026-12-03）。下一批按命中数：`plugins/calc-pad`（12 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -120,6 +120,19 @@
 | 字阶 | `text-caption` 11.5px | 元信息、番茄钟标签、提示 |
 | 尺寸 | `w-23`、`w-33`、`w-57`、`w-13`、`w-30`、`h-23` | 92 / 132 / 228 / 52 / 120 / 92px |
 | 间距 | 4 / 8 / 12 | `gap-1/2/3`、`mr-1` |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.9 markdown-notes（App.vue + notes.ts + app.css，16 处 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题 |
+| 字阶 | `text-ui` 12.5px | 笔记列表、标题输入、工具按钮 |
+| 字阶 | `text-caption` 11.5px | 时间、计数、状态栏 |
+| 尺寸 | `w-48`、`w-59`、`w-42` | 190 / 236 / 168px |
+| 间距 | 4 / 8 / 12 | `gap-1/2`、`px-2`、`py-2` |
+| 导出预览 | `--inline-code-bg`、`--table-head-bg`、`--link` | 内联 code / 表头 / 链接色收进令牌 |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 

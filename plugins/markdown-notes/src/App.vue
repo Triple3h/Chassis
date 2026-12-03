@@ -438,12 +438,12 @@ function useSeed(): void {
   <AppShell>
     <PageHeader>
       <UiIcon name="file" :size="16" class="text-accentink" />
-      <span class="text-[13px] font-semibold">Markdown 笔记</span>
+      <span class="text-body font-semibold">Markdown 笔记</span>
       <span class="launcher-chip">{{ notes.length }} 篇</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <div class="relative">
           <UiIcon name="search" :size="13" class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint" />
-          <input v-model="query" class="launcher-input w-[190px] pl-7" placeholder="搜索笔记" />
+          <input v-model="query" class="launcher-input w-48 pl-7" placeholder="搜索笔记" />
         </div>
         <button class="launcher-btn primary" @click="newNote()">
           <UiIcon name="plus" :size="13" />
@@ -452,7 +452,7 @@ function useSeed(): void {
       </div>
     </PageHeader>
 
-    <div v-if="seedHint" class="flex items-center gap-2 border-b border-line bg-panel2 px-3 py-1.5 text-[11.5px] text-muted">
+    <div v-if="seedHint" class="flex items-center gap-2 border-b border-line bg-panel2 px-3 py-2 text-caption text-muted">
       <UiIcon name="wand" :size="13" class="text-accentink" />
       <span class="truncate">把搜索框里的内容「{{ seedHint }}」存成新笔记？</span>
       <button class="launcher-btn ghost ml-auto text-accentink" @click="useSeed">存成笔记</button>
@@ -460,40 +460,40 @@ function useSeed(): void {
 
     <div class="flex min-h-0 flex-1">
       <!-- 笔记列表 -->
-      <aside ref="listEl" class="launcher-scroll w-[236px] shrink-0 max-[620px]:w-[168px] border-r border-line">
+      <aside ref="listEl" class="launcher-scroll w-59 shrink-0 max-[620px]:w-42 border-r border-line">
         <div :style="{ height: `${totalHeight}px`, position: 'relative' }">
           <div :style="{ transform: `translateY(${offsetY}px)` }">
             <button
               v-for="row in visibleNotes"
               :key="row.note.id"
-              class="flex w-full flex-col gap-0.5 border-b border-line px-3 py-2 text-left"
+              class="flex w-full flex-col gap-1 border-b border-line px-3 py-2 text-left"
               :style="{ height: `${ROW_HEIGHT}px` }"
               :class="currentId === row.note.id ? 'bg-active' : 'hover:bg-hover'"
               @click="selectNote(row.note.id)"
             >
               <div class="flex items-center gap-1">
                 <UiIcon v-if="row.note.pinned" name="pin" :size="11" class="shrink-0 text-accentink" />
-                <span class="truncate text-[12.5px] font-medium" :class="currentId === row.note.id ? 'text-accentink' : ''">
+                <span class="truncate text-ui font-medium" :class="currentId === row.note.id ? 'text-accentink' : ''">
                   {{ row.note.title }}
                 </span>
               </div>
-              <span class="truncate text-[11px] text-muted">
+              <span class="truncate text-caption text-muted">
                 {{ relativeTime(row.note.updatedAt, now) }} · {{ noteSummary(row.note.content, 46) || '空白笔记' }}
               </span>
             </button>
           </div>
         </div>
-        <div v-if="!filtered.length" class="px-3 py-6 text-[11.5px] text-muted">
+        <div v-if="!filtered.length" class="px-3 py-6 text-caption text-muted">
           {{ loaded ? '没有匹配的笔记' : '正在读取…' }}
         </div>
       </aside>
 
       <!-- 编辑 / 预览 -->
       <section class="flex min-w-0 flex-1 flex-col">
-        <div class="flex items-center gap-1.5 border-b border-line px-3 py-2">
+        <div class="flex items-center gap-2 border-b border-line px-3 py-2">
           <input
             v-model="titleDraft"
-            class="launcher-input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-[12.5px] font-medium"
+            class="launcher-input h-7 min-w-0 flex-1 border-transparent bg-transparent px-1 text-ui font-medium"
             placeholder="笔记标题"
             @change="commitTitle"
             @blur="commitTitle"
@@ -501,7 +501,7 @@ function useSeed(): void {
           <div class="flex shrink-0 items-center gap-1">
             <button
               v-if="mode !== 'edit'"
-              class="launcher-btn ghost px-1.5 text-[12.5px] font-medium text-muted"
+              class="launcher-btn ghost px-2 text-ui font-medium text-muted"
               :title="`预览字号 ${fontSize}px（当前）`"
               @click="stepFont(-1)"
             >
@@ -509,7 +509,7 @@ function useSeed(): void {
             </button>
             <button
               v-if="mode !== 'edit'"
-              class="launcher-btn ghost px-1.5 text-[12.5px] font-medium text-muted"
+              class="launcher-btn ghost px-2 text-ui font-medium text-muted"
               :title="`预览字号 ${fontSize}px（当前）`"
               @click="stepFont(1)"
             >
@@ -563,7 +563,7 @@ function useSeed(): void {
           />
         </div>
 
-        <div class="flex items-center gap-3 border-t border-line px-3 py-1 text-[11px] text-muted">
+        <div class="flex items-center gap-3 border-t border-line px-3 py-1 text-caption text-muted">
           <span>{{ stats.words }} 字 / {{ stats.lines }} 行</span>
           <span>{{ saving ? '保存中…' : savedAt ? `已保存 ${relativeTime(savedAt, now)}` : '尚未改动' }}</span>
           <span class="ml-auto">{{ modLabel }}B 粗体 · {{ modLabel }}I 斜体 · {{ modLabel }}K 链接 · Tab 缩进</span>

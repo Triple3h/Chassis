@@ -120,6 +120,9 @@ export function exportHtml(note: Note): string {
     --hl-fn: #8250df; --hl-com: #6e7781; --hl-pun: #24292f; --hl-tag: #116329; --hl-meta: #8250df;
     --hl-add: #1a7f37; --hl-add-bg: rgba(26, 127, 55, 0.12);
     --hl-del: #cf222e; --hl-del-bg: rgba(207, 34, 46, 0.1);
+    --inline-code-bg: rgba(128, 128, 128, 0.16);
+    --table-head-bg: rgba(128, 128, 128, 0.12);
+    --link: #2563eb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -144,7 +147,7 @@ export function exportHtml(note: Note): string {
   ul, ol { margin: .7em 0; padding-left: 1.5em; }
   li { margin: .3em 0; }
   code { font-family: ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em;
-    background: rgba(128, 128, 128, .16); border-radius: 5px; padding: .08em .34em; }
+    background: var(--inline-code-bg); border-radius: 5px; padding: .08em .34em; }
   .md-code { margin: .9em 0; border: 1px solid var(--line); border-radius: 10px; background: var(--code-bg); overflow: hidden; }
   .md-code-head { display: flex; align-items: center; min-height: 26px; padding: 0 10px;
     border-bottom: 1px solid var(--line); background: var(--code-head); }
@@ -163,11 +166,11 @@ export function exportHtml(note: Note): string {
   .md-table-wrap { margin: .9em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
   table { border-collapse: collapse; width: 100%; font-size: .95em; }
   th, td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); }
-  th { background: rgba(128, 128, 128, .12); font-weight: 600; white-space: nowrap; }
+  th { background: var(--table-head-bg); font-weight: 600; white-space: nowrap; }
   tbody tr:last-child td { border-bottom: 0 }
   tbody tr:nth-child(2n) { background: var(--row-alt) }
   .md-al-center { text-align: center } .md-al-right { text-align: right }
-  a { color: #2563eb }
+  a { color: var(--link) }
   img { max-width: 100%; border-radius: 8px; }
   hr { height: 2px; border: 0; border-radius: 2px; background: var(--line); margin: 1.5em 0 }
   li.md-task { list-style: none; margin-left: -1.35em; display: flex; gap: .5em }

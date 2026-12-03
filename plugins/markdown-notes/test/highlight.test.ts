@@ -78,7 +78,7 @@ test('JSON 键与值分色', () => {
 })
 
 test('CSS 选择器与属性名分色', () => {
-  const html = highlightCode('.btn { color: #fff; margin: 0 auto }', 'css')
+  const html = highlightCode('.btn { color: white; margin: 0 auto }', 'css')
   assert.ok(html.includes('md-hl-tag">btn<'))
   assert.ok(html.includes('md-hl-key">color<'))
   assert.ok(html.includes('md-hl-key">margin<'))
