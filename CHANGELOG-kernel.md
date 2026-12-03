@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.15] - 2026-12-03
+
+### Changed
+
+- 插件页窗口：清单 windowSize 预设尺寸、显式保存/恢复、独立窗口（原生标题栏，关窗即结束会话）
+
 ## [0.1.14] - 2026-12-03
 
 ### Changed
