@@ -28,11 +28,16 @@ export const GRID_PADDING_Y = 8
 /** 每格最小宽度：列数由容器宽度除以它得出 */
 export const GRID_MIN_CELL = 90
 export const GRID_MAX_COLUMNS = 7
-/** 搜索行：56px 胶囊 + 上下各 4px（折叠态窗口就是这一行） */
-export const SEARCH_BAR_HEIGHT = 64
+/** 搜索行：顶部 12px + 56px 胶囊 + 底部 4px（展开态面板从这一行之后开始） */
+export const SEARCH_BAR_HEIGHT = 72
 export const FOOTER_HEIGHT = 32
-/** 折叠态窗口高度（与展开态共用同一条顶边） */
-export const COLLAPSED_HEIGHT = 64
+/**
+ * 折叠态窗口高度（与展开态共用同一条顶边）。
+ *
+ * 搜索行 72 + 底部 2px 透明余量：焦点环是 outline（offset 2 + 环宽 2），外沿比胶囊再外扩 4px；
+ * 顶部 12px 让环离窗口/卡片顶边 8px（不贴边、不被圆角裁），底部留 2px 以免环贴住窗口边界。
+ */
+export const COLLAPSED_HEIGHT = 74
 export const MIN_WINDOW_HEIGHT = 220
 export const MAX_WINDOW_HEIGHT = 560
 /** 面板内容与窗口边缘之间的呼吸空间（展开态额外高度） */

@@ -148,6 +148,9 @@ export const api = {
   /** 系统窗口投影：折叠态无壳要关掉（透明窗口的矩形投影会形成双重黑边） */
   setWindowShadow: (enabled: boolean) =>
     request<{ ok: boolean; enabled: boolean }>('/api/window/shadow', { method: 'POST', body: JSON.stringify({ enabled }) }),
+  /** 原生缩放：折叠态固定 64px 要关掉（边缘不再出现「调整大小」光标），展开态 / 插件页恢复 */
+  setWindowResizable: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean }>('/api/window/resizable', { method: 'POST', body: JSON.stringify({ enabled }) }),
   /**
    * 当前窗口几何（位置 = 屏幕物理像素、尺寸 = 逻辑像素）：
    * 「窗口几何记忆」（requirements §3.1）关闭前 / 切换窗口态时读它落盘。

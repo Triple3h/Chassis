@@ -229,10 +229,12 @@
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1); /* 离场：加速离开 */
   --motion-ease-move: cubic-bezier(0.22, 1, 0.36, 1); /* 位移 / 颜色变化 */
   --motion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1); /* 旧名保留，不再过冲 */
+  /* 只给窗口进场用：对标聚焦搜索的「弹出」，约 3–5% 过冲后落位 */
+  --motion-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
 
-  /* 窗口弹出：起点缩放与位移，改这两个值即可整体调整弹窗手感（对标聚焦搜索的落差） */
-  --motion-pop-scale: 0.94;
-  --motion-pop-shift: -10px;
+  /* 窗口弹出：起点缩放与位移，改这两个值即可整体调整弹窗手感（对标聚焦搜索的 0.82 / -6px） */
+  --motion-pop-scale: 0.82;
+  --motion-pop-shift: -6px;
 }
 
 /* 降级开关只动令牌本身：所有消费者自动跟随，不需要在组件里再写一遍媒体查询。
@@ -248,6 +250,7 @@
     --motion-pop-scale: 1;
     --motion-pop-shift: 0px;
     --motion-ease-spring: linear;
+    --motion-ease-pop: linear;
   }
 }
 
@@ -320,9 +323,10 @@ body {
   flex-direction: column;
   height: 100%;
   transform-origin: 50% 38%;
+  /* 进场：先亮起来（180ms），缩放用更长的弹出曲线带一点过冲落位（320ms） */
   transition:
-    opacity var(--motion-base) var(--motion-ease-enter),
-    transform var(--motion-base) var(--motion-ease-enter);
+    opacity var(--motion-fast) var(--motion-ease-enter),
+    transform var(--motion-slow) var(--motion-ease-pop);
 }
 
 /* ② 模糊 / 调色 / 折射底：在内容之下、底色之上 */
@@ -415,8 +419,8 @@ body {
 }
 
 /* ── 无边框窗口的拖拽热区（requirements §3.1「拖动」）─────────────────
-   顶缘这一条是"按住搬窗口"的入口；搜索栏那一行由 SearchBox 自己标
-   `data-drag-region`（见 App.vue 的 onPanelMouseDown）。
+   只在插件页渲染：顶缘这一条是"按住搬窗口"的入口（宿主搜索态固定在屏幕中间，
+   不参与拖动）；插件页的页首标题栏另由 plugin-api 的 `data-window-drag` 处理。
    z-index 要低于缩放把手（60）：四个角上缩放优先。 */
 .drag-strip {
   position: absolute;
@@ -449,15 +453,15 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 5px;
   border-radius: 5px;
   border: 1px solid var(--cx-border);
   background: var(--cx-control);
   color: var(--cx-text-secondary);
   font-family: var(--cx-font-mono);
-  font-size: var(--cx-text-micro);
+  font-size: var(--cx-text-section);
   font-weight: 500;
   line-height: 1;
 }

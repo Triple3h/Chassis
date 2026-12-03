@@ -29,6 +29,7 @@ import {
   type ResultGroup,
 } from './lib/grid'
 import { formatKeys, matchChord } from './lib/keys'
+import { buildShortcutViews } from './lib/shortcuts'
 import { setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
@@ -52,13 +53,23 @@ let disposeEvents: (() => void) | null = null
 const revealed = ref(false)
 const REVEAL_DELAY_MS = 800
 let revealTimer = 0
+/**
+ * 唤出后补焦（对标 Spotlight：热键一按就能打字）。
+ * 壳把 App / 窗口变成 key 有延迟（0 / 150ms 两次 set_focus），UI 第一次 focus 可能被系统吞掉；
+ * 这里在揭示后补几次，直到焦点真的落进输入框。用户一旦点击 / 隐藏就停。
+ */
+let focusRetryToken = 0
+let focusRetryTimers: number[] = []
 /** 点击过搜索型插件圆钮后的占位提示（"搜索应用"），输入或换焦点即清掉 */
 const scopeHint = ref('')
+/**
+ * 键盘导航模式：只有 Tab 触发的焦点才画搜索胶囊的外环。
+ * 唤醒时输入框是程序化聚焦、鼠标点击后也是指针焦点，这两种情况只保留光标与中性边，
+ * 避免每次唤出都有一圈比内容更亮的蓝环（a11y 的可见焦点在键盘路径上仍然保留）。
+ */
+const keyboardNav = ref(false)
 /** 折叠时用户手动调过的窗口尺寸：展开时还原，离场落盘时也用它而不是 64px */
 const expandedRestore = ref<{ width: number; height: number } | null>(null)
-
-/** 推荐组合：0–6 个插件 id 的默认值（与内核 DEFAULT_PINNED_SHORTCUTS 一致） */
-const RECOMMENDED_SHORTCUTS = ['app-launcher', 'file-search', 'snips']
 
 /**
  * 窗口几何（位置 + 尺寸）由用户说了算（requirements §3.1「窗口几何记忆」）。
@@ -78,6 +89,8 @@ const geometryKey = computed(() => {
 const savedGeometry = computed(() => lookupGeometry(geometryKey.value))
 /** 尺寸那一半；位置那一半由壳在唤出时裁决，UI 只在切换窗口态时应用 */
 const savedSize = computed(() => {
+  // 宿主搜索态固定尺寸（720 宽 + 内容高度）：尺寸记忆只属于插件页
+  if (!ui.inPluginView) return null
   const geometry = savedGeometry.value
   if (!geometry?.width || !geometry.height) return null
   // 宿主态的 64px 只可能是折叠高度，不是用户选的展开尺寸：当成「没记过」
@@ -85,7 +98,9 @@ const savedSize = computed(() => {
   return { width: geometry.width, height: geometry.height }
 })
 /** 「恢复默认大小」只在当前窗口态的尺寸确实被改过时露出（刚拖完还没落盘的那一瞬也算） */
-const canResetSize = computed(() => manualResized.value || savedSize.value !== null)
+const canResetSize = computed(
+  () => ui.inPluginView && (manualResized.value || savedSize.value !== null),
+)
 /** 几何落盘的防抖定时器：拖动过程中 resize 事件是连续的，松手后 400ms 才认为定稿 */
 let sizeSaveTimer = 0
 /** 切换窗口态的令牌：快速往返时只让最后一次的「先落盘旧态、再应用新态」跑完 */
@@ -157,7 +172,9 @@ function setWindowVisible(visible: boolean): void {
   if (!visible) {
     windowHidden.value = true
     cancelReveal()
+    cancelFocusRetries()
     revealed.value = false
+    keyboardNav.value = false
     hiddenAtMs = performance.now()
     // 离场前把"用户刚拖出来的几何"立刻落盘：防抖窗口里的那次保存不该随着窗口隐藏被推迟 ——
     // 而窗口藏起来之后再读 innerWidth/innerHeight 未必准（下一次唤出会按错的尺寸还原）。
@@ -197,8 +214,8 @@ function setWindowVisible(visible: boolean): void {
       syncWindowChrome()
       scheduleReveal()
       // 从插件页复位回来时 SearchBox 刚重新挂载，DOM 焦点跟着旧 iframe 一起没了；
-      // 等窗口真的能画之后再拿焦点，否则打不进字。
-      searchBox.value?.focus()
+      // 等窗口真的能画之后再拿焦点，否则打不进字；壳的激活还可能晚一步，所以要补几次。
+      focusSearchAfterShow()
     })
   }
   if (document.visibilityState === 'hidden') {
@@ -296,7 +313,14 @@ function waitForPaint(maxMs = 120): Promise<void> {
  * 它和广播走同一条揭示路径（一样等绘制恢复），所以不会把入场动画抢跑掉。
  */
 function clearHiddenByFocus(): void {
-  if (windowHidden.value) setWindowVisible(true)
+  const wasHidden = windowHidden.value
+  if (wasHidden) setWindowVisible(true)
+  // 壳在窗口可见后约 150ms 才真正把 Accessory App 激活；reveal 路径里的首次 focus 会落空。
+  // 窗口成为 key 后补输入焦点，保证唤出即可直接打字。
+  if (!ui.inPluginView && !ui.actionsOpen && !ui.detailOpen) {
+    if (wasHidden) focusSearchAfterShow()
+    else searchBox.value?.focus()
+  }
 }
 
 const metrics = computed<GridMetrics>(() => GRID_METRICS[data.config?.density === 'compact' ? 'compact' : 'comfortable'])
@@ -327,24 +351,14 @@ const items = computed(() => flattenItems(rows.value))
 const selectedResult = computed<RankedResult | null>(() => items.value[ui.selected] ?? null)
 const pinnedSection = computed(() => sections.value.find((section) => section.group === 'pinned'))
 
-/** 配置里的快捷入口 → 运行态视图：禁用 / 已卸载的插件隐藏圆钮，但配置槽位保留（DESIGN §15.4） */
-const shortcuts = computed<ShortcutView[]>(() => {
-  const ids = data.config?.pinnedShortcuts ?? RECOMMENDED_SHORTCUTS
-  const out: ShortcutView[] = []
-  for (const id of ids) {
-    const plugin = data.plugins.find((item) => item.id === id)
-    if (!plugin || plugin.state === 'disabled') continue
-    const healthy = !plugin.state || plugin.state === 'active' || plugin.state === 'degraded'
-    out.push({
-      id,
-      title: plugin.title,
-      icon: plugin.icon,
-      unavailable: !healthy,
-      reason: healthy ? undefined : plugin.state === 'error' ? '加载失败' : '不可用',
-    })
-  }
-  return out
-})
+/** 圆钮 = 面板「常用」分区的同一份固定项（最多 4 个）；没有固定项时回退到设置里的插件入口 */
+const shortcuts = computed<ShortcutView[]>(() =>
+  buildShortcutViews({
+    pinned: data.pinnedResults,
+    shortcutIds: data.config?.pinnedShortcuts,
+    plugins: data.plugins,
+  }),
+)
 /** 固定项拖拽重排：只在「空输入 + 已展开 + 不止一条」时开放 */
 const pinDraggable = computed(
   () => !ui.query.trim() && pinnedSection.value?.expanded === true && data.pinnedResults.length > 1,
@@ -367,6 +381,8 @@ function canReveal(): boolean {
   return (
     !windowHidden.value &&
     !ui.inPluginView &&
+    // 揭示组只属于折叠态：结果面板展开后搜索行不再出现圆钮
+    !ui.expanded &&
     !ui.query.trim() &&
     !ui.actionsOpen &&
     !ui.detailOpen
@@ -391,6 +407,27 @@ function scheduleReveal(delay = REVEAL_DELAY_MS): void {
   }, delay)
 }
 
+function cancelFocusRetries(): void {
+  focusRetryToken += 1
+  for (const timer of focusRetryTimers) window.clearTimeout(timer)
+  focusRetryTimers = []
+}
+
+/** 唤出 / 窗口获得焦点后补几次输入焦点：壳激活晚于 UI 的第一次 focus */
+function focusSearchAfterShow(): void {
+  cancelFocusRetries()
+  const token = focusRetryToken
+  const tryFocus = (): void => {
+    if (token !== focusRetryToken) return
+    if (windowHidden.value || ui.inPluginView || ui.actionsOpen || ui.detailOpen) return
+    searchBox.value?.focus()
+  }
+  tryFocus()
+  for (const delay of [80, 180, 320, 600]) {
+    focusRetryTimers.push(window.setTimeout(tryFocus, delay))
+  }
+}
+
 /** 任意按键 / 点击：取消本次揭示，重新计时（鼠标移动、悬停不算） */
 function noteActivity(): void {
   if (ui.inPluginView) return
@@ -398,9 +435,11 @@ function noteActivity(): void {
   scheduleReveal()
 }
 
-/** 系统窗口投影只属于展开态（折叠态是透明无壳；投影会沿 720×64 画黑边） */
+/** 窗口装饰只属于展开态（折叠态是透明无壳、固定 64px） */
 function syncWindowChrome(): void {
   void api.setWindowShadow(!isCollapsed.value).catch(() => undefined)
+  // 宿主搜索态固定（720 宽 + 内容高度），只有插件页开放原生缩放
+  void api.setWindowResizable(ui.inPluginView).catch(() => undefined)
 }
 
 /**
@@ -417,6 +456,8 @@ function setExpanded(value: boolean): void {
     scopeHint.value = ''
     syncWindowChrome()
     setWindowHeight(COLLAPSED_HEIGHT, { force: true, durationMs: 220, animateLarge: true })
+    // 收起后只剩搜索框：焦点交还输入，接着就能直接打字
+    searchBox.value?.focus()
     return
   }
   ui.setExpanded(true)
@@ -430,23 +471,26 @@ function setExpanded(value: boolean): void {
   setWindowHeight(desiredHeight.value, { durationMs: 220, animateLarge: true })
 }
 
-function toggleExpanded(): void {
-  setExpanded(!ui.expanded)
-}
-
-/** 点击胶囊（不是里面的按钮）：展开面板，焦点留在输入框 */
+/** 点击胶囊（不是里面的按钮）：展开面板并把焦点交还输入框（已展开时也要回到输入） */
 function onSearchActivate(): void {
   scopeHint.value = ''
   setExpanded(true)
+  searchBox.value?.focus()
 }
 
 /**
- * 固定插件圆钮：打开该插件的第一个可搜索 view 命令（与结果网格里的插件入口同一条路径）。
- * 没有 view 命令的搜索型插件（应用启动器 / 文件搜索）把焦点带回搜索框，用其命令占位提示下一步。
+ * 搜索行圆钮：已固定项直接执行（与网格里点固定项同一条路径）；
+ * 没有固定项时的回退插件入口则打开该插件第一个可搜索 view 命令，
+ * 搜索型插件（应用启动器 / 文件搜索）把焦点带回搜索框，用其命令占位提示下一步。
  */
 async function openShortcut(shortcut: ShortcutView): Promise<void> {
+  keyboardNav.value = false
   if (shortcut.unavailable) {
     ui.showToast(shortcut.reason ?? '该插件当前不可用')
+    return
+  }
+  if (shortcut.result) {
+    await executeResult(shortcut.result)
     return
   }
   const plugin = data.plugins.find((item) => item.id === shortcut.id)
@@ -469,6 +513,8 @@ async function openShortcut(shortcut: ShortcutView): Promise<void> {
 
 /** 失焦 / 点击窗口任意处：动作事件（圆钮内部已 stopPropagation，不会走到这里） */
 function onWindowPointerDown(): void {
+  keyboardNav.value = false
+  cancelFocusRetries()
   noteActivity()
 }
 
@@ -486,6 +532,8 @@ onMounted(async () => {
   window.addEventListener('resize', onWindowResize)
   window.addEventListener('focus', clearHiddenByFocus)
   window.addEventListener('pointerdown', onWindowPointerDown)
+  window.addEventListener('pointermove', onPanelPointerMove)
+  window.addEventListener('pointerup', onPanelPointerUp)
   measure()
   // 挂载时也应用一次：UI 可能刚重载（内核重启 / 手动刷新），而窗口尺寸还停在上一次的模式上
   // （`inPluginView` 此刻必然是空的，所以这里应用的就是宿主态该有的尺寸）。
@@ -524,6 +572,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('focus', clearHiddenByFocus)
   window.removeEventListener('pointerdown', onWindowPointerDown)
+  window.removeEventListener('pointermove', onPanelPointerMove)
+  window.removeEventListener('pointerup', onPanelPointerUp)
 })
 
 function measure(): void {
@@ -640,16 +690,26 @@ async function flushGeometry(key: string): Promise<void> {
 
 /**
  * 应用某个窗口态该有的几何。
- *  - 有尺寸记忆 ⇒ 用 `setWindowBounds`（宽高一起）并保持"用户接管"状态；
- *  - 没尺寸记忆 ⇒ 清掉接管状态、用 `setHeight` 回到内容自适应。
+ *  - 宿主（搜索态）固定在屏幕中间、尺寸随折叠/展开与内容走：只在从插件页回来时恢复
+ *    「上次居中的位置」，不读尺寸记忆；
+ *  - 插件页有尺寸记忆 ⇒ 用 `setWindowBounds`（宽高一起）并保持"用户接管"状态；
+ *    没尺寸记忆 ⇒ 清掉接管状态、用 `setHeight` 回到内容自适应。
  *
- * `includePosition` 只在**切换窗口态**时为 true：唤出时位置由壳裁决（窗口中心还在鼠标所在屏
- * 就保持原位、换屏了才居中）—— UI 此刻再设一次位置会把壳的裁决覆盖掉（跨屏唤出又跳回旧位置）。
+ * `includePosition` 只在**切换窗口态**时为 true：唤出时位置由壳裁决（宿主固定居中），
+ * UI 此刻再设一次位置会把壳的裁决覆盖掉。
  */
 function applyGeometry(key: string, includePosition: boolean): void {
   const geometry = lookupGeometry(key)
   const position =
     includePosition && geometry?.x != null && geometry?.y != null ? { x: geometry.x, y: geometry.y } : null
+  if (key === 'host') {
+    if (position) void api.setWindowBounds(position).catch(() => undefined)
+    if (includePosition) {
+      manualResized.value = false
+      setWindowHeight(ui.expanded ? desiredHeight.value : COLLAPSED_HEIGHT, { immediate: true, force: true })
+    }
+    return
+  }
   if (geometry?.width && geometry?.height) {
     manualResized.value = true
     void api
@@ -701,19 +761,46 @@ async function resetWindowSize(): Promise<void> {
 }
 
 /**
- * 按住面板拖动窗口（无边框窗口没有系统标题栏）。
+ * 鼠标手势：宿主搜索态固定在屏幕中间 —— 胶囊只认「点击」（展开 / 聚焦），
+ * 不搬窗口；插件页仍可按住顶缘 / 自绘标题栏移动窗口（iframe 内的按下由 plugin-api 处理）。
  *
- * 触发面由 `data-drag-region` 收口：搜索栏那一行（搜索框 / 按钮除外）与顶缘热区；
- * 结果网格、详情面板、菜单都**不**参与 —— 那里每一次 mousedown 都有正经用途
- * （选中、拖拽固定项、点空白回搜索框），把整块面板变成拖拽区会毁掉它们。
+ * 结果网格、详情面板、菜单都**不**参与任何窗口手势 —— 那里每一次 mousedown 都有正经用途
+ * （选中、拖拽固定项、点空白回搜索框）。
  */
+const CLICK_SLOP = 4
+let capsulePress: { x: number; y: number } | null = null
+
 function onPanelMouseDown(event: MouseEvent): void {
   if (event.button !== 0) return
   const target = event.target as HTMLElement | null
-  if (!target || !target.closest('[data-drag-region]')) return
-  if (target.closest('input, textarea, button, a, select, [contenteditable="true"]')) return
-  event.preventDefault()
-  void api.startWindowDrag().catch(() => undefined)
+  if (!target) return
+  if (ui.inPluginView) {
+    if (!target.closest('[data-drag-region]')) return
+    if (target.closest('input, textarea, button, a, select, [contenteditable="true"]')) return
+    event.preventDefault()
+    void api.startWindowDrag().catch(() => undefined)
+    return
+  }
+  if (target.closest('button, a, select, textarea, [contenteditable="true"]')) return
+  if (!target.closest('.search')) return
+  capsulePress = { x: event.clientX, y: event.clientY }
+  // 输入框上不 preventDefault：光标 / 焦点照常落下
+  if (!target.closest('input')) event.preventDefault()
+}
+
+function onPanelPointerMove(event: PointerEvent): void {
+  const press = capsulePress
+  if (!press) return
+  // 移动超过阈值就不是点击了（文本选择 / 误触），松开不再展开
+  if (Math.abs(event.clientX - press.x) >= CLICK_SLOP || Math.abs(event.clientY - press.y) >= CLICK_SLOP) {
+    capsulePress = null
+  }
+}
+
+function onPanelPointerUp(): void {
+  const press = capsulePress
+  capsulePress = null
+  if (press) onSearchActivate()
 }
 
 // 外观三项都要盯住：设置页改主题色 / 密度后内核会广播 `config/changed`，
@@ -737,6 +824,19 @@ watch(
       return
     }
     // 清空后保持展开（输入法上屏时不抖动）；空闲 800ms 可再次揭示
+    scheduleReveal()
+  },
+)
+
+/** 展开态收起揭示组（键盘 ⌘↓ 等不经过指针活动，也要立刻退场）；收起后重新计时 */
+watch(
+  () => ui.expanded,
+  (expanded) => {
+    if (expanded) {
+      cancelReveal()
+      revealed.value = false
+      return
+    }
     scheduleReveal()
   },
 )
@@ -866,6 +966,7 @@ function handleKernelEvent(event: string, payload: unknown): void {
 
 // ── 键盘 ─────────────────────────────────────────────────────
 function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Tab') keyboardNav.value = true
   if (ui.inPluginView) {
     if (matchChord(event, 'Escape') || matchChord(event, 'Mod+W')) {
       event.preventDefault()
@@ -895,6 +996,18 @@ function onKeydown(event: KeyboardEvent): void {
 
   // 焦点在按钮 / 链接上：Enter / Space 交给控件自己（别再被下方的「执行结果」抢走）
   if ((event.key === 'Enter' || event.key === ' ') && target?.closest('button, a, [role="button"]')) return
+
+  // 网格里方向键 / 点击后焦点可能不在输入框：直接打字符就把焦点交还搜索框（不拦截这次输入）
+  if (
+    event.key.length === 1 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.isComposing &&
+    !target?.closest('input, textarea, [contenteditable="true"]')
+  ) {
+    searchBox.value?.focus()
+  }
 
   if (matchChord(event, 'Mod+ArrowDown')) {
     event.preventDefault()
@@ -929,7 +1042,7 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
   if (matchChord(event, 'Tab')) {
-    // 折叠态 / 搜索行内：让原生 Tab 顺序走（输入框 → disclosure → 圆钮 → 设置）
+    // 折叠态 / 搜索行内：让原生 Tab 顺序走（输入框 → 圆钮 → 设置）
     if (!ui.expanded || target?.closest('.search-row')) return
     event.preventDefault()
     ui.selected = moveItem(rows.value, ui.selected, event.shiftKey ? -1 : 1)
@@ -995,7 +1108,11 @@ function openActionsFromKeyboard(): void {
 // ── 执行 ─────────────────────────────────────────────────────
 async function activate(index: number): Promise<void> {
   const result = items.value[index]
-  if (!result) return
+  if (result) await executeResult(result)
+}
+
+/** 网格点击与搜索行圆钮共用：执行一个结果项并刷新历史 / 固定 */
+async function executeResult(result: RankedResult): Promise<void> {
   if (result.stale) {
     ui.showToast('该插件已不可用')
     return
@@ -1067,6 +1184,7 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
  * 表现就是"回来了但键盘打不进字，还得用鼠标点一下"。
  */
 async function leavePluginView(): Promise<void> {
+  keyboardNav.value = false
   ui.closePluginView()
   // 插件页返回 = 回到展开态（保留收起前的查询与选中项，DESIGN §16.4）
   ui.setExpanded(true)
@@ -1077,6 +1195,7 @@ async function leavePluginView(): Promise<void> {
 }
 
 async function openSettings(): Promise<void> {
+  keyboardNav.value = false
   try {
     const res = await api.invoke('internal-settings:settings')
     handleResult(res.result)
@@ -1239,8 +1358,8 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
     :class="{ 'is-window-hidden': windowHidden, 'is-collapsed': isCollapsed }"
     @mousedown="onPanelMouseDown"
   >
-    <!-- 顶缘拖拽热区：搜索栏上方那几像素空白，专门用来"按住搬窗口"（无边框窗口没有标题栏） -->
-    <div class="drag-strip" data-drag-region />
+    <!-- 顶缘拖拽热区：插件页按住搬窗口（宿主搜索态固定在屏幕中间，不参与） -->
+    <div v-if="ui.inPluginView" class="drag-strip" data-drag-region />
 
     <!-- 插件视图 -->
     <template v-if="ui.inPluginView && ui.pluginView">
@@ -1269,13 +1388,12 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
         :busy="data.searching"
         :expanded="ui.expanded"
         :revealed="revealed"
+        :keyboard-nav="keyboardNav"
         :shortcuts="shortcuts"
         :placeholder="scopeHint || undefined"
         @update:model-value="ui.setQuery"
         @settings="openSettings"
-        @toggle-expand="toggleExpanded"
         @open-shortcut="openShortcut"
-        @activate="onSearchActivate"
       />
       <Transition name="motion-panel" :duration="{ enter: 220, leave: 140 }">
         <div v-if="ui.expanded" class="launcher-panel flex flex-1 min-h-0 flex-col">
@@ -1362,7 +1480,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
     </Transition>
 
     <!-- 四边 / 四角的缩放把手（无边框窗口没有系统边框可抓）；折叠态固定 64px，不开放缩放 -->
-    <WindowResizeHandles v-if="ui.expanded || ui.inPluginView" @resize-start="onResizeStart" />
+    <WindowResizeHandles v-if="ui.inPluginView" @resize-start="onResizeStart" />
   </div>
 </template>
 

@@ -18,15 +18,16 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'settings'): void
-  (e: 'toggle-expand'): void
   (e: 'open-shortcut', shortcut: ShortcutView): void
 }>()
 
 const input = ref<HTMLInputElement | null>(null)
 /** 输入框本身是否持有焦点：Tab 到胶囊里的按钮时，环该落在按钮上，不是整条胶囊 */
 const inputFocused = ref(false)
-const shortcuts = computed(() => props.shortcuts ?? [])
-const placeholderText = computed(() => props.placeholder || '聚焦搜索')
+/** 结果面板展开时圆钮退场，只保留右上角设置钮 */
+const shortcuts = computed(() => (props.expanded ? [] : (props.shortcuts ?? [])))
+const clusterOpen = computed(() => Boolean(props.expanded) || Boolean(props.revealed))
+const placeholderText = computed(() => props.placeholder || '要打开什么？')
 const showClear = computed(() => props.modelValue.length > 0 && !props.busy)
 
 /** 揭示组宽度：圆钮 40 × n + 间距 8 × (n-1)，插件组与设置之间再留 8（0 个插件时不插） */
@@ -76,7 +77,7 @@ defineExpose({ focus, input })
         :value="modelValue"
         :placeholder="placeholderText"
         class="search-input"
-        aria-label="聚焦搜索"
+        aria-label="搜索"
         spellcheck="false"
         autocomplete="off"
         autocapitalize="off"
@@ -88,25 +89,15 @@ defineExpose({ focus, input })
         <IconGlyph name="x" :size="13" />
       </button>
       <span v-if="busy" class="search-busy" aria-hidden="true"><IconGlyph name="loader" :size="16" /></span>
-      <button
-        type="button"
-        class="search-disclosure"
-        :aria-expanded="expanded ? 'true' : 'false'"
-        :aria-label="expanded ? '收起面板' : '展开面板'"
-        :title="expanded ? '收起面板 ⌘↑' : '展开面板 ⌘↓'"
-        @click="emit('toggle-expand')"
-      >
-        <IconGlyph :name="expanded ? 'chevron-up' : 'chevron-down'" :size="14" />
-      </button>
     </div>
 
     <!-- 空闲揭示组：固定插件圆钮 + 设置圆钮，全部 40px 等大（DESIGN §15 / §16.8） -->
     <div
       class="pin-cluster"
-      :class="{ 'is-revealed': revealed }"
+      :class="{ 'is-revealed': clusterOpen }"
       :style="{ '--cluster-width': clusterWidth + 'px' }"
       role="group"
-      aria-label="固定插件快捷入口"
+      :aria-label="expanded ? '设置' : '固定快捷入口'"
     >
       <div class="pin-cluster-inner">
         <button
@@ -121,7 +112,7 @@ defineExpose({ focus, input })
           @pointerdown.stop
           @click="emit('open-shortcut', shortcut)"
         >
-          <IconGlyph :name="shortcut.icon" :size="20" />
+          <IconGlyph :name="shortcut.icon ?? 'app-window'" :size="shortcut.result ? 24 : 20" />
           <span v-if="shortcut.unavailable" class="pin-slash" aria-hidden="true" />
         </button>
         <button
@@ -185,11 +176,11 @@ defineExpose({ focus, input })
   outline-offset: var(--cx-focus-offset, 2px);
 }
 
-/* 折叠态无壳：组件级玻璃 + 组件级投影（DESIGN §16.9） */
+/* 折叠态无壳：组件级实心表面 + 组件级投影（DESIGN §16.9）。
+   不用 backdrop-filter：透明窗口里 WKWebView 要等一次重绘才开始采样，
+   唤出后会「先实底、后变玻璃」闪一下；实心表面第一帧就是最终样子。 */
 .search.is-collapsed {
-  background: rgba(255, 255, 255, 0.07);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  background: #1c1c1e;
   border-color: rgba(255, 255, 255, 0.14);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.32),
@@ -200,9 +191,9 @@ defineExpose({ focus, input })
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-/* 亮色下壁纸本来就亮：白色玻璃要更实、投影要更轻，否则胶囊边缘会拖出一圈脏灰 */
+/* 亮色：纯白胶囊 + 发丝描边，靠轻投影定形 */
 :global([data-theme='light'] .search.is-collapsed) {
-  background: rgba(255, 255, 255, 0.66);
+  background: #ffffff;
   border-color: rgba(0, 0, 0, 0.1);
   box-shadow:
     0 10px 26px rgba(0, 0, 0, 0.12),
@@ -284,34 +275,6 @@ defineExpose({ focus, input })
   }
 }
 
-/* 胶囊内右端的展开 / 收起 disclosure：28px，随胶囊右缘移动 */
-.search-disclosure {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--cx-text-secondary);
-  transition:
-    background-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
-    color var(--cx-dur-fast, 140ms) var(--cx-ease-standard);
-}
-
-.search-disclosure:hover {
-  background: var(--cx-control-hover);
-  color: var(--cx-text-primary);
-}
-
-.search-disclosure:focus-visible {
-  outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
-  outline-offset: var(--cx-focus-offset, 2px);
-}
-
 /* ── 揭示组：宽度 0 → 实际宽度，溢出裁切，不换行 ───────────── */
 .pin-cluster {
   flex: none;
@@ -342,7 +305,7 @@ defineExpose({ focus, input })
   margin-left: var(--cx-space-3, 12px);
 }
 
-/* ── 40px 圆钮：展开态平面底；折叠态组件级玻璃（DESIGN §15.2 / §16.9）── */
+/* ── 40px 圆钮：展开态平面底；折叠态实心 chip（DESIGN §15.2 / §16.9）── */
 .pin-btn {
   position: relative;
   flex: none;
@@ -426,49 +389,46 @@ defineExpose({ focus, input })
   color: var(--cx-text-tertiary);
 }
 
-/* 折叠态无壳：胶囊是玻璃时，圆钮也必须是玻璃（选择器跟随 .search 的状态没有父子关系，
-   所以用 :has 不可靠 —— 由 App 在根节点挂 data-collapsed，统一从这里覆盖） */
+/* 折叠态无壳：圆钮与胶囊同为实心表面（暗色下圆钮比胶囊抬升一级）。
+   选择器跟随 .search 的状态没有父子关系，所以用 :has 不可靠 ——
+   由 App 在根节点挂 .shell.is-collapsed，统一从这里覆盖。 */
 :global(.shell.is-collapsed .pin-btn) {
-  background: rgba(255, 255, 255, 0.11);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  backdrop-filter: blur(16px) saturate(160%);
+  background: #2c2c2e;
   border-color: rgba(255, 255, 255, 0.16);
   color: rgba(255, 255, 255, 0.78);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
 }
 
 :global(.shell.is-collapsed .pin-btn:hover) {
-  background: rgba(255, 255, 255, 0.15);
+  background: #3a3a3c;
   border-color: rgba(255, 255, 255, 0.24);
   color: rgba(255, 255, 255, 0.96);
 }
 
 :global(.shell.is-collapsed .pin-btn:active) {
-  background: rgba(255, 255, 255, 0.2);
+  background: #464648;
 }
 
 :global(.shell.is-collapsed .settings-btn) {
   color: rgba(255, 255, 255, 0.62);
 }
 
-/* 亮色折叠态圆钮：近乎实白的小 chip + 发丝描边。
-   半透明底会把自身投影透进圆内、并在 8px 间隙里连成灰带（白底尤其脏），
-   所以亮色下不用宽投影，只留 1px 落影 + 描边定形。 */
+/* 亮色折叠态圆钮：实白 chip + 发丝描边 + 1px 落影（实心底不用宽投影） */
 :global([data-theme='light'] .shell.is-collapsed .pin-btn) {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(0, 0, 0, 0.09);
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.1);
   color: var(--cx-text-secondary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :global([data-theme='light'] .shell.is-collapsed .pin-btn:hover) {
-  background: rgba(255, 255, 255, 0.98);
+  background: #f2f2f5;
   border-color: rgba(0, 0, 0, 0.16);
   color: var(--cx-text-primary);
 }
 
 :global([data-theme='light'] .shell.is-collapsed .pin-btn:active) {
-  background: #ffffff;
+  background: #e8e8ec;
 }
 
 :global([data-theme='light'] .shell.is-collapsed .settings-btn) {
