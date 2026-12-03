@@ -2,6 +2,13 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.14] - 2026-12-03
+
+### Changed
+
+- 新增 window.setResizable 转发；移除宿主窗口跨重启的 window.restoreBounds。
+- config.pinnedShortcuts 上限收到 4，且只在没有任何固定项时作为圆钮的回退来源。
+
 ## [0.1.13] - 2026-12-02
 
 ### Changed
