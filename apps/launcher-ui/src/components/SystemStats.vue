@@ -138,8 +138,7 @@ function formatBytes(bytes: number): string {
     </div>
 
     <Transition name="motion-menu" :duration="{ enter: 140, leave: 90 }">
-      <!-- @mousedown.stop：面板落在搜索栏这一行里（父级是 data-drag-region），
-           不拦住的话按住面板会变成"拖窗口"——表格里的文字就没法选了 -->
+      <!-- @mousedown.stop：面板与搜索行重叠，拦住按下不让它参与行内点击 / 聚焦 -->
       <div v-if="open" class="stats-anchor" :class="{ up: placement === 'up' }" role="tooltip" aria-hidden="true" @mousedown.stop>
         <div class="stats-panel">
           <div class="stats-head">
@@ -229,7 +228,7 @@ function formatBytes(bytes: number): string {
   border: 0;
   color: var(--cx-text-tertiary);
   background: transparent;
-  font-size: var(--cx-text-micro);
+  font-size: var(--cx-text-section);
   font-family: var(--cx-font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -315,7 +314,6 @@ function formatBytes(bytes: number): string {
 .stats-caption {
   margin: 8px 0 2px;
   font-size: 10.5px;
-  letter-spacing: 0.06em;
   color: var(--fg-muted);
 }
 
@@ -337,7 +335,6 @@ function formatBytes(bytes: number): string {
   border-bottom: 1px solid var(--border);
   font-size: 10.5px;
   font-weight: 400;
-  letter-spacing: 0.04em;
   color: var(--fg-muted);
 }
 

@@ -117,7 +117,7 @@ const nameStyle = computed(() => {
     </span>
     <span class="grid-name" :style="nameStyle">
       <template v-for="(seg, i) in segments" :key="i">
-        <mark v-if="seg.hit" class="bg-transparent font-semibold text-[var(--cx-accent-ink)]">{{ seg.text }}</mark>
+        <mark v-if="seg.hit" class="bg-transparent font-semibold">{{ seg.text }}</mark>
         <span v-else>{{ seg.text }}</span>
       </template>
     </span>

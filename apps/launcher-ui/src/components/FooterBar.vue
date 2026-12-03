@@ -33,7 +33,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="footer-bar flex items-center gap-3 px-3 h-[32px] text-[10.5px] text-[var(--cx-text-tertiary)]">
+  <div class="footer-bar flex items-center gap-3 px-3 h-[32px] text-[11px] text-[var(--cx-text-tertiary)]">
     <!-- 退出入口：与插件自己的按钮之间留一道竖线，别让「返回」混进主要动作里被误点 -->
     <template v-if="back">
       <div class="flex items-center gap-1.5">
