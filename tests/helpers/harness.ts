@@ -56,8 +56,8 @@ export interface HarnessOptions {
    */
   seed?: (dataRoot: string) => Promise<void>
   /**
-   * 从内核**启动**（而非就绪）就开记壳侧调用：装配期的推送（如 `window.restoreBounds`）
-   * 也要断言时用。默认关 —— 装配期的 tray.setMenu / hotkey.register 不该混进断言。
+   * 从内核**启动**（而非就绪）就开记壳侧调用：装配期的推送 / 请求也要断言时用。
+   * 默认关 —— 装配期的 tray.setMenu / hotkey.register 不该混进断言。
    */
   recordFromBoot?: boolean
 }
@@ -274,8 +274,6 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
         sent.push(message.method)
         calls.push({ method: message.method, params: message.params ?? {} })
       }
-      // 内核启动时的跨重启恢复是**通知**（无 id）：假壳照做 —— 当成新的「当前几何」
-      if (message.method === 'window.restoreBounds') applyBounds(message.params ?? {})
       // 壳必须应答，否则内核要等满超时；返回值够测试用即可
       if (message.id !== undefined) {
         const result =

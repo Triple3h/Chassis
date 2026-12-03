@@ -1,18 +1,15 @@
 /**
  * 窗口几何记忆（requirements §3.1「窗口几何记忆」/ architecture D20）。
  *
- * 守五件事：
- *  - **清洗**：记忆值要落盘、下次唤出直接拿来设窗口 —— 半个坐标 / 迷你尺寸 / 非法键
+ * 守四件事：
+ *  - **清洗**：插件页的记忆值要落盘、下次进插件页直接拿来设窗口 —— 半个坐标 / 迷你尺寸 / 非法键
  *    必须在入口被丢掉（留一个脏数字 ⇒ 下次唤出窗口跑到屏幕外，而用户不知道为什么）；
  *    （纯函数侧由 `apps/kernel/src/config.rs` 的单测覆盖；这里守它经 HTTP 的落盘行为）
  *  - **按窗口态分开记**：`host` / `plugin:<id>` 互不干扰（patchConfig 是浅合并，
  *    UI 每次写回都得把整个对象给全；少给一个键 = 把别的窗口态的记忆悄悄抹掉）；
  *  - **只记合法的一半**：只拖过窗口 ⇒ 「只有位置」也是合法记忆（不能因为没尺寸就整项丢）；
- *  - **先钳制再转发**：UI 算错时不能把窗口拉成 5 像素高 —— 发给壳的必须是钳制后的值；
- *  - **启动恢复**：config 里的宿主几何要真的推给壳（跨重启恢复的入口）。
+ *  - **先钳制再转发**：UI 算错时不能把窗口拉成 5 像素高 —— 发给壳的必须是钳制后的值。
  */
-import fsp from 'node:fs/promises'
-import path from 'node:path'
 import { assert, assertEqual, run, test } from '../helpers/assert'
 import { createHarness } from '../helpers/harness'
 
@@ -118,37 +115,21 @@ test('/api/window/setBounds：半个坐标 / 空请求直接拒绝，绝不转�
   )
 })
 
-/**
- * 跨重启恢复：内核启动时把**宿主态**（启动后 UI 的第一步就是它）的记忆推给壳
- * （`window.restoreBounds`，通知）。壳只在窗口隐藏时应用 —— 这条用例守的是
- * 「推了、推的值对」，应用与否归壳（真窗口才有意义）。
- */
-test('启动恢复：config 里的宿主几何要推给壳（window.restoreBounds）', async () => {
-  const seeded = await createHarness({
-    label: 'window-bounds-restore',
-    fakeShell: true,
-    recordFromBoot: true,
-    seed: async (dataRoot) => {
-      await fsp.writeFile(
-        path.join(dataRoot, 'config.json'),
-        JSON.stringify({ version: 1, windowBounds: { host: { x: 150, y: 90, width: 900, height: 700 } } }),
-      )
-    },
+test('/api/window/resizable：折叠态关掉原生缩放要转发给壳', async () => {
+  shell.calls.length = 0
+  const res = await h.api<{ ok: boolean; enabled?: boolean }>('/api/window/resizable', {
+    method: 'POST',
+    body: JSON.stringify({ enabled: false }),
   })
-  try {
-    const seededShell = seeded.shell
-    if (!seededShell) throw new Error('fakeShell 未启用')
-    const call = seededShell.calls.find((item) => item.method === 'window.restoreBounds')
-    assert(
-      call !== undefined,
-      `内核必须把宿主几何推给壳：${seededShell.calls.map((item) => item.method).join(', ')}`,
-    )
-    assertEqual(call?.params.x, 150, '推的是宿主态记下的位置')
-    assertEqual(call?.params.height, 700, '尺寸一起恢复（跨重启后不用等 UI 再设一遍）')
-    assertEqual(seededShell.bounds.x, 150, '假壳应当把它当成当前窗口几何')
-  } finally {
-    await seeded.stop()
-  }
+  assertEqual(res.ok, true)
+  const call = shell.calls.find((item) => item.method === 'window.setResizable')
+  assert(call !== undefined, '内核必须把缩放开关转发给壳')
+  assertEqual(call?.params.enabled, false, '折叠态要关掉原生缩放')
+  const bad = await h.api<{ ok: boolean; error?: { code: string } }>('/api/window/resizable', {
+    method: 'POST',
+    body: JSON.stringify({ enabled: 'no' }),
+  })
+  assertEqual(bad.ok, false, 'enabled 必须是布尔')
 })
 
 const failed = await run('窗口几何记忆')
