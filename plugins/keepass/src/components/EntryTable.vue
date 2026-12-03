@@ -57,13 +57,13 @@ function initial(title: string): string {
 
 <template>
   <section class="flex min-w-0 flex-1 flex-col">
-    <div class="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
-      <span class="truncate text-[12.5px] font-semibold">{{ scopeLabel }}</span>
+    <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
+      <span class="truncate text-ui font-semibold">{{ scopeLabel }}</span>
       <span class="launcher-chip">{{ entries.length }}</span>
       <span
         v-for="chip in filters"
         :key="chip"
-        class="launcher-chip max-w-[140px] truncate text-accentink"
+        class="launcher-chip max-w-35 truncate text-accentink"
         :title="chip"
       >
         {{ chip }}
@@ -73,11 +73,11 @@ function initial(title: string): string {
       </button>
     </div>
 
-    <div class="kdbx-grid shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-[11px] text-muted">
+    <div class="kdbx-grid shrink-0 items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
       <button
         v-for="col in columns"
         :key="col.key"
-        class="flex min-w-0 items-center gap-0.5 text-left hover:text-fg"
+        class="flex min-w-0 items-center gap-1 text-left hover:text-fg"
         :class="col.cls"
         @click="emit('sort', col.key)"
       >
@@ -103,10 +103,10 @@ function initial(title: string): string {
         v-for="(entry, index) in entries"
         v-else
         :key="entry.uuid"
-        class="kdbx-row kdbx-grid group cursor-pointer items-center gap-2 border-b border-line/60 px-3 text-[12.5px] hover:bg-hover"
+        class="kdbx-row kdbx-grid group cursor-pointer items-center gap-2 border-b border-line/60 px-3 text-ui hover:bg-hover"
         :class="[
           selectedId === entry.uuid ? 'is-selected bg-active' : index % 2 ? 'bg-panel2' : '',
-          queryActive ? 'min-h-10' : 'min-h-[32px]',
+          queryActive ? 'min-h-10' : 'min-h-8',
         ]"
         :data-entry="entry.uuid"
         role="option"
@@ -117,20 +117,20 @@ function initial(title: string): string {
       >
         <div class="kdbx-col-title flex min-w-0 items-center gap-2 py-1">
           <span
-            class="grid h-5 w-5 shrink-0 place-items-center rounded-sm border border-line bg-panel2 text-[11px] font-medium text-muted"
+            class="grid h-5 w-5 shrink-0 place-items-center rounded-sm border border-line bg-panel2 text-caption font-medium text-muted"
           >
             <UiIcon v-if="entry.icon > 0 && iconNameById(entry.icon)" :name="iconNameById(entry.icon)!" :size="12" />
             <template v-else>{{ initial(entry.title) }}</template>
           </span>
           <span class="min-w-0">
             <span class="block truncate text-fg">{{ entry.title }}</span>
-            <span v-if="queryActive" class="block truncate text-[11px] text-muted">{{ entry.groupPath }}</span>
+            <span v-if="queryActive" class="block truncate text-caption text-muted">{{ entry.groupPath }}</span>
           </span>
           <UiIcon
             v-if="entry.expires"
             name="timer"
             :size="11"
-            class="shrink-0 text-[color:var(--launcher-warn)]"
+            class="shrink-0 text-warn"
             title="已设置过期时间"
           />
         </div>

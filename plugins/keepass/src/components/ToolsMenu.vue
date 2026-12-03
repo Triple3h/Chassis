@@ -67,13 +67,13 @@ onUnmounted(() => {
     <Teleport to="body">
       <div
         v-if="open"
-        class="launcher-menu fixed z-50 min-w-[190px] py-1"
+        class="launcher-menu fixed z-50 min-w-48 py-1"
         :style="{ top: pos.top + 'px', left: pos.left + 'px' }"
       >
         <button
           v-for="item in props.items"
           :key="item.id"
-          class="launcher-menu-item flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[12.5px]"
+          class="launcher-menu-item flex w-full items-center gap-2 px-3 py-2 text-left text-ui"
           :class="item.danger ? 'text-danger' : ''"
           @click="pick(item.id)"
         >

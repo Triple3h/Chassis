@@ -1293,10 +1293,10 @@ onUnmounted(() => {
       <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line bg-panel2 text-accentink">
         <UiIcon name="key" :size="15" />
       </span>
-      <span class="text-[13px] font-semibold">密码库</span>
-      <span v-if="phase === 'unlocked'" class="launcher-chip max-w-[180px] truncate">{{ fileNameOf(vaultPath) }}</span>
+      <span class="text-body font-semibold">密码库</span>
+      <span v-if="phase === 'unlocked'" class="launcher-chip max-w-45 truncate">{{ fileNameOf(vaultPath) }}</span>
       <span v-else class="launcher-chip">KDBX 3.1 / 4.x</span>
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-2">
         <template v-if="phase === 'unlocked'">
           <div class="relative">
             <UiIcon
@@ -1307,7 +1307,7 @@ onUnmounted(() => {
             <input
               ref="searchEl"
               v-model="query"
-              class="launcher-input h-7 w-[180px] pl-7"
+              class="launcher-input h-7 w-45 pl-7"
               placeholder="搜索条目"
               spellcheck="false"
               title="语法：title: user: url: tag: group: notes: field: re:，引号支持空格"
@@ -1324,7 +1324,7 @@ onUnmounted(() => {
       </div>
     </PageHeader>
 
-    <div v-if="!inLauncher" class="shrink-0 border-b border-line bg-panel2 px-3 py-1 text-[11px] text-muted">
+    <div v-if="!inLauncher" class="shrink-0 border-b border-line bg-panel2 px-3 py-1 text-caption text-muted">
       浏览器预览：密码库文件的读写要经启动台的 script 命令，请在启动台里打开这个插件
     </div>
 
@@ -1343,7 +1343,7 @@ onUnmounted(() => {
     />
 
     <template v-else>
-      <div class="flex h-9 shrink-0 items-center gap-0.5 border-b border-line px-2">
+      <div class="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
         <button class="launcher-btn ghost" title="新建条目（⌘N）" @click="openNewEntry">
           <UiIcon name="plus" :size="13" />
         </button>
@@ -1416,7 +1416,7 @@ onUnmounted(() => {
         >
           <UiIcon name="external" :size="13" />
         </button>
-        <div class="ml-auto flex items-center gap-0.5">
+        <div class="ml-auto flex items-center gap-1">
           <ToolsMenu label="文件" :items="toolItems" @pick="onToolPick" />
           <span class="launcher-vsep" />
           <template v-if="isNarrow">
@@ -1458,7 +1458,7 @@ onUnmounted(() => {
           :root-uuid="snapshot.rootUuid"
           :root-total="entryCount"
           :query-active="!!query.trim()"
-          :class="isNarrow ? 'w-full' : 'w-[152px] shrink-0 min-[1024px]:w-[176px]'"
+          :class="isNarrow ? 'w-full' : 'w-38 shrink-0 min-[1024px]:w-44'"
           @select="selectGroup"
           @toggle="toggleCollapse"
           @drop-entry="moveEntryToGroup"
@@ -1487,7 +1487,7 @@ onUnmounted(() => {
           :readonly-group="!!scopeRecycle"
           :totp="totpView"
           :now="now"
-          class="w-[224px] shrink-0 min-[700px]:w-[264px] min-[1024px]:w-[336px]"
+          class="w-56 shrink-0 min-[700px]:w-66 min-[1024px]:w-84"
           @copy="copyValue"
           @edit="openEditEntry"
           @remove="selectedEntry && askDeleteEntry(selectedEntry)"
@@ -1582,7 +1582,7 @@ onUnmounted(() => {
     <MergeDialog v-if="dialog === 'merge'" @merge="mergeVaults" @close="dialog = null" />
 
     <UiDialog v-if="stale" title="密码库已在别处修改" size="sm" @close="stale = false">
-      <p class="text-[12px] leading-5 text-muted">
+      <p class="text-ui leading-5 text-muted">
         打开之后，磁盘上的密码库被其它程序（或另一台设备同步）改过了。为了不覆盖那些改动，本次保存已经停下。
       </p>
       <template #footer>

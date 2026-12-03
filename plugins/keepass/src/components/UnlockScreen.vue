@@ -45,20 +45,20 @@ function submit(): void {
 
 <template>
   <div class="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 py-5">
-    <div class="w-full max-w-[420px]">
+    <div class="w-full max-w-105">
       <div class="mb-4 flex flex-col items-center gap-2 text-center">
         <span class="grid h-11 w-11 place-items-center rounded-xl border border-line bg-panel2 text-accentink">
           <UiIcon name="key" :size="20" />
         </span>
-        <div class="text-[14px] font-semibold">解锁密码库</div>
-        <p class="max-w-[320px] text-[11.5px] leading-4 text-muted">
+        <div class="text-title font-semibold">解锁密码库</div>
+        <p class="max-w-80 text-caption leading-4 text-muted">
           主密码只在本机内存里用于解密，不会被保存。支持 KDBX 3.1 / 4.x。
         </p>
       </div>
 
       <form class="flex flex-col gap-2" @submit.prevent="submit">
-        <label class="text-[11.5px] text-muted" for="vault-path">密码库文件</label>
-        <div class="flex items-center gap-1.5">
+        <label class="text-caption text-muted" for="vault-path">密码库文件</label>
+        <div class="flex items-center gap-2">
           <input
             id="vault-path"
             v-model="pathDraft"
@@ -81,7 +81,7 @@ function submit(): void {
           </button>
         </div>
 
-        <label class="mt-1 text-[11.5px] text-muted" for="master-password">主密码</label>
+        <label class="mt-1 text-caption text-muted" for="master-password">主密码</label>
         <div class="relative">
           <input
             id="master-password"
@@ -102,8 +102,8 @@ function submit(): void {
           </button>
         </div>
 
-        <label class="mt-1 text-[11.5px] text-muted" for="key-file">密钥文件</label>
-        <div class="flex items-center gap-1.5">
+        <label class="mt-1 text-caption text-muted" for="key-file">密钥文件</label>
+        <div class="flex items-center gap-2">
           <input
             id="key-file"
             v-model="keyDraft"
@@ -137,10 +137,10 @@ function submit(): void {
         </button>
       </form>
 
-      <p v-if="error" class="mt-2 rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-[11.5px] leading-4 text-danger">
+      <p v-if="error" class="mt-2 rounded-md border border-line bg-panel2 px-3 py-2 text-caption leading-4 text-danger">
         {{ error }}
       </p>
-      <p class="mt-3 text-center text-[11px] text-faint">路径只保存在本机插件数据里；换库时直接改上面的路径</p>
+      <p class="mt-3 text-center text-caption text-faint">路径只保存在本机插件数据里；换库时直接改上面的路径</p>
     </div>
   </div>
 </template>

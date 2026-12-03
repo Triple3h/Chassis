@@ -123,7 +123,7 @@ function masked(value: string): string {
   <aside class="flex min-w-0 flex-col border-l border-line">
     <header class="flex shrink-0 items-start gap-2 border-b border-line px-3 py-2">
       <span
-        class="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-panel2 text-[13px] font-semibold text-accentink"
+        class="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-panel2 text-body font-semibold text-accentink"
       >
         <UiIcon v-if="!entry" name="folder" :size="14" />
         <UiIcon v-else-if="entry.icon > 0 && iconNameById(entry.icon)" :name="iconNameById(entry.icon)!" :size="15" />
@@ -131,7 +131,7 @@ function masked(value: string): string {
       </span>
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-1">
-          <h2 class="min-w-0 flex-1 truncate text-[13px] font-semibold">{{ entry ? entry.title : groupTitle }}</h2>
+          <h2 class="min-w-0 flex-1 truncate text-body font-semibold">{{ entry ? entry.title : groupTitle }}</h2>
           <template v-if="entry">
             <button
               v-if="entry.historyCount > 0"
@@ -149,7 +149,7 @@ function masked(value: string): string {
             </button>
           </template>
         </div>
-        <div class="mt-0.5 flex min-w-0 items-center gap-0.5 text-[11.5px] text-muted">
+        <div class="mt-1 flex min-w-0 items-center gap-1 text-caption text-muted">
           <template v-if="entry">
             <template v-for="(part, index) in breadcrumb" :key="index">
               <UiIcon v-if="index" name="chevron-right" :size="10" class="shrink-0 text-faint" />
@@ -162,19 +162,19 @@ function masked(value: string): string {
     </header>
 
     <div v-if="entry" class="kdbx-pane px-3 py-2">
-      <div v-if="totp" class="mb-2 rounded-lg border border-line bg-panel2 px-2.5 py-1.5">
+      <div v-if="totp" class="mb-2 rounded-lg border border-line bg-panel2 px-3 py-2">
         <div class="flex items-center gap-2">
           <UiIcon name="timer" :size="14" class="shrink-0 text-accentink" />
           <button
-            class="kdbx-code text-[19px] font-semibold leading-6"
+            class="kdbx-code text-hero font-semibold leading-6"
             title="点击复制"
             @click="emit('copy', totp.code, '验证码', true)"
           >
             {{ formattedTotp }}
           </button>
-          <span class="ml-auto text-[11px] tabular-nums text-muted">{{ totp.secondsLeft }} 秒</span>
+          <span class="ml-auto text-caption tabular-nums text-muted">{{ totp.secondsLeft }} 秒</span>
         </div>
-        <div class="mt-1 h-[3px] overflow-hidden rounded-full bg-line">
+        <div class="mt-1 h-1 overflow-hidden rounded-full bg-line">
           <div class="h-full rounded-full bg-accent" :style="{ width: totpPercent + '%' }" />
         </div>
       </div>
@@ -192,10 +192,10 @@ function masked(value: string): string {
       </div>
 
       <div class="border-t border-line">
-        <div v-for="row in rows" :key="row.key" class="group/field flex items-center gap-1 border-b border-line py-1.5">
-          <span class="w-[52px] shrink-0 truncate text-[11px] text-muted">{{ row.label }}</span>
+        <div v-for="row in rows" :key="row.key" class="group/field flex items-center gap-1 border-b border-line py-2">
+          <span class="w-13 shrink-0 truncate text-caption text-muted">{{ row.label }}</span>
           <span
-            class="min-w-0 flex-1 truncate text-[12.5px]"
+            class="min-w-0 flex-1 truncate text-ui"
             :class="row.secret && !isRevealed(row.key) ? 'kdbx-mask text-muted' : ''"
           >
             {{ row.secret && !isRevealed(row.key) ? masked(row.value) : row.value }}
@@ -220,16 +220,16 @@ function masked(value: string): string {
       </div>
 
       <div v-if="entry.attachments.length" class="mt-2">
-        <div class="text-[11px] text-muted">附件</div>
+        <div class="text-caption text-muted">附件</div>
         <div class="mt-1 border-t border-line">
           <div
             v-for="item in entry.attachments"
             :key="item.name"
-            class="flex items-center gap-1.5 border-b border-line py-1.5 text-[12.5px]"
+            class="flex items-center gap-2 border-b border-line py-2 text-ui"
           >
             <UiIcon name="file" :size="12" class="shrink-0 text-muted" />
             <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
-            <span class="shrink-0 text-[11px] text-faint">{{ formatBytes(item.size) }}</span>
+            <span class="shrink-0 text-caption text-faint">{{ formatBytes(item.size) }}</span>
             <button class="launcher-btn ghost" title="导出附件" @click="emit('export-attachment', item.name)">
               <UiIcon name="download" :size="12" />
             </button>
@@ -237,7 +237,7 @@ function masked(value: string): string {
         </div>
       </div>
 
-      <div v-if="entry.expires && entry.expiryTime" class="mt-3 flex items-center gap-1.5 text-[11px]">
+      <div v-if="entry.expires && entry.expiryTime" class="mt-3 flex items-center gap-2 text-caption">
         <UiIcon name="timer" :size="12" :class="expired ? 'text-danger' : 'text-muted'" />
         <span :class="expired ? 'text-danger' : 'text-muted'">
           {{ expired ? '已过期' : '过期时间' }} · {{ expiryText }}
@@ -245,11 +245,11 @@ function masked(value: string): string {
       </div>
 
       <div v-if="entry.notes" class="mt-3">
-        <div class="text-[11px] text-muted">备注</div>
-        <p class="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-5">{{ entry.notes }}</p>
+        <div class="text-caption text-muted">备注</div>
+        <p class="mt-1 whitespace-pre-wrap break-words text-ui leading-5">{{ entry.notes }}</p>
       </div>
 
-      <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+      <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted">
         <span class="whitespace-nowrap">修改于 {{ updatedText }}</span>
         <span class="whitespace-nowrap">创建于 {{ createdText }}</span>
         <button
@@ -272,10 +272,10 @@ function masked(value: string): string {
 
     <div v-else class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
       <UiIcon name="folder" :size="24" class="text-faint" />
-      <div class="text-[13px] font-medium">{{ groupTitle }}</div>
-      <div class="max-w-full truncate text-[11.5px] text-muted">{{ group?.path ?? '' }}</div>
-      <div class="text-[11px] text-muted">{{ group?.total ?? 0 }} 个条目</div>
-      <div class="mt-1 flex items-center gap-1.5">
+      <div class="text-body font-medium">{{ groupTitle }}</div>
+      <div class="max-w-full truncate text-caption text-muted">{{ group?.path ?? '' }}</div>
+      <div class="text-caption text-muted">{{ group?.total ?? 0 }} 个条目</div>
+      <div class="mt-1 flex items-center gap-2">
         <button v-if="!readonlyGroup" class="launcher-btn primary" @click="emit('new-entry')">在此新建条目</button>
         <template v-if="!isRootGroup && !readonlyGroup">
           <button class="launcher-btn" @click="emit('rename-group')">重命名</button>

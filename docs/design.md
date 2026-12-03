@@ -5,9 +5,12 @@
 读者：改插件页 / 共享 UI 的人。令牌定义在 `packages/ui/styles/theme.css`，动效见 `docs/motion.md`，
 材质与窗口规则以 `docs/motion.md` §4 为准。本文件只记「怎么用」，不重复令牌表。
 
-首个按本文件收敛的页面：`plugins/internal-store`（底座更新页，2026-12-03）。
+已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）。
+下一批按命中数：`plugins/host-manager`（69 处 R2）。
 
-## 1. 目标页数字表（从修完的代码取）
+## 1. 已收敛页面数字表（从修完的代码取）
+
+### 1.1 internal-store
 
 | 维度 | 取值 | 用途 |
 |---|---|---|
@@ -24,6 +27,23 @@
 | 控件高 | `h-7` 28px | 页面内所有按钮 |
 | 版本列 | 当前版本固定 `w-14`（56px）+ `tabular-nums` | 「当前 → 最新」的箭头跨行对齐 |
 | 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.2 keepass（15 个文件，152 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题、条目名、详情标题 |
+| 字阶 | `text-ui` 12.5px | 按钮、表头、工具条、作用域标题 |
+| 字阶 | `text-caption` 11.5px | 标签、计数、元信息、脚注、chip |
+| 展示档 | `text-title` 14px / `text-hero` 19px | 解锁页标题 / 报告数字、详情口令 |
+| 同屏正文档 | **3 档**（13 / 12.5 / 11.5） | 共享 `.launcher-btn`=12.5、`.launcher-chip`=11.5 |
+| 圆角 | 沿用 `rounded-md/lg/xl/full` | 对话框、卡片、胶囊 |
+| 间距 | 4 / 8 / 12 / 16 | 树行 `h-7`；内距与 gap 全落 4px 网格 |
+| 尺寸 | `w-13/16/28/33/38/44/45/48/55/56/66/84`、`max-w-35/45/80/105`、`h-1/7`、`min-h-8/16`、`max-h-60` | 原 px 等价或就近 2px |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` 统一补 |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+例外：`.launcher-kbd`（快捷键帽）保持 11px —— 它是指令帽不是正文，与控制台/宿主的键帽一致。
 
 ## 2. 原则与反例
 
@@ -70,25 +90,25 @@
 
 ## 3. 反例清单（下一轮工单，按插件计）
 
-目标页已清零；以下命中都进 `design/allowlist.json`（2026-12-03 的扫描结果）：
+目标页（keepass / internal-store）已清零；以下命中都进 `design/allowlist.json`（2026-12-03 的扫描结果）：
 
 | 文件:行 | 反例 | 期望 |
 |---|---|---|
-| `plugins/keepass/src/App.vue:1296` | `text-[13px]` | `text-body` |
-| `plugins/keepass/src/App.vue:1327` | `text-[11px]` | `text-caption` |
 | `plugins/host-manager/src/App.vue:820` | `text-[13px]` | `text-body` |
+| `plugins/host-manager/src/App.vue:822` | `max-w-[170px]` | `max-w-43` 等刻度 |
 | `plugins/host-manager/src/App.vue:871` | `text-[11.5px]` | `text-caption` |
 | `plugins/totp/src/App.vue:734` | `text-[13px]` | `text-body` |
 | `plugins/totp/src/App.vue:741` | `min-w-[120px]` | 用 `min-w-` 刻度或布局解决 |
 | `plugins/process-manager/src/App.vue:247` | `text-[13px]` | `text-body` |
 | `plugins/process-manager/src/App.vue:259` | `gap-1.5 text-[11.5px]` | `gap-2 text-caption` |
+| `plugins/process-manager/src/App.vue:926` | `text-[11.5px]` | `text-caption` |
 | `plugins/screen-recorder/src/App.vue:518` | `text-[11.5px]` | `text-caption` |
+| `plugins/json-tools/src/App.vue:670` | `text-[13px]` | `text-body` |
+| `plugins/json-tools/src/App.vue:762` | `text-[11.5px]` | `text-caption` |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:103` | `min-w-[240px] max-w-[320px] max-h-[320px]` | 定宽令牌或 4px 刻度 |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:106` | `text-[10.5px]` | `text-micro` / `text-caption` |
 | `apps/launcher-ui/src/components/ActionsMenu.vue:114` | `rounded-[8px] text-[13px]` | `rounded-sm text-body` |
 | `packages/ui/ui/ChangelogNotes.vue:17` | `text-[11.5px] leading-[1.5]` | `text-caption` + 行高令牌 |
-| `packages/ui/ui/ChangelogNotes.vue:28` | `rounded bg-hover px-1 py-px font-mono text-[11.5px]` | `rounded-xs` 等既有档 |
-| `packages/ui/ui/AppShell.vue:37` | `text-[12.5px]` | `text-ui` |
 
 ## 4. 验收清单
 

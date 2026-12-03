@@ -179,6 +179,7 @@
   --color-accentink: var(--launcher-accent-ink);
   --color-danger: var(--launcher-danger);
   --color-success: var(--launcher-success);
+  --color-warn: var(--launcher-warn);
   --color-addbg: var(--launcher-add-bg);
   --color-addfg: var(--launcher-add-fg);
   --color-delbg: var(--launcher-del-bg);

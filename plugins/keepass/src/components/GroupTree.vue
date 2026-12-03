@@ -45,13 +45,13 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
 <template>
   <aside class="flex min-h-0 flex-col border-r border-line">
     <div class="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-      <span class="text-[11px] text-muted">分组</span>
-      <span class="ml-auto text-[11px] tabular-nums text-muted">{{ rootTotal }}</span>
+      <span class="text-caption text-muted">分组</span>
+      <span class="ml-auto text-caption tabular-nums text-muted">{{ rootTotal }}</span>
     </div>
 
     <div class="kdbx-pane" role="tree">
       <div
-        class="kdbx-row flex h-[26px] cursor-pointer items-center gap-1 pr-2 hover:bg-hover"
+        class="kdbx-row flex h-7 cursor-pointer items-center gap-1 pr-2 hover:bg-hover"
         :class="[selectedId === rootUuid ? 'is-selected bg-active' : '', queryActive ? 'text-muted' : '']"
         :data-group="rootUuid"
         role="treeitem"
@@ -61,15 +61,15 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
         @dragleave="dragOver = ''"
         @drop="onDrop($event, rootUuid)"
       >
-        <UiIcon name="list" :size="13" class="ml-1.5 shrink-0 text-muted" />
-        <span class="truncate text-[12.5px]">全部条目</span>
-        <span class="ml-auto shrink-0 text-[11px] tabular-nums text-muted">{{ rootTotal }}</span>
+        <UiIcon name="list" :size="13" class="ml-2 shrink-0 text-muted" />
+        <span class="truncate text-ui">全部条目</span>
+        <span class="ml-auto shrink-0 text-caption tabular-nums text-muted">{{ rootTotal }}</span>
       </div>
 
       <div
         v-for="row in rows"
         :key="row.group.uuid"
-        class="kdbx-row flex h-[26px] cursor-pointer items-center gap-0.5 pr-2 hover:bg-hover"
+        class="kdbx-row flex h-7 cursor-pointer items-center gap-1 pr-2 hover:bg-hover"
         :class="[
           selectedId === row.group.uuid ? 'is-selected bg-active' : '',
           queryActive ? 'text-muted' : '',
@@ -96,13 +96,13 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
           :size="13"
           class="shrink-0 text-muted"
         />
-        <span class="truncate text-[12.5px]">{{ row.group.name }}</span>
-        <span class="ml-auto shrink-0 text-[11px] tabular-nums text-muted">{{ row.group.total }}</span>
+        <span class="truncate text-ui">{{ row.group.name }}</span>
+        <span class="ml-auto shrink-0 text-caption tabular-nums text-muted">{{ row.group.total }}</span>
       </div>
 
       <div v-if="recycle" class="mt-1 border-t border-line pt-1">
         <div
-          class="kdbx-row flex h-[26px] cursor-pointer items-center gap-1 pr-2 hover:bg-hover"
+          class="kdbx-row flex h-7 cursor-pointer items-center gap-1 pr-2 hover:bg-hover"
           :class="selectedId === recycle.uuid ? 'is-selected bg-active' : ''"
           :data-group="recycle.uuid"
           role="treeitem"
@@ -112,13 +112,13 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
           @dragleave="dragOver = ''"
           @drop="onDrop($event, recycle.uuid)"
         >
-          <UiIcon name="trash" :size="13" class="ml-1.5 shrink-0 text-muted" />
-          <span class="truncate text-[12.5px]">回收站</span>
-          <span class="ml-auto shrink-0 text-[11px] tabular-nums text-muted">{{ recycle.total }}</span>
+          <UiIcon name="trash" :size="13" class="ml-2 shrink-0 text-muted" />
+          <span class="truncate text-ui">回收站</span>
+          <span class="ml-auto shrink-0 text-caption tabular-nums text-muted">{{ recycle.total }}</span>
         </div>
       </div>
 
-      <p v-if="!rows.length" class="px-2 py-3 text-[11px] text-muted">还没有分组</p>
+      <p v-if="!rows.length" class="px-2 py-3 text-caption text-muted">还没有分组</p>
     </div>
   </aside>
 </template>

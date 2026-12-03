@@ -4,6 +4,21 @@
 @source "../";
 @source "../../../../packages/ui";
 
+/* theme.css 统一关掉了 button 的默认 outline；键盘用户需要看得见焦点 */
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* 共享控件在本页统一字阶：按钮 = text-ui（12.5）、chip = text-caption（11.5） */
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* 密码遮罩与等宽数字：只在展示口令 / 验证码时用 */
 .kdbx-mask {
   font-family: var(--font-mono);

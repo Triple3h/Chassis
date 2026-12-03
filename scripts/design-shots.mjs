@@ -12,6 +12,8 @@
  *   pnpm dev                          # 只要 UI dev server（3333）；内核由脚本自起
  *   pnpm design:shots                 # 浅/深两套，输出 design/shots/*-after.png
  *   pnpm design:shots -- --tag before
+ *   pnpm design:shots -- --entry search --query 密码库 --title 密码库 --prefix keepass \
+ *     --data-root /tmp/chassis-keepass-shots/data --unlock-password demo-pass
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -32,6 +34,15 @@ const uiBase = arg('ui', 'http://127.0.0.1:3333')
 const kernelBin = path.join(repoRoot, 'target', process.platform === 'win32' ? 'release/launcher-kernel.exe' : 'release/launcher-kernel')
 const edgeBin = process.env.EDGE_BIN ?? '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
 const debugPort = Number(arg('port', '9333'))
+/** 入口：tray = 托盘「检查更新…」；search = 在启动台搜索并点开（可搜索插件用） */
+const entryMode = arg('entry', 'tray')
+const query = arg('query', '更新')
+const title = arg('title', '更新')
+const prefix = arg('prefix', '')
+/** 固定数据根：需要预热密码库等状态时传它；不传则用一次性的临时目录 */
+const fixedDataRoot = arg('data-root', '')
+const unlockPassword = arg('unlock-password', '')
+const themes = arg('themes', 'light,dark').split(',')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -39,7 +50,7 @@ let kernelProc = null
 
 /** 假壳：应答内核发来的原语请求；app.info 给真实形状（开发态不可自更新）。 */
 function startKernel() {
-  const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'chassis-shots-data-'))
+  const dataRoot = fixedDataRoot || fs.mkdtempSync(path.join(os.tmpdir(), 'chassis-shots-data-'))
   const proc = spawn(
     kernelBin,
     ['--data-root', dataRoot, '--builtin-plugins', path.join(repoRoot, 'plugins'), '--ui-dev', uiBase],
@@ -96,7 +107,7 @@ function startKernel() {
     stop() {
       proc.kill('SIGTERM')
       setTimeout(() => proc.kill('SIGKILL'), 3500).unref()
-      fs.rmSync(dataRoot, { recursive: true, force: true })
+      if (!fixedDataRoot) fs.rmSync(dataRoot, { recursive: true, force: true })
     },
   }
 }
@@ -213,14 +224,66 @@ async function shot(cdp, file, rect) {
   fs.writeFileSync(file, Buffer.from(data, 'base64'))
 }
 
+function shotName(theme, state) {
+  const middle = prefix ? `${prefix}-` : ''
+  return path.join(outDir, `${theme}-${middle}${state}-${tag}.png`)
+}
+
+async function openEntry(cdp) {
+  if (entryMode === 'tray') {
+    kernelProc.tray(arg('tray-id', 'app-update'))
+    return
+  }
+  await evaluate(cdp, `document.querySelector('.search-input').focus()`)
+  await cdp.send('Input.insertText', { text: query })
+  await sleep(800)
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      const hit = [...document.querySelectorAll('.grid-item')].find((el) => (el.querySelector('.grid-name')?.textContent ?? '').includes(${JSON.stringify(title)}))
+      if (!hit) return false
+      hit.click()
+      return true
+    })()`,
+  )
+  if (!clicked) throw new Error(`搜索结果里没有「${title}」`)
+}
+
+async function unlockVault(cdp, context) {
+  if (!unlockPassword) return false
+  const filled = await evaluate(
+    cdp,
+    `(() => {
+      const el = document.querySelector('#master-password')
+      if (!el) return false
+      el.value = ${JSON.stringify(unlockPassword)}
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`,
+    context,
+  )
+  if (!filled) return false
+  await sleep(200)
+  await evaluate(cdp, `document.querySelector('form button[type=submit]')?.click()`, context)
+  const ok = await waitFor(
+    cdp,
+    `(() => { const t = document.body.innerText; return !t.includes('解锁密码库') && (t.includes('新建条目') || t.includes('条')) })()`,
+    { timeout: 45000, contextId: context },
+  )
+  if (!ok) {
+    const text = await evaluate(cdp, 'document.body.innerText.slice(0, 600)', context)
+    console.warn('· 解锁未完成：' + String(text).replace(/\s+/g, ' ').slice(0, 300))
+  }
+  return !!ok
+}
+
 async function capture(cdp, kernel, theme) {
   await patchTheme(kernel, theme)
   await cdp.send('Page.navigate', { url: `${uiBase}/?kernel=${kernel}` })
   const hasInput = await waitFor(cdp, `!!document.querySelector('.search-input')`, { timeout: 15000 })
   if (!hasInput) throw new Error('启动台 UI 没有加载出来（先跑 pnpm dev:ui / pnpm dev）')
   await sleep(500)
-  // 壳同款托盘事件：内核走 handle_tray_menu("app-update") → invoke internal-store:updates → 广播 ui/openView
-  kernelProc.tray('app-update')
+  await openEntry(cdp)
 
   const frame = await pluginFrame(cdp)
   const { executionContextId: context } = await cdp.send('Page.createIsolatedWorld', {
@@ -229,48 +292,93 @@ async function capture(cdp, kernel, theme) {
     grantUniveralAccess: true,
   })
 
-  const ready = await waitFor(
+  const mode = await waitFor(
     cdp,
-    `(() => { const t = document.body.innerText; return !t.includes('正在检查更新') && (t.includes('插件 · 共') || t.includes('没有可展示') || t.includes('无法检查更新')); })()`,
+    `(() => {
+      const t = document.body.innerText
+      if (t.includes('请在启动台中打开此页')) return 'outside'
+      if (t.includes('解锁密码库')) return 'locked'
+      if (t.includes('正在检查更新')) return ''
+      if (t.includes('插件 · 共') || t.includes('没有可展示') || t.includes('无法检查更新')) return 'update'
+      if (t.includes('新建条目') || t.includes('条')) return 'unlocked'
+      return ''
+    })()`,
     { timeout: 30000, contextId: context },
   )
-  if (!ready) throw new Error('插件页没有进入 ready / error 状态')
+  if (!mode) throw new Error('插件页没有进入可截图状态')
+  if (mode === 'outside') throw new Error('页面在宿主外打开：检查入口链路')
+
+  const probe = () =>
+    evaluate(
+      cdp,
+      `(() => {
+        const text = document.body.innerText
+        return {
+          text: text.slice(0, 1200),
+          updates: text.includes('有新版本'),
+          notes: !!document.querySelector('ul li ul'),
+          error: text.includes('无法检查更新'),
+          rows: document.querySelectorAll('.kdbx-row, li').length,
+          fontSizes: [...new Set([...document.querySelectorAll('h1, h2, p, span, button, input, label')].map((el) => getComputedStyle(el).fontSize))].sort(),
+        }
+      })()`,
+      context,
+    )
+
+  const rect = async () => {
+    const value = await evaluate(
+      cdp,
+      `(() => { const f = document.querySelector('iframe.plugin-frame'); if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
+    )
+    if (!value || value.width < 50 || value.height < 50) throw new Error('iframe 尺寸异常')
+    return value
+  }
+
+  const results = []
+  const save = async (state) => {
+    const file = shotName(theme, state)
+    await shot(cdp, file, await rect())
+    results.push({ theme, state, file, probe: await probe() })
+  }
+
+  const selectDemo = () =>
+    evaluate(
+      cdp,
+      `(() => { const row = [...document.querySelectorAll('.kdbx-row')].find((el) => el.textContent.includes('GitHub')); row?.click(); return !!row })()`,
+      context,
+    )
+
+  if (mode === 'locked') {
+    await save('locked')
+    if (await unlockVault(cdp, context)) {
+      await sleep(800)
+      await save('vault')
+      if (await selectDemo()) {
+        await sleep(600)
+        await save('detail')
+      }
+    }
+    return results
+  }
+
+  if (mode === 'unlocked') {
+    await sleep(500)
+    await save('vault')
+    if (await selectDemo()) {
+      await sleep(600)
+      await save('detail')
+    }
+    return results
+  }
+
   await waitFor(
     cdp,
     `(() => { const t = document.body.innerText; return !t.includes('检查中…') && (t.includes('已是最新') || t.includes('没查到最新版本') || t.includes('有新版本') || t.includes('开发态')); })()`,
     { timeout: 25000, contextId: context },
   )
-
-  const probe = await evaluate(
-    cdp,
-    `(() => {
-      const text = document.body.innerText
-      return {
-        updates: text.includes('有新版本'),
-        notes: !!document.querySelector('ul li ul'),
-        error: text.includes('无法检查更新'),
-        rows: document.querySelectorAll('li').length,
-        titles: [...document.querySelectorAll('li span.truncate')].map((el) => el.textContent.trim()),
-        fontSizes: [...new Set([...document.querySelectorAll('h1, p, span, button')].map((el) => getComputedStyle(el).fontSize))].sort(),
-        text,
-      }
-    })()`,
-    context,
-  )
-
-  const rect = await evaluate(
-    cdp,
-    `(() => { const f = document.querySelector('iframe.plugin-frame'); if (!f) return null; const r = f.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`,
-  )
-  if (!rect || rect.width < 50 || rect.height < 50) throw new Error('iframe 尺寸异常')
-
-  const states = probe.updates ? ['ready', 'updates'] : ['ready']
-  const results = []
-  for (const state of states) {
-    const file = path.join(outDir, `${theme}-${state}-${tag}.png`)
-    await shot(cdp, file, rect)
-    results.push({ theme, state, file, probe })
-  }
+  const state = await probe()
+  await save('ready')
+  if (state.updates) await save('updates')
   return results
 }
 
@@ -312,16 +420,20 @@ async function main() {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 720, deviceScaleFactor: 2, mobile: false })
 
     const all = []
-    for (const theme of ['light', 'dark']) all.push(...(await capture(cdp, kernel, theme)))
+    for (const theme of themes) all.push(...(await capture(cdp, kernel, theme)))
 
     for (const item of all) {
       console.log(
         `✓ ${path.relative(repoRoot, item.file)}  rows=${item.probe.rows} updates=${item.probe.updates} notes=${item.probe.notes} error=${item.probe.error} sizes=${item.probe.fontSizes.join('/')}`,
       )
     }
-    if (!all.some((item) => item.probe.updates)) console.log('· 可更新项状态不可达（索引没有比已装更新的版本），未伪造')
-    if (!all.some((item) => item.probe.notes)) console.log('· 长 notes 状态不可达（没有可更新项携带 notes），未伪造')
-    console.log('· idle / checking 是瞬时过渡态（onMounted 立即 check），不单独截图')
+    if (entryMode === 'tray') {
+      if (!all.some((item) => item.probe.updates)) console.log('· 可更新项状态不可达（索引没有比已装更新的版本），未伪造')
+      if (!all.some((item) => item.probe.notes)) console.log('· 长 notes 状态不可达（没有可更新项携带 notes），未伪造')
+      console.log('· idle / checking 是瞬时过渡态（onMounted 立即 check），不单独截图')
+    } else {
+      console.log('· 已截：锁定页 / 解锁后主界面 / 选中条目详情；对话框与报警页未触发')
+    }
   } finally {
     cdp?.close()
     edge.kill('SIGTERM')

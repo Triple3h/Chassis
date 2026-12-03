@@ -78,31 +78,31 @@ function apply(): void {
 <template>
   <UiDialog title="合并密码库" size="md" subtitle="同一个库（根组相同）直接合并；不同库会导入到新分组" @close="emit('close')">
     <div class="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-      <label class="text-[11.5px] text-muted">来源文件</label>
-      <div class="flex items-center gap-1.5">
+      <label class="text-caption text-muted">来源文件</label>
+      <div class="flex items-center gap-2">
         <input v-model="filePath" class="launcher-input min-w-0 flex-1" placeholder="选择另一个 .kdbx" spellcheck="false" />
         <button class="launcher-btn shrink-0" :disabled="busy" @click="pickFile">选择…</button>
       </div>
 
-      <label class="text-[11.5px] text-muted">主密码</label>
+      <label class="text-caption text-muted">主密码</label>
       <input v-model="password" type="password" class="launcher-input" placeholder="来源库的主密码" autocomplete="off" />
 
-      <label class="text-[11.5px] text-muted">密钥文件</label>
-      <div class="flex items-center gap-1.5">
+      <label class="text-caption text-muted">密钥文件</label>
+      <div class="flex items-center gap-2">
         <input v-model="keyPath" class="launcher-input min-w-0 flex-1" placeholder="可选" spellcheck="false" />
         <button class="launcher-btn shrink-0" :disabled="busy" @click="pickKey">选择…</button>
       </div>
     </div>
 
-    <div class="mt-2 flex items-center gap-1.5">
+    <div class="mt-2 flex items-center gap-2">
       <button class="launcher-btn" :disabled="busy || !filePath.trim() || (!password && !keyPath.trim())" @click="openSource">
         <UiIcon v-if="busy" name="loader" :size="12" class="animate-spin" />
         打开来源库
       </button>
-      <span v-if="source" class="text-[11.5px] text-muted">已解锁 · {{ summary }}</span>
+      <span v-if="source" class="text-caption text-muted">已解锁 · {{ summary }}</span>
     </div>
 
-    <p v-if="error" class="mt-2 text-[11.5px] text-danger">{{ error }}</p>
+    <p v-if="error" class="mt-2 text-caption text-danger">{{ error }}</p>
 
     <template #footer>
       <button class="launcher-btn ghost" @click="emit('close')">取消</button>

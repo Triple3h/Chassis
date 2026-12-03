@@ -41,17 +41,17 @@ const rows = computed<Row[]>(() =>
 
 <template>
   <UiDialog title="历史版本" size="wide" subtitle="恢复会先把当前内容也推进历史，随时可以再换回来" @close="emit('close')">
-    <div v-if="!rows.length" class="py-6 text-center text-[12.5px] text-muted">还没有历史版本</div>
+    <div v-if="!rows.length" class="py-6 text-center text-ui text-muted">还没有历史版本</div>
     <div v-else class="border-t border-line">
       <div
         v-for="row in rows"
         :key="row.index"
-        class="flex items-center gap-2 border-b border-line px-1 py-2 text-[12.5px]"
+        class="flex items-center gap-2 border-b border-line px-1 py-2 text-ui"
       >
         <UiIcon name="history" :size="13" class="shrink-0 text-muted" />
         <div class="min-w-0 flex-1">
           <div class="truncate">{{ row.view.title }}</div>
-          <div class="truncate text-[11px] text-muted">
+          <div class="truncate text-caption text-muted">
             {{ row.time }}（{{ row.relative }}）{{ row.fields.length ? ' · 变更：' + row.fields.join(' / ') : '' }}
           </div>
         </div>
@@ -59,7 +59,7 @@ const rows = computed<Row[]>(() =>
       </div>
     </div>
     <template #footer>
-      <span class="text-[11px] text-muted">共 {{ rows.length }} 个历史版本</span>
+      <span class="text-caption text-muted">共 {{ rows.length }} 个历史版本</span>
       <button class="launcher-btn ghost ml-auto" @click="emit('close')">关闭</button>
     </template>
   </UiDialog>

@@ -15,7 +15,7 @@ const emit = defineEmits<{ (e: 'confirm'): void; (e: 'close'): void }>()
 
 <template>
   <UiDialog :title="title" size="sm" @close="emit('close')">
-    <p class="text-[12px] leading-5 text-muted">{{ message }}</p>
+    <p class="text-ui leading-5 text-muted">{{ message }}</p>
     <template #footer>
       <button class="launcher-btn ghost ml-auto" @click="emit('close')">取消</button>
       <button class="launcher-btn danger" @click="emit('confirm')">{{ confirmLabel }}</button>

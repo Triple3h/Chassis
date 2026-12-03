@@ -107,23 +107,23 @@ async function submit(): Promise<void> {
 <template>
   <UiDialog title="新建密码库" size="md" subtitle="创建 KDBX4 文件；密码与密钥文件至少要有一样" @close="emit('close')">
     <div class="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-      <label class="text-[11.5px] text-muted">名称</label>
+      <label class="text-caption text-muted">名称</label>
       <input v-model="name" class="launcher-input" placeholder="我的密码库" spellcheck="false" />
 
-      <label class="text-[11.5px] text-muted">保存到</label>
-      <div class="flex items-center gap-1.5">
+      <label class="text-caption text-muted">保存到</label>
+      <div class="flex items-center gap-2">
         <input v-model="path" class="launcher-input min-w-0 flex-1" placeholder="选择 .kdbx 的保存位置" spellcheck="false" />
         <button class="launcher-btn shrink-0" :disabled="busy" @click="pickPath">选择…</button>
       </div>
 
-      <label class="text-[11.5px] text-muted">主密码</label>
+      <label class="text-caption text-muted">主密码</label>
       <input v-model="password" type="password" class="launcher-input" placeholder="至少留空时需配密钥文件" autocomplete="new-password" />
 
-      <label class="text-[11.5px] text-muted">确认密码</label>
+      <label class="text-caption text-muted">确认密码</label>
       <input v-model="confirm" type="password" class="launcher-input" placeholder="再输一次" autocomplete="new-password" />
 
-      <label class="text-[11.5px] text-muted">加密参数</label>
-      <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+      <label class="text-caption text-muted">加密参数</label>
+      <div class="flex flex-wrap items-center gap-2 text-caption">
         <button
           class="launcher-btn ghost"
           :class="kdf === 'argon2' ? 'bg-active text-fg' : ''"
@@ -134,14 +134,14 @@ async function submit(): Promise<void> {
         <button class="launcher-btn ghost" :class="kdf === 'aes' ? 'bg-active text-fg' : ''" @click="kdf = 'aes'">
           AES-KDF（兼容旧工具）
         </button>
-        <span class="block w-full text-[11px] text-faint">
+        <span class="block w-full text-caption text-faint">
           Argon2d 使用 kdbxweb 默认参数（约 1 GiB 内存、1–2 秒）；AES-KDF 兼容只认 KDBX 3.x 的旧客户端。
         </span>
       </div>
 
-      <label class="text-[11.5px] text-muted">密钥文件</label>
-      <div class="flex flex-col gap-1.5 text-[11.5px]">
-        <div class="flex flex-wrap items-center gap-1.5">
+      <label class="text-caption text-muted">密钥文件</label>
+      <div class="flex flex-col gap-2 text-caption">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             class="launcher-btn ghost"
             :class="keyMode === 'none' ? 'bg-active text-fg' : ''"
@@ -164,18 +164,18 @@ async function submit(): Promise<void> {
             使用现有…
           </button>
         </div>
-        <div v-if="keyMode === 'existing'" class="flex items-center gap-1.5">
-          <span class="min-w-0 flex-1 truncate text-[11px] text-muted">{{ keyPath || '还没选择' }}</span>
+        <div v-if="keyMode === 'existing'" class="flex items-center gap-2">
+          <span class="min-w-0 flex-1 truncate text-caption text-muted">{{ keyPath || '还没选择' }}</span>
           <button class="launcher-btn ghost" @click="pickExistingKey">
             <UiIcon name="folder" :size="12" />
             重新选择
           </button>
         </div>
-        <span v-if="keyMode === 'new'" class="text-[11px] text-faint">提交时会让你选密钥文件的保存位置（.keyx）。</span>
+        <span v-if="keyMode === 'new'" class="text-caption text-faint">提交时会让你选密钥文件的保存位置（.keyx）。</span>
       </div>
     </div>
 
-    <p v-if="error" class="mt-2 text-[11.5px] text-danger">{{ error }}</p>
+    <p v-if="error" class="mt-2 text-caption text-danger">{{ error }}</p>
 
     <template #footer>
       <button class="launcher-btn ghost" @click="emit('close')">取消</button>

@@ -34,8 +34,8 @@ function submit(): void {
 
 <template>
   <UiDialog :title="title" size="sm" @close="emit('close')">
-    <form class="flex flex-col gap-1.5" @submit.prevent="submit">
-      <label class="text-[11.5px] text-muted">{{ label }}</label>
+    <form class="flex flex-col gap-2" @submit.prevent="submit">
+      <label class="text-caption text-muted">{{ label }}</label>
       <input ref="inputEl" v-model="draft" class="launcher-input" :placeholder="placeholder" spellcheck="false" />
     </form>
     <template #footer>

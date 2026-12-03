@@ -39,17 +39,17 @@ function submit(): void {
     <div class="flex flex-col gap-3">
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <div class="text-[12.5px]">闲置自动锁定</div>
-          <div class="text-[11px] text-muted">多久没操作就清空内存里的明文</div>
+          <div class="text-ui">闲置自动锁定</div>
+          <div class="text-caption text-muted">多久没操作就清空内存里的明文</div>
         </div>
-        <UiSelect v-model="autoLock" :options="AUTO_LOCK_OPTIONS" class="w-[112px] shrink-0" />
+        <UiSelect v-model="autoLock" :options="AUTO_LOCK_OPTIONS" class="w-28 shrink-0" />
       </div>
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <div class="text-[12.5px]">剪贴板自动清空</div>
-          <div class="text-[11px] text-muted">复制口令后，内容没被替换就清掉</div>
+          <div class="text-ui">剪贴板自动清空</div>
+          <div class="text-caption text-muted">复制口令后，内容没被替换就清掉</div>
         </div>
-        <UiSelect v-model="clipboardClear" :options="CLIPBOARD_OPTIONS" class="w-[112px] shrink-0" />
+        <UiSelect v-model="clipboardClear" :options="CLIPBOARD_OPTIONS" class="w-28 shrink-0" />
       </div>
     </div>
     <template #footer>

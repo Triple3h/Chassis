@@ -155,12 +155,12 @@ function submit(): void {
 
 <template>
   <UiDialog :title="heading" size="md" subtitle="修改确认后自动保存并备份上一版" @close="emit('close')">
-    <form class="flex flex-col gap-2.5" @submit.prevent="submit">
+    <form class="flex flex-col gap-3" @submit.prevent="submit">
       <div class="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-        <label class="text-[11.5px] text-muted">标题</label>
+        <label class="text-caption text-muted">标题</label>
         <input v-model="title" class="launcher-input" placeholder="未命名条目" spellcheck="false" />
 
-        <label class="self-start pt-1.5 text-[11.5px] text-muted">图标</label>
+        <label class="self-start pt-2 text-caption text-muted">图标</label>
         <div class="flex flex-wrap gap-1">
           <button
             v-for="choice in ENTRY_ICONS"
@@ -175,14 +175,14 @@ function submit(): void {
           </button>
         </div>
 
-        <label class="text-[11.5px] text-muted">分组</label>
+        <label class="text-caption text-muted">分组</label>
         <UiSelect v-model="groupId" :options="groupChoices" />
 
-        <label class="text-[11.5px] text-muted">用户名</label>
+        <label class="text-caption text-muted">用户名</label>
         <input v-model="username" class="launcher-input" placeholder="登录名 / 邮箱" spellcheck="false" />
 
-        <label class="text-[11.5px] text-muted">密码</label>
-        <div class="flex items-center gap-1.5">
+        <label class="text-caption text-muted">密码</label>
+        <div class="flex items-center gap-2">
           <div class="relative min-w-0 flex-1">
             <input
               v-model="password"
@@ -207,18 +207,18 @@ function submit(): void {
           </button>
         </div>
 
-        <label class="text-[11.5px] text-muted">网址</label>
+        <label class="text-caption text-muted">网址</label>
         <input v-model="url" class="launcher-input" placeholder="https://" spellcheck="false" />
 
-        <label class="text-[11.5px] text-muted">TOTP</label>
+        <label class="text-caption text-muted">TOTP</label>
         <input v-model="otp" class="launcher-input" placeholder="otpauth://totp/... 或 Base32 密钥（可选）" spellcheck="false" />
 
-        <label class="text-[11.5px] text-muted">标签</label>
+        <label class="text-caption text-muted">标签</label>
         <input v-model="tags" class="launcher-input" placeholder="用逗号分隔" spellcheck="false" />
 
-        <label class="text-[11.5px] text-muted">过期</label>
+        <label class="text-caption text-muted">过期</label>
         <div class="flex flex-wrap items-center gap-2">
-          <label class="flex items-center gap-1 text-[11.5px] text-muted">
+          <label class="flex items-center gap-1 text-caption text-muted">
             <input v-model="expires" type="checkbox" />
             启用过期时间
           </label>
@@ -226,16 +226,16 @@ function submit(): void {
             v-if="expires"
             v-model="expiryTime"
             type="datetime-local"
-            class="launcher-input h-7 w-[190px] px-1.5 text-[11.5px]"
+            class="launcher-input h-7 w-48 px-2 text-caption"
           />
         </div>
 
-        <label class="self-start pt-1.5 text-[11.5px] text-muted">备注</label>
-        <textarea v-model="notes" class="launcher-input min-h-[64px] resize-y" rows="3" spellcheck="false" />
+        <label class="self-start pt-2 text-caption text-muted">备注</label>
+        <textarea v-model="notes" class="launcher-input min-h-16 resize-y" rows="3" spellcheck="false" />
       </div>
 
-      <div v-if="generatorOpen" class="rounded-lg border border-line bg-panel2 p-2.5">
-        <div class="flex items-center gap-1.5 text-[11.5px]">
+      <div v-if="generatorOpen" class="rounded-lg border border-line bg-panel2 p-3">
+        <div class="flex items-center gap-2 text-caption">
           <button
             type="button"
             class="launcher-btn ghost"
@@ -253,10 +253,10 @@ function submit(): void {
             密码短语
           </button>
         </div>
-        <div v-if="generatorMode === 'password'" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-muted">
+        <div v-if="generatorMode === 'password'" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption text-muted">
           <label class="flex items-center gap-1">
             长度
-            <input v-model.number="generator.length" type="number" min="4" max="64" class="launcher-input h-6 w-14 px-1.5" />
+            <input v-model.number="generator.length" type="number" min="4" max="64" class="launcher-input h-6 w-14 px-2" />
           </label>
           <label class="flex items-center gap-1"><input v-model="generator.uppercase" type="checkbox" /> 大写</label>
           <label class="flex items-center gap-1"><input v-model="generator.lowercase" type="checkbox" /> 小写</label>
@@ -265,14 +265,14 @@ function submit(): void {
           <label class="flex items-center gap-1"><input v-model="generator.avoidAmbiguous" type="checkbox" /> 排除易混</label>
           <button type="button" class="launcher-btn primary ml-auto" @click="fillGenerated">生成并填入</button>
         </div>
-        <div v-else class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-muted">
+        <div v-else class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption text-muted">
           <label class="flex items-center gap-1">
             词数
-            <input v-model.number="passphrase.words" type="number" min="3" max="12" class="launcher-input h-6 w-12 px-1.5" />
+            <input v-model.number="passphrase.words" type="number" min="3" max="12" class="launcher-input h-6 w-12 px-2" />
           </label>
           <label class="flex items-center gap-1">
             分隔符
-            <input v-model="passphrase.separator" class="launcher-input h-6 w-12 px-1.5" maxlength="3" />
+            <input v-model="passphrase.separator" class="launcher-input h-6 w-12 px-2" maxlength="3" />
           </label>
           <label class="flex items-center gap-1"><input v-model="passphrase.capitalize" type="checkbox" /> 首字母大写</label>
           <label class="flex items-center gap-1"><input v-model="passphrase.includeNumber" type="checkbox" /> 带数字</label>
@@ -281,28 +281,28 @@ function submit(): void {
       </div>
 
       <div class="border-t border-line pt-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11.5px] text-muted">附件</span>
-          <span class="text-[11px] text-faint">单个 ≤ 8 MB</span>
+        <div class="flex items-center gap-2">
+          <span class="text-caption text-muted">附件</span>
+          <span class="text-caption text-faint">单个 ≤ 8 MB</span>
           <button type="button" class="launcher-btn ghost ml-auto" :disabled="attachmentBusy" @click="pickAttachment">
             <UiIcon name="upload" :size="12" />
             添加
           </button>
         </div>
-        <div v-if="attachmentError" class="mt-1 text-[11px] text-danger">{{ attachmentError }}</div>
-        <div v-if="!keptAttachments.length && !attachmentsAdd.length" class="mt-1 text-[11px] text-faint">没有附件</div>
-        <div v-for="item in keptAttachments" :key="'keep:' + item.name" class="mt-1 flex items-center gap-1.5 text-[11.5px]">
+        <div v-if="attachmentError" class="mt-1 text-caption text-danger">{{ attachmentError }}</div>
+        <div v-if="!keptAttachments.length && !attachmentsAdd.length" class="mt-1 text-caption text-faint">没有附件</div>
+        <div v-for="item in keptAttachments" :key="'keep:' + item.name" class="mt-1 flex items-center gap-2 text-caption">
           <UiIcon name="file" :size="12" class="shrink-0 text-muted" />
           <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
-          <span class="shrink-0 text-[11px] text-faint">{{ formatBytes(item.size) }}</span>
+          <span class="shrink-0 text-caption text-faint">{{ formatBytes(item.size) }}</span>
           <button type="button" class="launcher-btn ghost danger" title="移除附件" @click="dropExisting(item.name)">
             <UiIcon name="close" :size="12" />
           </button>
         </div>
-        <div v-for="item in attachmentsAdd" :key="'add:' + item.name" class="mt-1 flex items-center gap-1.5 text-[11.5px]">
+        <div v-for="item in attachmentsAdd" :key="'add:' + item.name" class="mt-1 flex items-center gap-2 text-caption">
           <UiIcon name="upload" :size="12" class="shrink-0 text-accentink" />
           <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
-          <span class="shrink-0 text-[11px] text-faint">{{ formatBytes(item.bytes.length) }} · 新增</span>
+          <span class="shrink-0 text-caption text-faint">{{ formatBytes(item.bytes.length) }} · 新增</span>
           <button type="button" class="launcher-btn ghost danger" title="取消添加" @click="dropAdded(item.name)">
             <UiIcon name="close" :size="12" />
           </button>
@@ -310,16 +310,16 @@ function submit(): void {
       </div>
 
       <div class="border-t border-line pt-2">
-        <div class="flex items-center gap-1.5">
-          <span class="text-[11.5px] text-muted">自定义字段</span>
+        <div class="flex items-center gap-2">
+          <span class="text-caption text-muted">自定义字段</span>
           <button type="button" class="launcher-btn ghost ml-auto" @click="addField">
             <UiIcon name="plus" :size="12" />
             添加
           </button>
         </div>
-        <div v-if="!custom.length" class="mt-1 text-[11px] text-faint">没有自定义字段</div>
-        <div v-for="(field, index) in custom" :key="index" class="mt-1.5 flex items-center gap-1.5">
-          <input v-model="field.key" class="launcher-input w-[130px] shrink-0" placeholder="字段名" spellcheck="false" />
+        <div v-if="!custom.length" class="mt-1 text-caption text-faint">没有自定义字段</div>
+        <div v-for="(field, index) in custom" :key="index" class="mt-2 flex items-center gap-2">
+          <input v-model="field.key" class="launcher-input w-33 shrink-0" placeholder="字段名" spellcheck="false" />
           <input
             v-model="field.value"
             class="launcher-input min-w-0 flex-1"
@@ -343,7 +343,7 @@ function submit(): void {
       </div>
     </form>
 
-    <p v-if="error" class="mt-2 text-[11.5px] text-danger">{{ error }}</p>
+    <p v-if="error" class="mt-2 text-caption text-danger">{{ error }}</p>
 
     <template #footer>
       <button class="launcher-btn ghost" @click="emit('close')">取消</button>
