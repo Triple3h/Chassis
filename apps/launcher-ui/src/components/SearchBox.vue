@@ -11,6 +11,8 @@ const props = defineProps<{
   expanded?: boolean
   /** 揭示组（固定插件圆钮 + 设置）是否已浮出 */
   revealed?: boolean
+  /** 焦点来自 Tab 键盘导航：才画搜索胶囊的外环 */
+  keyboardNav?: boolean
   shortcuts?: ShortcutView[]
 }>()
 const emit = defineEmits<{
@@ -18,10 +20,11 @@ const emit = defineEmits<{
   (e: 'settings'): void
   (e: 'toggle-expand'): void
   (e: 'open-shortcut', shortcut: ShortcutView): void
-  (e: 'activate'): void
 }>()
 
 const input = ref<HTMLInputElement | null>(null)
+/** 输入框本身是否持有焦点：Tab 到胶囊里的按钮时，环该落在按钮上，不是整条胶囊 */
+const inputFocused = ref(false)
 const shortcuts = computed(() => props.shortcuts ?? [])
 const placeholderText = computed(() => props.placeholder || '聚焦搜索')
 const showClear = computed(() => props.modelValue.length > 0 && !props.busy)
@@ -56,19 +59,17 @@ function focus(): void {
   input.value?.select()
 }
 
-function onCapsuleDown(event: MouseEvent): void {
-  const target = event.target as HTMLElement | null
-  if (target?.closest('button')) return
-  emit('activate')
-}
-
 defineExpose({ focus, input })
 </script>
 
 <template>
-  <!-- data-drag-region：这一行（除输入框与按钮外）是「按住拖动窗口」的手柄，见 App.vue -->
-  <div class="search-row" data-drag-region>
-    <div class="search" :class="{ 'is-collapsed': !expanded }" role="search" @mousedown="onCapsuleDown">
+  <!-- 宿主固定在屏幕中间：这一行只负责显示与点击（窗口拖动仅限插件页，见 App.vue） -->
+  <div class="search-row">
+    <div
+      class="search"
+      :class="{ 'is-collapsed': !expanded, 'is-tabbing': keyboardNav && inputFocused }"
+      role="search"
+    >
       <span class="search-glyph" aria-hidden="true"><IconGlyph name="search" :size="18" /></span>
       <input
         ref="input"
@@ -80,6 +81,8 @@ defineExpose({ focus, input })
         autocomplete="off"
         autocapitalize="off"
         @input="onInput"
+        @focus="inputFocused = true"
+        @blur="inputFocused = false"
       />
       <button v-if="showClear" type="button" class="search-clear" aria-label="清空搜索" @click="clear">
         <IconGlyph name="x" :size="13" />
@@ -144,7 +147,8 @@ defineExpose({ focus, input })
   width: 100%;
   height: var(--cx-search-height, 56px);
   padding: 0 var(--cx-space-3, 12px);
-  margin: 4px 0;
+  /* 顶部 12px 与左右同宽：焦点环外沿离卡片顶边 8px，不贴边、不被圆角裁 */
+  margin: 12px 0 4px;
 }
 
 /* ── 搜索胶囊 · 56px（DESIGN §7.1）────────────────────────── */
@@ -170,6 +174,12 @@ defineExpose({ focus, input })
 }
 
 .search:focus-within {
+  border-color: var(--cx-border-strong);
+}
+
+/* 只有键盘导航才画外环：程序化聚焦（唤醒）/ 鼠标点击只保留光标。
+   2px + offset 2px 与 DESIGN §13 一致，键盘用户的可见焦点不受影响。 */
+.search.is-tabbing {
   border-color: var(--cx-accent);
   outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
   outline-offset: var(--cx-focus-offset, 2px);
@@ -441,22 +451,24 @@ defineExpose({ focus, input })
   color: rgba(255, 255, 255, 0.62);
 }
 
-/* 亮色折叠态圆钮：同玻璃配方，但用深色描边与轻投影 */
+/* 亮色折叠态圆钮：近乎实白的小 chip + 发丝描边。
+   半透明底会把自身投影透进圆内、并在 8px 间隙里连成灰带（白底尤其脏），
+   所以亮色下不用宽投影，只留 1px 落影 + 描边定形。 */
 :global([data-theme='light'] .shell.is-collapsed .pin-btn) {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(0, 0, 0, 0.09);
   color: var(--cx-text-secondary);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 :global([data-theme='light'] .shell.is-collapsed .pin-btn:hover) {
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.98);
   border-color: rgba(0, 0, 0, 0.16);
   color: var(--cx-text-primary);
 }
 
 :global([data-theme='light'] .shell.is-collapsed .pin-btn:active) {
-  background: rgba(255, 255, 255, 0.95);
+  background: #ffffff;
 }
 
 :global([data-theme='light'] .shell.is-collapsed .settings-btn) {
