@@ -13,7 +13,7 @@
 `plugins/translate`（聚合翻译，2026-12-03）、`plugins/json-tools`（JSON 工具箱，2026-12-03）、
 `plugins/clipboard-history`（剪贴板历史，2026-12-03）、`plugins/text-diff`（文本比对，2026-12-03）、
 `plugins/internal-settings`（设置与插件管理，2026-12-03）。**18 个插件的目标页已全部清零**；
-剩余命中都在共享层（下一批：`SearchBox.vue` 25、`UiDialog.vue` 9、`ActionsMenu.vue` 7）。
+`packages/ui`（共享组件与令牌，2026-12-03）。剩余命中都在启动台 UI（下一批：`SearchBox.vue` 25、`ActionsMenu.vue` 7）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -205,6 +205,20 @@
 | 令牌 | 已有 `:root` 一整套（`--bg/--panel/--fg/--accent/…`） | 页面底色、文字、控件 |
 | 局部令牌 | `--shadow-seg/pop/card`、`--knob`、`--btn-sheen`、`--primary-ink`、`--swatch-border` | 阴影 / 滑块 / 主按钮高光 |
 | 色板 | `--preset-blue/graphite/green/pink/orange` | 取色器预设，main.ts 用 `getComputedStyle` 读取 |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.16 packages/ui（共享组件 + theme.ts / theme.css，28 处 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-title` 14px | UiDialog 标题（原 15px，并回展示档） |
+| 字阶 | `text-body` 13px | EmptyState 标题 |
+| 字阶 | `text-ui` 12.5px | AppShell toast |
+| 字阶 | `text-caption` 11.5px | UiDialog 副标题、PageFooter、ChangelogNotes |
+| 颜色 | `text-fg/muted/faint` | 原 `text-[var(--cx-text-*)]` 一一对应；EmptyState 图标按 faint 的「装饰专用」语义归位 |
+| 尺寸 | `max-w-90/120/160`、`max-w-80`、`rounded-lg` | 原 360/480/640/320px、16px |
+| 视口 | `.launcher-dialog-panel` | 80vh 上限从模板移进组件层 |
+| 视觉工具 | `theme.ts` 底色读 `--launcher-bg`，`rgb()` 改名 `parseRgb()` | 不再各存一份色值 |
 | 任意值 | **0 处** | `design:check` 守住 |
 
 

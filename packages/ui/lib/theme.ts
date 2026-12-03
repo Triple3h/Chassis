@@ -44,10 +44,12 @@ export function applyTheme(mode: ThemeMode): void {
    这里按当前底色算一个够 4.5:1 的深/浅版本写进 `--launcher-accent-ink`，
    色块（按钮底、选中底）仍用原色。 */
 
-/** 与 theme.css 的 --launcher-bg 同值；底色改了这里也要改 */
-const BG: Record<ThemeMode, string> = { light: '#fafafa', dark: '#141415' }
+/** 底色直接读主题令牌：--launcher-bg 在当前 data-theme 下解析为单一颜色 */
+function baseColor(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue('--launcher-bg').trim()
+}
 
-function rgb(hex: string): [number, number, number] | null {
+function parseRgb(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
   if (!m) return null
   const n = parseInt(m[1], 16)
@@ -68,8 +70,8 @@ function luminance(channels: [number, number, number]): number {
 }
 
 function contrast(a: string, b: string): number {
-  const ca = rgb(a)
-  const cb = rgb(b)
+  const ca = parseRgb(a)
+  const cb = parseRgb(b)
   if (!ca || !cb) return 21
   const la = luminance(ca)
   const lb = luminance(cb)
@@ -81,15 +83,16 @@ function contrast(a: string, b: string): number {
  * 二分 8 次，够精确且不会在极端色上死循环。
  */
 function inkFor(accent: string, mode: ThemeMode, target = 4.5): string {
-  const base = rgb(accent)
-  if (!base || contrast(accent, BG[mode]) >= target) return accent
+  const base = parseRgb(accent)
+  const bg = baseColor()
+  if (!base || contrast(accent, bg) >= target) return accent
   const to = mode === 'light' ? 0 : 255
   let low = 0
   let high = 1
   for (let i = 0; i < 8; i += 1) {
     const t = (low + high) / 2
     const mixed = hex(base.map((c) => c + (to - c) * t) as [number, number, number])
-    if (contrast(mixed, BG[mode]) >= target) high = t
+    if (contrast(mixed, bg) >= target) high = t
     else low = t
   }
   return hex(base.map((c) => c + (to - c) * high) as [number, number, number])

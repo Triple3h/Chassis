@@ -23,11 +23,11 @@ defineProps<{
 <template>
   <div class="flex flex-col items-center gap-2 px-6 py-8 text-center">
     <slot name="icon">
-      <UiIcon v-if="icon" :name="icon" :size="40" class="text-[var(--cx-text-quaternary)]" />
+      <UiIcon v-if="icon" :name="icon" :size="40" class="text-faint" />
     </slot>
-    <p class="text-[13px] font-medium text-[var(--cx-text-secondary)]">{{ title }}</p>
-    <p v-if="hint" class="max-w-[320px] text-[11.5px] leading-4 text-[var(--cx-text-tertiary)]">{{ hint }}</p>
-    <div v-if="$slots.actions" class="mt-1.5 flex items-center gap-1.5">
+    <p class="text-body font-medium text-muted">{{ title }}</p>
+    <p v-if="hint" class="max-w-80 text-caption leading-4 text-faint">{{ hint }}</p>
+    <div v-if="$slots.actions" class="mt-2 flex items-center gap-2">
       <slot name="actions" />
     </div>
   </div>

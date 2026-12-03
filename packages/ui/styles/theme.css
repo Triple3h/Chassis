@@ -236,7 +236,7 @@ body {
 /* ── 组件类放进 components 层 ─────────────────────────────────
    Tailwind v4 的 utilities 在 `utilities` 层，而**未分层**的 CSS 优先级高于任何 @layer。
    这些类此前是不分层的，于是 `.launcher-input { width: 100%; padding: 8px 11px }`
-   会盖掉模板上写的 `w-[132px]` 和 `pl-7` —— 搜索框左侧内距没生效（放大镜压在文字上），
+   会盖掉模板上的固定宽度和 `pl-7` —— 搜索框左侧内距没生效（放大镜压在文字上），
    需要定宽的行内输入被拉成整行。放进 components 层后，utilities 正常覆盖，
    而插件自己 app.css 里不分层的覆盖仍然赢过 utilities。 */
 @layer components {
@@ -641,6 +641,11 @@ button:focus {
 
 .launcher-dialog-pop {
   animation: launcher-dialog-pop var(--launcher-motion-base) var(--launcher-ease-spring) both;
+}
+
+/* UiDialog 面板的视口上限：放组件层，模板里不再写任意值 */
+.launcher-dialog-panel {
+  max-height: 80vh;
 }
 
 /* 只动 transform、不动 opacity：对话框是由外层遮罩的淡入统一负责透明度的，

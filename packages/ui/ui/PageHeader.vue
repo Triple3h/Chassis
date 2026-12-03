@@ -6,7 +6,7 @@
  * 结果高度 40 / 44 / 48 / 54、左右内距 12 / 14 / 16 各有几份 —— 在同一个窗口里换页，
  * 标题栏会上下跳。这里钉死：40px 高、12px 内距、8px 间距、一条底部发丝线。
  *
- * 内容是 slot：`<UiIcon name="..."/> <span class="text-[13px] font-semibold">标题</span>`
+ * 内容是 slot：`<UiIcon name="..."/> <span class="text-body font-semibold">标题</span>`
  * 后面跟状态 chip，右端动作按钮用 `<span class="ml-auto" />` 推开。
  */
 </script>

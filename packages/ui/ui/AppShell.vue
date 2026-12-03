@@ -29,12 +29,12 @@ onUnmounted(() => observer?.disconnect())
     <slot />
 
     <!-- 轻提示：显式给 duration，收尾走定时器而不是 transitionend（宿主隐藏窗口会暂停渲染） -->
-    <div class="pointer-events-none fixed inset-x-0 bottom-14 z-50 flex flex-col items-center gap-1.5">
+    <div class="pointer-events-none fixed inset-x-0 bottom-14 z-50 flex flex-col items-center gap-2">
       <TransitionGroup name="launcher-toast" :duration="{ enter: 200, leave: 140 }">
         <div
           v-for="t in items"
           :key="t.id"
-          class="launcher-glass-strong rounded-lg px-3 py-1.5 text-[12.5px]"
+          class="launcher-glass-strong rounded-lg px-3 py-2 text-ui"
           :class="{
             'text-fg': t.tone === 'info',
             'text-success': t.tone === 'success',
