@@ -15,6 +15,9 @@ app/release/
 # 代码图谱缓存
 .codegraph/
 
+# Qoder 本地会话 / 预览产物
+.qoder/
+
 # 本地运行数据（内核 dataRoot 的默认位置在 appData，这里是开发兜底）
 .dev-data/
 .dev/
