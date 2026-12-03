@@ -447,12 +447,17 @@ function moveShortcut(id: string, delta: number): void {
   saveShortcuts(next, '顺序已更新')
 }
 
+/** 色板数值在 index.html 的 :root 里（--preset-*），这里只按令牌名取，避免两处各存一份 */
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
 const ACCENT_PRESETS: Array<{ value: string; label: string }> = [
-  { value: '#0A84FF', label: '系统蓝' },
-  { value: '#8E8E93', label: '石墨' },
-  { value: '#30D158', label: '绿' },
-  { value: '#FF375F', label: '粉' },
-  { value: '#FF9F0A', label: '橙' },
+  { value: cssVar('--preset-blue'), label: '系统蓝' },
+  { value: cssVar('--preset-graphite'), label: '石墨' },
+  { value: cssVar('--preset-green'), label: '绿' },
+  { value: cssVar('--preset-pink'), label: '粉' },
+  { value: cssVar('--preset-orange'), label: '橙' },
 ]
 
 /** 分段控件（DESIGN §7.15）：28px 胶囊，一次只选一个 */

@@ -17,11 +17,27 @@
         --border: rgba(15, 23, 42, 0.08);
         --hover: rgba(15, 23, 42, 0.05);
         --accent: #2f6fe4;
-        /* 强调色当文字用的版本（浅色底上 #2f6fe4 只有 4.46:1，压深一档到 6.4） */
+        /* 强调色当文字用的版本（浅色底上对比只有 4.46:1，压深一档到 6.4） */
         --accent-ink: #2557b8;
         --success: #1f8f5f;
         --warn: #b87315;
         --danger: #d64545;
+        /* 局部阴影 / 滑块 / 主按钮高光：只在本页用，收进令牌免得散落成裸色值 */
+        --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.12);
+        --shadow-pop: 0 24px 56px -24px rgba(15, 23, 42, 0.42);
+        --shadow-card: 0 8px 18px -12px rgba(15, 23, 42, 0.3);
+        --swatch-border: rgba(0, 0, 0, 0.15);
+        --knob: #ffffff;
+        --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        --btn-sheen: rgba(255, 255, 255, 0.22);
+        --btn-sheen-strong: rgba(255, 255, 255, 0.28);
+        --primary-ink: #fff;
+        /* 主题色板预设：与 main.ts 的取色器共用同一份 */
+        --preset-blue: #0a84ff;
+        --preset-graphite: #8e8e93;
+        --preset-green: #30d158;
+        --preset-pink: #ff375f;
+        --preset-orange: #ff9f0a;
         --glass-hi: rgba(255, 255, 255, 0.9);
         --glass-lo: rgba(15, 23, 42, 0.12);
         --glass-rim: rgba(255, 255, 255, 0.56);
@@ -158,7 +174,7 @@
       .segmented button:hover { color: var(--fg); }
       .segmented button[aria-pressed='true'] {
         background: var(--panel-strong); color: var(--fg); font-weight: 500;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+        box-shadow: var(--shadow-seg);
       }
       .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -167,7 +183,7 @@
       .swatch-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
       .swatch {
         position: relative; width: 22px; height: 22px; border-radius: 6px;
-        border: 1px solid rgba(0, 0, 0, 0.15); padding: 0; cursor: pointer;
+        border: 1px solid var(--swatch-border); padding: 0; cursor: pointer;
       }
       .swatch[aria-checked='true'] { box-shadow: 0 0 0 2px var(--accent); }
       .swatch-name { font-size: 10.5px; color: var(--muted); }
@@ -283,7 +299,7 @@
         box-shadow:
           inset 0 1px 0 var(--glass-hi),
           inset 0 0 0 1px color-mix(in srgb, var(--glass-rim) 55%, transparent),
-          0 24px 56px -24px rgba(15, 23, 42, 0.42);
+          var(--shadow-pop);
         -webkit-backdrop-filter: blur(30px) saturate(170%);
         backdrop-filter: blur(30px) saturate(170%);
         animation: lselect-pop 0.12s ease-out;
@@ -326,8 +342,8 @@
       }
       input[type='checkbox']::after {
         content: ''; position: absolute; top: 2px; left: 2px;
-        width: 18px; height: 18px; border-radius: 50%; background: #ffffff;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        width: 18px; height: 18px; border-radius: 50%; background: var(--knob);
+        box-shadow: var(--knob-shadow);
         transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1);
       }
       input[type='checkbox']:checked { background: var(--accent); }
@@ -347,9 +363,9 @@
       button.btn:active { transform: scale(0.97); }
       button.btn.danger { color: var(--danger); }
       button.btn.primary {
-        background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 56%), var(--accent);
-        color: #fff; border-color: transparent; font-weight: 600;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        background: linear-gradient(180deg, var(--btn-sheen), transparent 56%), var(--accent);
+        color: var(--primary-ink); border-color: transparent; font-weight: 600;
+        box-shadow: inset 0 1px 0 var(--btn-sheen-strong);
       }
       .card {
         border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -411,7 +427,7 @@
         border: 1px solid var(--border);
         box-shadow:
           inset 0 1px 0 var(--glass-hi),
-          0 24px 56px -24px rgba(15, 23, 42, 0.42);
+          var(--shadow-pop);
         -webkit-backdrop-filter: blur(30px) saturate(170%);
         backdrop-filter: blur(30px) saturate(170%);
         padding: 6px 13px; border-radius: var(--radius-md); font-size: 12px;
@@ -452,7 +468,7 @@
         border: 1px solid var(--border);
         box-shadow:
           inset 0 1px 0 var(--glass-hi),
-          0 8px 18px -12px rgba(15, 23, 42, 0.3);
+          var(--shadow-card);
         color: var(--muted); overflow: hidden;
       }
       .plogo.letter { font-weight: 600; }

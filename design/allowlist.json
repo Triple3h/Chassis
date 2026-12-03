@@ -70,22 +70,6 @@
     "packages/ui/ui/UiDialog.vue|R2|text-[11.5px]|1",
     "packages/ui/ui/UiDialog.vue|R2|text-[15px]|1",
     "packages/ui/ui/UiDialog.vue|R2|text-[var(--cx-text-primary)]|1",
-    "packages/ui/ui/UiDialog.vue|R2|text-[var(--cx-text-tertiary)]|1",
-    "plugins/internal-settings/index.html|R1|#2f6fe4|1",
-    "plugins/internal-settings/index.html|R1|#ffffff|1",
-    "plugins/internal-settings/index.html|R1|#fff|1",
-    "plugins/internal-settings/index.html|R1|rgba(|1",
-    "plugins/internal-settings/index.html|R1|rgba(|2",
-    "plugins/internal-settings/index.html|R1|rgba(|3",
-    "plugins/internal-settings/index.html|R1|rgba(|4",
-    "plugins/internal-settings/index.html|R1|rgba(|5",
-    "plugins/internal-settings/index.html|R1|rgba(|6",
-    "plugins/internal-settings/index.html|R1|rgba(|7",
-    "plugins/internal-settings/index.html|R1|rgba(|8",
-    "plugins/internal-settings/src/view/main.ts|R1|#0A84FF|1",
-    "plugins/internal-settings/src/view/main.ts|R1|#30D158|1",
-    "plugins/internal-settings/src/view/main.ts|R1|#8E8E93|1",
-    "plugins/internal-settings/src/view/main.ts|R1|#FF375F|1",
-    "plugins/internal-settings/src/view/main.ts|R1|#FF9F0A|1"
+    "packages/ui/ui/UiDialog.vue|R2|text-[var(--cx-text-tertiary)]|1"
   ]
 }

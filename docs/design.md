@@ -11,8 +11,9 @@
 `plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）、
 `plugins/markdown-notes`（Markdown 笔记，2026-12-03）、`plugins/calc-pad`（计算稿纸，2026-12-03）、
 `plugins/translate`（聚合翻译，2026-12-03）、`plugins/json-tools`（JSON 工具箱，2026-12-03）、
-`plugins/clipboard-history`（剪贴板历史，2026-12-03）、`plugins/text-diff`（文本比对，2026-12-03）。
-插件豁免：`plugins/internal-settings`（独立内嵌样式 + 调色板数据，不适用令牌规则，见 §3.1）。
+`plugins/clipboard-history`（剪贴板历史，2026-12-03）、`plugins/text-diff`（文本比对，2026-12-03）、
+`plugins/internal-settings`（设置与插件管理，2026-12-03）。**18 个插件的目标页已全部清零**；
+剩余命中都在共享层（下一批：`SearchBox.vue` 25、`UiDialog.vue` 9、`ActionsMenu.vue` 7）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -195,6 +196,15 @@
 | 字阶 | `text-caption` 11.5px | 种子提示、工具条、说明 |
 | 间距 | 8 / 12 | `px-2`、`py-2` |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.15 internal-settings（index.html 内嵌样式 + main.ts，16 处 R1 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 令牌 | 已有 `:root` 一整套（`--bg/--panel/--fg/--accent/…`） | 页面底色、文字、控件 |
+| 局部令牌 | `--shadow-seg/pop/card`、`--knob`、`--btn-sheen`、`--primary-ink`、`--swatch-border` | 阴影 / 滑块 / 主按钮高光 |
+| 色板 | `--preset-blue/graphite/green/pink/orange` | 取色器预设，main.ts 用 `getComputedStyle` 读取 |
 | 任意值 | **0 处** | `design:check` 守住 |
 
 
