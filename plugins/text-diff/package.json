@@ -3,8 +3,11 @@
   "title": "文本比对",
   "author": "triple3h",
   "description": "逐行 + 逐字符的文本差异比对，Worker 内计算，十万行也不卡",
-  "version": "0.1.4",
-  "windowSize": { "width": 1140, "height": 760 },
+  "version": "0.1.5",
+  "windowSize": {
+    "width": 1140,
+    "height": 760
+  },
   "private": true,
   "type": "module",
   "apiVersion": "1",

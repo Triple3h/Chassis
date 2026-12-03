@@ -1,8 +1,11 @@
 {
   "name": "web-open",
   "title": "网址直达",
-  "version": "0.1.2",
-  "windowSize": { "width": 880, "height": 620 },
+  "version": "0.1.3",
+  "windowSize": {
+    "width": 880,
+    "height": 620
+  },
   "private": true,
   "type": "module",
   "apiVersion": "2",

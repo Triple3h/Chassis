@@ -3,8 +3,11 @@
   "title": "剪贴板历史",
   "author": "triple3h",
   "description": "自动记录复制过的文本 / 图片 / 文件，随时搜回来再贴一次（Windows 专属）",
-  "version": "0.1.4",
-  "windowSize": { "width": 1020, "height": 700 },
+  "version": "0.1.5",
+  "windowSize": {
+    "width": 1020,
+    "height": 700
+  },
   "private": true,
   "type": "module",
   "apiVersion": "2",
@@ -76,9 +79,18 @@
       "description": "超过后从最旧的一条开始丢弃（固定项不丢）",
       "default": "500",
       "options": [
-        { "value": "200", "label": "200 条" },
-        { "value": "500", "label": "500 条" },
-        { "value": "1000", "label": "1000 条" }
+        {
+          "value": "200",
+          "label": "200 条"
+        },
+        {
+          "value": "500",
+          "label": "500 条"
+        },
+        {
+          "value": "1000",
+          "label": "1000 条"
+        }
       ]
     },
     {

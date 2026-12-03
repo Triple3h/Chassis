@@ -1,8 +1,11 @@
 {
   "name": "app-launcher",
   "title": "应用启动器",
-  "version": "0.1.0",
-  "windowSize": { "width": 880, "height": 620 },
+  "version": "0.1.1",
+  "windowSize": {
+    "width": 880,
+    "height": 620
+  },
   "private": true,
   "type": "module",
   "apiVersion": "2",

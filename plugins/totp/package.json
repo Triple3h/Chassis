@@ -3,8 +3,11 @@
   "title": "双重验证器",
   "author": "triple3h",
   "description": "TOTP 两步验证码，支持扫码导入 Google Authenticator 迁移二维码，可选密码加密",
-  "version": "0.1.5",
-  "windowSize": { "width": 940, "height": 660 },
+  "version": "0.1.6",
+  "windowSize": {
+    "width": 940,
+    "height": 660
+  },
   "private": true,
   "type": "module",
   "apiVersion": "2",

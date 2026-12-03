@@ -3,8 +3,11 @@
   "title": "Markdown 笔记",
   "author": "triple3h",
   "description": "Markdown 笔记：边写边预览、自动保存、可导出 Markdown / HTML",
-  "version": "0.1.5",
-  "windowSize": { "width": 1060, "height": 720 },
+  "version": "0.1.6",
+  "windowSize": {
+    "width": 1060,
+    "height": 720
+  },
   "private": true,
   "type": "module",
   "apiVersion": "2",
