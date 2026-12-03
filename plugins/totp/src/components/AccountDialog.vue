@@ -69,19 +69,19 @@ function save() {
 
       <div class="grid grid-cols-2 gap-3">
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">服务 / 发行方</span>
+          <span class="mb-1 block text-caption text-muted">服务 / 发行方</span>
           <input v-model="draft.issuer" class="launcher-input" placeholder="GitHub" spellcheck="false" />
         </label>
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">账号</span>
+          <span class="mb-1 block text-caption text-muted">账号</span>
           <input v-model="draft.name" class="launcher-input" placeholder="ada@example.com" spellcheck="false" />
         </label>
       </div>
 
       <label class="block">
-        <span class="mb-1 flex items-center gap-2 text-[11.5px] text-muted">
+        <span class="mb-1 flex items-center gap-2 text-caption text-muted">
           密钥（Base32）
-          <button class="launcher-btn ghost !px-1.5 !py-0" @click="showSecret = !showSecret">
+          <button class="launcher-btn ghost !px-2 !py-0" @click="showSecret = !showSecret">
             <UiIcon :name="showSecret ? 'eyeOff' : 'eye'" :size="12" />
           </button>
           <span v-if="draft.secret && showSecret" class="launcher-code text-muted">{{ formatSecret(draft.secret) }}</span>
@@ -95,12 +95,12 @@ function save() {
           autocomplete="off"
           @input="onSecretInput"
         />
-        <span v-if="touched && secretError" class="mt-1 block text-[11.5px] text-danger">{{ secretError }}</span>
+        <span v-if="touched && secretError" class="mt-1 block text-caption text-danger">{{ secretError }}</span>
       </label>
 
       <div class="grid grid-cols-3 gap-3">
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">算法</span>
+          <span class="mb-1 block text-caption text-muted">算法</span>
           <UiSelect
             :model-value="draft.algorithm"
             :options="ALGORITHM_OPTIONS"
@@ -108,7 +108,7 @@ function save() {
           />
         </label>
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">位数</span>
+          <span class="mb-1 block text-caption text-muted">位数</span>
           <UiSelect
             :model-value="draft.digits"
             :options="DIGIT_OPTIONS"
@@ -116,22 +116,22 @@ function save() {
           />
         </label>
         <label v-if="draft.type === 'totp'" class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">周期（秒）</span>
+          <span class="mb-1 block text-caption text-muted">周期（秒）</span>
           <input v-model.number="draft.period" type="number" min="1" class="launcher-input" />
         </label>
         <label v-else class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">计数器</span>
+          <span class="mb-1 block text-caption text-muted">计数器</span>
           <input v-model.number="draft.counter" type="number" min="0" class="launcher-input" />
         </label>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">分组（可选）</span>
+          <span class="mb-1 block text-caption text-muted">分组（可选）</span>
           <input v-model="draft.group" class="launcher-input" placeholder="工作" spellcheck="false" />
         </label>
         <label class="block">
-          <span class="mb-1 block text-[11.5px] text-muted">备注（可选）</span>
+          <span class="mb-1 block text-caption text-muted">备注（可选）</span>
           <input v-model="draft.note" class="launcher-input" placeholder="备用邮箱绑定" spellcheck="false" />
         </label>
       </div>

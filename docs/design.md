@@ -6,7 +6,8 @@
 材质与窗口规则以 `docs/motion.md` §4 为准。本文件只记「怎么用」，不重复令牌表。
 
 已收敛：`plugins/internal-store`（底座更新页，2026-12-03）、`plugins/keepass`（密码库，2026-12-03）、
-`plugins/host-manager`（Hosts 管家，2026-12-03）。下一批按命中数：`plugins/totp`（47 处 R2）。
+`plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）。
+下一批按命中数：`plugins/process-manager`（28 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -59,6 +60,20 @@
 | 局部令牌 | `--hm-fill/edge/knob` | 六组块色 + 开关滑块，R1 视为令牌定义不报 |
 | 任意值 | **0 处** | `design:check` 守住 |
 
+### 1.4 totp（4 个 Vue 文件 + app.css，48 处 R2 + 4 处 R1 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题、账户名、解锁标题 |
+| 字阶 | `text-ui` 12.5px | 导入/设置工具条、按钮、分组标题 |
+| 字阶 | `text-caption` 11.5px | 计数、表单标签、提示、chip |
+| 组件例外 | 10px 环内秒数、11px 快捷键帽、14px 头像、22px 验证码 | 计时刻度 / kbd / 头像 / 码本身 |
+| 间距 | 4 / 8 / 12 / 16 | 列表 `px-3`、行内 `gap-2/3`、`py-2` |
+| 尺寸 | `min-w-30`、`w-82` | 120 / 328px（原 330 就近 −2） |
+| 动态色 | `--avatar-hue` + `--avatar-bg` | 色相仍由服务名散列，明度/饱和度固定 |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
 
 ## 2. 原则与反例
 
@@ -106,13 +121,10 @@ R1 只报**使用处**：`--*:` 自定义属性声明是令牌定义，不报；
 
 ## 3. 反例清单（下一轮工单，按插件计）
 
-目标页（keepass / internal-store）已清零；以下命中都进 `design/allowlist.json`（2026-12-03 的扫描结果）：
+已收敛页（internal-store / keepass / host-manager / totp）清零；以下命中都进 `design/allowlist.json`（2026-12-03 的扫描结果）：
 
 | 文件:行 | 反例 | 期望 |
 |---|---|---|
-| `plugins/totp/src/App.vue:734` | `text-[13px]` | `text-body` |
-| `plugins/totp/src/App.vue:735` | `text-[11px]` | `text-caption` |
-| `plugins/totp/src/App.vue:741` | `min-w-[120px]` | 用 `min-w-` 刻度或布局解决 |
 | `plugins/process-manager/src/App.vue:247` | `text-[13px]` | `text-body` |
 | `plugins/process-manager/src/App.vue:259` | `gap-1.5 text-[11.5px]` | `gap-2 text-caption` |
 | `plugins/process-manager/src/App.vue:926` | `text-[11.5px]` | `text-caption` |

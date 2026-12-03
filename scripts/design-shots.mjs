@@ -248,7 +248,10 @@ async function openEntry(cdp) {
       return true
     })()`,
   )
-  if (!clicked) throw new Error(`搜索结果里没有「${title}」`)
+  if (!clicked) {
+    const names = await evaluate(cdp, `[...document.querySelectorAll('.grid-name')].map((el) => el.textContent).slice(0, 12)`)
+    throw new Error(`搜索结果里没有「${title}」：${JSON.stringify(names)}`)
+  }
 }
 
 async function unlockVault(cdp, context) {
@@ -302,6 +305,7 @@ async function capture(cdp, kernel, theme) {
       if (t.includes('解锁密码库')) return 'locked'
       if (t.includes('正在检查更新')) return ''
       if (t.includes('插件 · 共') || t.includes('没有可展示') || t.includes('无法检查更新')) return 'update'
+      if (t.includes('双重验证器')) return 'totp'
       if (t.includes('新建条目') || t.includes('条')) return 'unlocked'
       return ''
     })()`,
@@ -360,6 +364,17 @@ async function capture(cdp, kernel, theme) {
         await save('detail')
       }
     }
+    return results
+  }
+
+  if (mode === 'totp') {
+    await waitFor(
+      cdp,
+      `(() => { const t = document.body.innerText; return !t.includes('加载中') && (t.includes('个账户') || t.includes('还没有账户')) })()`,
+      { timeout: 20000, contextId: context },
+    )
+    await sleep(700)
+    await save('main')
     return results
   }
 
@@ -463,6 +478,8 @@ async function main() {
       if (!all.some((item) => item.probe.updates)) console.log('· 可更新项状态不可达（索引没有比已装更新的版本），未伪造')
       if (!all.some((item) => item.probe.notes)) console.log('· 长 notes 状态不可达（没有可更新项携带 notes），未伪造')
       console.log('· idle / checking 是瞬时过渡态（onMounted 立即 check），不单独截图')
+    } else if (scene === 'totp') {
+      console.log('· 已截：账户列表主界面；对话框 / 解锁页 / 过滤态未截')
     } else {
       console.log('· 已截：锁定页 / 解锁后主界面 / 选中条目详情；对话框与报警页未触发')
     }

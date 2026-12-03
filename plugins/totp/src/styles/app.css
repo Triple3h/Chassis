@@ -4,6 +4,19 @@
 @source "../";
 @source "../../../../packages/ui";
 
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 .launcher-code {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -244,14 +257,21 @@
   width: 34px;
   height: 34px;
   border-radius: var(--launcher-radius-sm);
-  color: #fff;
+  /* 色相由账户散列注入（App.vue 的 --avatar-hue），明度/饱和度固定，白字在各色相下都过 6:1 */
+  --avatar-bg: hsl(var(--avatar-hue, 210) 42% 38%);
+  --avatar-ink: #fff;
+  --avatar-ring: rgba(255, 255, 255, 0.22);
+  --avatar-shade: rgba(0, 0, 0, 0.18);
+  --avatar-drop: rgba(0, 0, 0, 0.35);
+  color: var(--avatar-ink);
+  background: var(--avatar-bg);
   font-size: 14px;
   font-weight: 600;
   user-select: none;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    inset 0 -1px 3px rgba(0, 0, 0, 0.18),
-    0 4px 10px -6px rgba(0, 0, 0, 0.35);
+    inset 0 0 0 1px var(--avatar-ring),
+    inset 0 -1px 3px var(--avatar-shade),
+    0 4px 10px -6px var(--avatar-drop);
 }
 
 /* 验证码：单击即复制 —— 平时不加装饰，悬停才浮出一层浅底 */

@@ -6,7 +6,7 @@
  *   R2 Tailwind 任意值（w-/h-/text-[…]/rounded-[…]/duration-[…]）
  *   R3 圆角与时长白名单外的取值
  *
- * 本轮**所有规则只对 plugins/host-manager 报错**；其余目录的命中写进
+ * 本轮**所有规则只对 plugins/totp 报错**；其余目录的命中写进
  * `design/allowlist.json`，作为下一轮工单。目标页命中永远报错，不受 allowlist 豁免。
  *
  *   pnpm design:check               # 校验（目标页零违规、其余命中都已登记、无过期条目）
@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const target = 'plugins/host-manager/'
+const target = 'plugins/totp/'
 const allowlistPath = path.join(repoRoot, 'design/allowlist.json')
 const write = process.argv.includes('--write')
 
@@ -95,7 +95,7 @@ if (write) {
   fs.mkdirSync(path.dirname(allowlistPath), { recursive: true })
   fs.writeFileSync(
     allowlistPath,
-    `${JSON.stringify({ note: 'design:check 的已知违规（目标页修完前含 internal-store）；只增不改，修一条删一条。', entries }, null, 2)}\n`,
+    `${JSON.stringify({ note: 'design:check 的已知违规；只增不改，修一条删一条；目标页命中永不登记。', entries }, null, 2)}\n`,
   )
   console.log(`· 已写 design/allowlist.json：${entries.length} 条（目标页 ${targetHits.length} / 其他 ${otherHits.length}）`)
   process.exit(0)

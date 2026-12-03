@@ -162,7 +162,7 @@ function avatarStyle(a: Account): Record<string, string> {
   const text = a.issuer || a.name || '?'
   let hash = 0
   for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) % 360
-  return { background: `hsl(${hash} 42% 38%)` }
+  return { '--avatar-hue': String(hash) }
 }
 
 /** 临期提示：最后 10 秒转警示色，最后 5 秒转危险色并轻微呼吸 */
@@ -728,18 +728,18 @@ watch(selected, (i) => {
   <AppShell>
     <!-- ══ 顶栏：身份 / 搜索 / 动作 ══════════════════════════════ -->
     <PageHeader>
-      <div class="flex shrink-0 items-center gap-2.5">
+      <div class="flex shrink-0 items-center gap-3">
         <span class="launcher-brand"><UiIcon name="shield" :size="15" /></span>
         <span class="leading-tight">
-          <span class="block text-[13px] font-semibold">双重验证器</span>
-          <span class="block text-[11px] text-muted">
+          <span class="block text-body font-semibold">双重验证器</span>
+          <span class="block text-caption text-muted">
             {{ accounts.length }} 个账户<template v-if="vault"> · 已加密</template>
           </span>
         </span>
       </div>
 
-      <div class="relative min-w-[120px] flex-1">
-        <UiIcon name="search" :size="13" class="absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
+      <div class="relative min-w-30 flex-1">
+        <UiIcon name="search" :size="13" class="absolute left-3 top-1/2 -translate-y-1/2 text-faint" />
         <input
           ref="searchEl"
           v-model="query"
@@ -752,7 +752,7 @@ watch(selected, (i) => {
         </button>
       </div>
 
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="flex shrink-0 items-center gap-2">
         <button class="launcher-btn" title="导入（⌘I）" @click="dialog = 'import'">
           <UiIcon name="qr" :size="13" />导入
         </button>
@@ -791,7 +791,7 @@ watch(selected, (i) => {
     </div>
 
     <!-- ══ 账户卡片列表 ══════════════════════════════════════════ -->
-    <div ref="listEl" class="launcher-scroll relative min-h-0 flex-1 px-2.5 py-2">
+    <div ref="listEl" class="launcher-scroll relative min-h-0 flex-1 px-3 py-2">
       <div
         ref="contentEl"
         class="relative"
@@ -814,15 +814,15 @@ watch(selected, (i) => {
           <span class="launcher-avatar" :style="avatarStyle(account)">{{ initial(account) }}</span>
 
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <span class="truncate text-[13px] font-semibold">{{ account.issuer || '未命名服务' }}</span>
+            <div class="flex items-center gap-2">
+              <span class="truncate text-body font-semibold">{{ account.issuer || '未命名服务' }}</span>
               <span v-if="account.group" class="launcher-chip">{{ account.group }}</span>
               <span v-if="account.type === 'hotp'" class="launcher-chip">HOTP · {{ account.counter }}</span>
             </div>
-            <div class="mt-0.5 truncate text-[11.5px] text-muted">{{ account.name || account.note || '—' }}</div>
+            <div class="mt-1 truncate text-caption text-muted">{{ account.name || account.note || '—' }}</div>
           </div>
 
-          <div class="flex shrink-0 items-center gap-2.5">
+          <div class="flex shrink-0 items-center gap-3">
             <button
               class="launcher-code-btn"
               :title="codeVisible(startIndex + i) ? '点击复制验证码' : '隐私模式：选中这一行才显示'"
@@ -907,12 +907,12 @@ watch(selected, (i) => {
 
     <!-- 解锁：整页遮住（加密状态下列表本就不该渲染出来） -->
     <div v-if="!unlocked" class="absolute inset-0 z-30 grid place-items-center bg-bg">
-      <div class="launcher-dialog-pop w-[330px] rounded-2xl border border-line bg-panel p-5 shadow-lg">
+      <div class="launcher-dialog-pop w-82 rounded-2xl border border-line bg-panel p-5 shadow-lg">
         <span class="mx-auto grid h-9 w-9 place-items-center rounded-full bg-panel2 text-muted">
           <UiIcon name="lock" :size="20" />
         </span>
-        <p class="mt-3 text-center text-[13px] font-semibold">输入口令解锁</p>
-        <p class="mt-1 text-center text-[11.5px] text-muted">
+        <p class="mt-3 text-center text-body font-semibold">输入口令解锁</p>
+        <p class="mt-1 text-center text-caption text-muted">
           账户表已用 PBKDF2 + AES-GCM 加密。口令只在本机内存里用于解密，不会被保存。
         </p>
         <input
@@ -923,7 +923,7 @@ watch(selected, (i) => {
           autocomplete="current-password"
           @keydown.enter="tryUnlock"
         />
-        <p v-if="unlockError" class="mt-2 text-center text-[11.5px] text-danger">{{ unlockError }}</p>
+        <p v-if="unlockError" class="mt-2 text-center text-caption text-danger">{{ unlockError }}</p>
         <button class="launcher-btn primary mt-3 w-full justify-center" @click="tryUnlock">
           <UiIcon name="unlock" :size="13" />解锁
         </button>
