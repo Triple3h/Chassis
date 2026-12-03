@@ -100,10 +100,10 @@ const items = computed(() => {
     ref="el"
     role="menu"
     aria-label="结果操作"
-    class="menu fixed z-50 min-w-[240px] max-w-[320px] max-h-[320px] overflow-y-auto p-1.5"
+    class="menu fixed z-50 min-w-60 max-w-80 max-h-80 overflow-y-auto p-2"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px`, '--motion-origin': origin }"
   >
-    <div class="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold text-[var(--cx-text-tertiary)]">
+    <div class="px-2 pb-1 pt-2 text-micro font-semibold text-faint">
       {{ pluginTitle }}
     </div>
     <button
@@ -111,7 +111,7 @@ const items = computed(() => {
       :key="item.id"
       type="button"
       role="menuitem"
-      class="menu-item flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[13px]"
+      class="menu-item flex h-7 w-full items-center gap-2 rounded-sm px-2 text-left text-body"
       :class="item.danger ? 'is-danger' : ''"
       @click="
         () => {

@@ -121,8 +121,8 @@ onUnmounted(() => {
       @load="onLoad"
       @error="onError"
     />
-    <div v-else class="flex-1 flex flex-col items-center justify-center gap-3 text-[var(--fg-muted)]">
-      <p class="text-[13px]">插件页加载失败：{{ state.title }}</p>
+    <div v-else class="flex-1 flex flex-col items-center justify-center gap-3 text-muted">
+      <p class="text-body">插件页加载失败：{{ state.title }}</p>
       <div class="flex gap-2">
         <button class="plugin-retry" @click="failed = false">重试</button>
         <button class="plugin-retry" @click="emit('fatal', '已放弃加载')">关闭</button>
@@ -132,7 +132,7 @@ onUnmounted(() => {
     <Transition name="motion-fade" :duration="{ enter: 200, leave: 140 }">
       <div v-if="veilVisible && !failed" class="plugin-veil">
         <span class="plugin-veil-spin"><IconGlyph name="loader" :size="18" /></span>
-        <span class="text-[12px]">正在打开「{{ state.title }}」…</span>
+        <span class="text-ui">正在打开「{{ state.title }}」…</span>
       </div>
     </Transition>
   </div>

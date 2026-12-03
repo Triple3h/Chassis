@@ -7,7 +7,7 @@ defineEmits<{ (e: 'close'): void }>()
 </script>
 
 <template>
-  <div class="detail-panel absolute bottom-2 right-2 top-2 z-20 flex w-[320px] flex-col overflow-hidden">
+  <div class="detail-panel absolute bottom-2 right-2 top-2 z-20 flex w-80 flex-col overflow-hidden">
     <div class="flex h-11 shrink-0 items-center gap-2 px-4">
       <span class="detail-title truncate">{{ title }}</span>
       <button type="button" class="detail-close ml-auto" title="关闭详情" aria-label="关闭详情" @click="$emit('close')">

@@ -180,28 +180,28 @@ defineExpose({ focus, input })
    不用 backdrop-filter：透明窗口里 WKWebView 要等一次重绘才开始采样，
    唤出后会「先实底、后变玻璃」闪一下；实心表面第一帧就是最终样子。 */
 .search.is-collapsed {
-  background: #1c1c1e;
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.32),
-    0 2px 6px rgba(0, 0, 0, 0.2);
+  --sb-sheet-bg: #1c1c1e;
+  --sb-sheet-line: rgba(255, 255, 255, 0.14);
+  --sb-sheet-line-hover: rgba(255, 255, 255, 0.2);
+  --sb-sheet-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), 0 2px 6px rgba(0, 0, 0, 0.2);
+  background: var(--sb-sheet-bg);
+  border-color: var(--sb-sheet-line);
+  box-shadow: var(--sb-sheet-shadow);
 }
 
 .search.is-collapsed:hover {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--sb-sheet-line-hover);
 }
 
 /* 亮色：纯白胶囊 + 发丝描边，靠轻投影定形 */
 :global([data-theme='light'] .search.is-collapsed) {
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.1);
-  box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.12),
-    0 1px 4px rgba(0, 0, 0, 0.06);
-}
-
-:global([data-theme='light'] .search.is-collapsed:hover) {
-  border-color: rgba(0, 0, 0, 0.16);
+  --sb-sheet-bg: #ffffff;
+  --sb-sheet-line: rgba(0, 0, 0, 0.1);
+  --sb-sheet-line-hover: rgba(0, 0, 0, 0.16);
+  --sb-sheet-shadow: 0 10px 26px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
+  background: var(--sb-sheet-bg);
+  border-color: var(--sb-sheet-line);
+  box-shadow: var(--sb-sheet-shadow);
 }
 
 .search-glyph {
@@ -393,46 +393,54 @@ defineExpose({ focus, input })
    选择器跟随 .search 的状态没有父子关系，所以用 :has 不可靠 ——
    由 App 在根节点挂 .shell.is-collapsed，统一从这里覆盖。 */
 :global(.shell.is-collapsed .pin-btn) {
-  background: #2c2c2e;
-  border-color: rgba(255, 255, 255, 0.16);
-  color: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+  --sb-pin-bg: #2c2c2e;
+  --sb-pin-line: rgba(255, 255, 255, 0.16);
+  --sb-pin-ink: rgba(255, 255, 255, 0.78);
+  --sb-pin-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+  --sb-pin-bg-hover: #3a3a3c;
+  --sb-pin-line-hover: rgba(255, 255, 255, 0.24);
+  --sb-pin-ink-hover: rgba(255, 255, 255, 0.96);
+  --sb-pin-bg-active: #464648;
+  background: var(--sb-pin-bg);
+  border-color: var(--sb-pin-line);
+  color: var(--sb-pin-ink);
+  box-shadow: var(--sb-pin-shadow);
 }
 
 :global(.shell.is-collapsed .pin-btn:hover) {
-  background: #3a3a3c;
-  border-color: rgba(255, 255, 255, 0.24);
-  color: rgba(255, 255, 255, 0.96);
+  background: var(--sb-pin-bg-hover);
+  border-color: var(--sb-pin-line-hover);
+  color: var(--sb-pin-ink-hover);
 }
 
 :global(.shell.is-collapsed .pin-btn:active) {
-  background: #464648;
+  background: var(--sb-pin-bg-active);
 }
 
 :global(.shell.is-collapsed .settings-btn) {
-  color: rgba(255, 255, 255, 0.62);
+  --sb-settings-ink: rgba(255, 255, 255, 0.62);
+  color: var(--sb-settings-ink);
 }
 
 /* 亮色折叠态圆钮：实白 chip + 发丝描边 + 1px 落影（实心底不用宽投影） */
 :global([data-theme='light'] .shell.is-collapsed .pin-btn) {
-  background: #ffffff;
-  border-color: rgba(0, 0, 0, 0.1);
-  color: var(--cx-text-secondary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-:global([data-theme='light'] .shell.is-collapsed .pin-btn:hover) {
-  background: #f2f2f5;
-  border-color: rgba(0, 0, 0, 0.16);
-  color: var(--cx-text-primary);
-}
-
-:global([data-theme='light'] .shell.is-collapsed .pin-btn:active) {
-  background: #e8e8ec;
+  --sb-pin-bg: #ffffff;
+  --sb-pin-line: rgba(0, 0, 0, 0.1);
+  --sb-pin-ink: var(--cx-text-secondary);
+  --sb-pin-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --sb-pin-bg-hover: #f2f2f5;
+  --sb-pin-line-hover: rgba(0, 0, 0, 0.16);
+  --sb-pin-ink-hover: var(--cx-text-primary);
+  --sb-pin-bg-active: #e8e8ec;
+  background: var(--sb-pin-bg);
+  border-color: var(--sb-pin-line);
+  color: var(--sb-pin-ink);
+  box-shadow: var(--sb-pin-shadow);
 }
 
 :global([data-theme='light'] .shell.is-collapsed .settings-btn) {
-  color: var(--cx-text-tertiary);
+  --sb-settings-ink: var(--cx-text-tertiary);
+  color: var(--sb-settings-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

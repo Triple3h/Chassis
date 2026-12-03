@@ -34,7 +34,7 @@ const box = computed(() => ({ width: `${props.size}px`, height: `${props.size}px
   <span
     v-else-if="markup"
     class="shrink-0 flex items-center justify-center"
-    :class="tile ? 'icon-tile text-[var(--icon-fg)]' : 'text-current'"
+    :class="tile ? 'icon-tile text-iconfg' : 'text-current'"
     :style="tile ? { ...box, borderRadius: radius } : undefined"
   >
     <svg
@@ -52,7 +52,7 @@ const box = computed(() => ({ width: `${props.size}px`, height: `${props.size}px
   </span>
   <span
     v-else
-    class="icon-tile shrink-0 flex items-center justify-center font-semibold text-[var(--icon-fg)]"
+    class="icon-tile shrink-0 flex items-center justify-center font-semibold text-iconfg"
     :style="{ ...box, borderRadius: radius, fontSize: `${Math.round(size * 0.42)}px` }"
     >{{ initials }}</span
   >

@@ -1474,7 +1474,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
     </Transition>
 
     <Transition name="motion-toast" :duration="{ enter: 200, leave: 140 }">
-      <div v-if="ui.toast" class="toast fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 text-[13px]">
+      <div v-if="ui.toast" class="toast fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-3 text-body">
         {{ ui.toast }}
       </div>
     </Transition>

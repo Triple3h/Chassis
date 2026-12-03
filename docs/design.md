@@ -13,7 +13,8 @@
 `plugins/translate`（聚合翻译，2026-12-03）、`plugins/json-tools`（JSON 工具箱，2026-12-03）、
 `plugins/clipboard-history`（剪贴板历史，2026-12-03）、`plugins/text-diff`（文本比对，2026-12-03）、
 `plugins/internal-settings`（设置与插件管理，2026-12-03）。**18 个插件的目标页已全部清零**；
-`packages/ui`（共享组件与令牌，2026-12-03）。剩余命中都在启动台 UI（下一批：`SearchBox.vue` 25、`ActionsMenu.vue` 7）。
+`packages/ui`（共享组件与令牌，2026-12-03）、`apps/launcher-ui`（启动台本体，2026-12-03）。
+**allowlist 已清零（0 条）**，新命中会直接被 `design:check` 拦截。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -221,6 +222,16 @@
 | 视觉工具 | `theme.ts` 底色读 `--launcher-bg`，`rgb()` 改名 `parseRgb()` | 不再各存一份色值 |
 | 任意值 | **0 处** | `design:check` 守住 |
 
+### 1.17 apps/launcher-ui（8 个文件，42 处 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 折叠态 | `--sb-sheet-*` / `--sb-pin-*` / `--sb-settings-ink` | 搜索胶囊与圆钮的亮/暗实心表面，数值原样移入令牌 |
+| 字阶 | `text-body` 13px、`text-ui` 12.5px、`text-micro` 11px | 菜单项 / 插件加载态 / 页脚与菜单分组 |
+| 颜色 | `text-faint`、`text-muted`、`text-iconfg` | cx 变量与 `--icon-fg` 的桥接 |
+| 尺寸 | `min-w-60`、`max-w-80`、`max-h-80`、`w-80`、`h-8`、`rounded-sm` | 菜单、详情栏、页脚、菜单项 |
+| 任意值 | **0 处** | `design:check` 守住 |
+
 
 ## 2. 原则与反例
 
@@ -275,10 +286,6 @@ R1 只报**使用处**：`--*:` 自定义属性声明是令牌定义，不报；
 | `plugins/json-tools/src/App.vue:670` | `text-[13px]` | `text-body` |
 | `plugins/json-tools/src/App.vue:762` | `text-[11.5px]` | `text-caption` |
 | `plugins/json-tools/src/App.vue:787` | `text-[11.5px]` | `text-caption` |
-| `apps/launcher-ui/src/components/ActionsMenu.vue:103` | `min-w-[240px] max-w-[320px] max-h-[320px]` | 定宽令牌或 4px 刻度 |
-| `apps/launcher-ui/src/components/ActionsMenu.vue:106` | `text-[10.5px]` | `text-micro` / `text-caption` |
-| `apps/launcher-ui/src/components/ActionsMenu.vue:114` | `rounded-[8px] text-[13px]` | `rounded-sm text-body` |
-| `packages/ui/ui/ChangelogNotes.vue:17` | `text-[11.5px] leading-[1.5]` | `text-caption` + 行高令牌 |
 
 ## 4. 验收清单
 
