@@ -8,7 +8,6 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use crate::audit::AuditLog;
-use crate::config::WindowBounds;
 use crate::error::{KernelError, Result};
 use crate::link::ShellLink;
 use crate::services::audited;
@@ -307,6 +306,12 @@ impl Primitives {
         Ok(())
     }
 
+    /// 折叠态固定 64px：关掉原生缩放（边缘不再出现「调整大小」光标）；展开态 / 插件页恢复。
+    pub async fn set_resizable(&self, enabled: bool) -> Result<()> {
+        self.link.request("window.setResizable", Some(json!({ "enabled": enabled }))).await?;
+        Ok(())
+    }
+
     /// 窗口当前几何（UI 落盘「窗口几何记忆」时读它）。**问不到就返回 `None`** ——
     /// 半份几何绝不能拿去落盘 / 恢复（会把窗口设到诡异的位置或大小）。
     pub async fn window_bounds(&self) -> Option<WindowGeometry> {
@@ -343,30 +348,6 @@ impl Primitives {
             return Err(KernelError::bad_args("至少要给一对几何参数：x/y 或 width/height"));
         }
         self.link.request("window.setBounds", Some(Value::Object(params))).await
-    }
-
-    /// 跨重启的几何恢复：把某个窗口态的记忆推给壳（**通知**，不等应答）。
-    ///
-    /// 壳只在窗口**隐藏**时应用 —— 可见时多半是内核热更新后的重新推送，
-    /// 用户正开着插件页，那种时候不能挪走他的窗口。
-    pub fn restore_window_bounds(&self, bounds: &WindowBounds) {
-        let mut params = serde_json::Map::new();
-        if let Some(value) = bounds.x {
-            params.insert("x".to_string(), json!(value));
-        }
-        if let Some(value) = bounds.y {
-            params.insert("y".to_string(), json!(value));
-        }
-        if let Some(value) = bounds.width {
-            params.insert("width".to_string(), json!(value));
-        }
-        if let Some(value) = bounds.height {
-            params.insert("height".to_string(), json!(value));
-        }
-        if params.is_empty() {
-            return;
-        }
-        self.link.notify("window.restoreBounds", Some(Value::Object(params)));
     }
 
     /// 壳进程自身的占用（常驻内存 + 累计 CPU 毫秒）。

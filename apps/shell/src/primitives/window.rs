@@ -38,12 +38,6 @@ static LAST_SHOWN_MS: AtomicU64 = AtomicU64::new(0);
 static HAS_FOCUSED: AtomicBool = AtomicBool::new(false);
 /// 排队的隐藏计划落地时间（ms 时间戳；0 = 没有排队的隐藏）
 static HIDE_AT_MS: AtomicU64 = AtomicU64::new(0);
-/// 窗口位置是否已被「确立」：显示并在用户眼前待过，或被跨重启恢复过。
-///
-/// 语义（见 `place_on_show`）：确立过 ⇒ 唤出时**保持原位**（窗口几何记忆的落点），
-/// 只有窗口中心已经不在鼠标所在屏时才居中；从没确立过（App 刚起来的第一次唤出）⇒ 直接居中，
-/// 免得把系统给的默认摆放当成用户的选择。
-static BOUNDS_ESTABLISHED: AtomicBool = AtomicBool::new(false);
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -69,11 +63,6 @@ pub fn in_show_grace() -> bool {
 
 pub fn has_focused_since_show() -> bool {
     HAS_FOCUSED.load(Ordering::Relaxed)
-}
-
-/// 窗口位置已确立（显示过 / 被跨重启恢复过）：从这一刻起唤出不再无条件居中
-fn mark_bounds_established() {
-    BOUNDS_ESTABLISHED.store(true, Ordering::Relaxed);
 }
 
 pub fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -106,31 +95,11 @@ pub fn center_on_cursor_screen(app: &AppHandle, window: &WebviewWindow) {
     let _ = window.set_position(Position::Physical(PhysicalPosition::new(x.round() as i32, y.round() as i32)));
 }
 
-/// 窗口中心是否还在「鼠标所在显示器」里（任何一步问不到都按「不在」处理 —— 那就去居中，
-/// 与旧行为一致，绝不会因为读不到鼠标而把窗口留在别的屏幕上）。
-fn window_center_on_cursor_screen(app: &AppHandle, window: &WebviewWindow) -> bool {
-    let Ok(cursor) = app.cursor_position() else { return false };
-    let Some(monitor) = app.monitor_from_point(cursor.x, cursor.y).ok().flatten() else { return false };
-    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else { return false };
-    let center_x = position.x as f64 + size.width as f64 / 2.0;
-    let center_y = position.y as f64 + size.height as f64 / 2.0;
-    let monitor_position = monitor.position();
-    let monitor_size = monitor.size();
-    center_x >= monitor_position.x as f64
-        && center_x < monitor_position.x as f64 + monitor_size.width as f64
-        && center_y >= monitor_position.y as f64
-        && center_y < monitor_position.y as f64 + monitor_size.height as f64
-}
-
-/// 唤出前把窗口放到位（requirements §3.1「窗口几何记忆」）。
+/// 唤出前把窗口放到位（requirements §3.1「唤出表现」）。
 ///
-/// 位置确立过（显示过 / 拖动过 / 跨重启恢复过）而窗口中心仍在鼠标所在屏 ⇒ **保持原位**；
-/// 否则（App 起来后的第一次唤出、或用户换到别的屏按了热键）⇒ 居中 ——
-/// 「热键一按窗口就在眼前」这条体验不能丢，跨屏了还赖在旧屏上。
+/// 宿主搜索态固定在屏幕中间：**每次唤出都居中于鼠标所在屏**，不沿用上次的位置 ——
+/// 插件页的位置由 UI 在进入插件页时用 `window.setBounds` 应用，不走这里。
 fn place_on_show(app: &AppHandle, window: &WebviewWindow) {
-    if BOUNDS_ESTABLISHED.load(Ordering::Relaxed) && window_center_on_cursor_screen(app, window) {
-        return;
-    }
     center_on_cursor_screen(app, window);
 }
 
@@ -158,8 +127,29 @@ pub fn show(app: &AppHandle, params: &Value) -> Result<Value, String> {
         window.title().unwrap_or_default()
     ));
     if focus {
-        // macOS：Accessory 应用需要显式抢焦点，否则键盘输入仍留在原来的 app
+        // 焦点分两层，缺一层键盘就进不来：
+        //  ① 窗口层：makeKey + 激活 App（tao 的 Window::set_focus）；
+        //  ② WebView 层：WKWebView 成为 first responder（wry 的 Webview::set_focus =
+        //     makeFirstResponder(webview)）。只做 ① 时窗口是 key、App 在前台，
+        //     但键盘事件落不到 webview —— 表现就是「唤出后直接打字没有反应」。
+        //
+        // 第一次 set_focus 常常发生在 window.show() 还没上屏时：tao 的 set_focus 会先检查
+        // isVisible，不可见就直接跳过（连 app 激活也一起丢）。所以 150ms 后再补一次两层。
         let _ = window.set_focus();
+        let _ = window.as_ref().set_focus();
+        #[cfg(target_os = "macos")]
+        {
+            let window = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                let _ = window.set_focus();
+                let _ = window.as_ref().set_focus();
+                log(&format!(
+                    "[window] focus 重试：window_is_focused={:?}",
+                    window.is_focused()
+                ));
+            });
+        }
         #[cfg(target_os = "macos")]
         {
             let _ = window.unminimize();
@@ -210,8 +200,6 @@ pub fn hide(app: &AppHandle) -> Result<Value, String> {
     // 落地了就没有「排队中的隐藏」了：不清的话，热键下一次按会被当成「取消隐藏」
     // （而窗口其实早藏了），表现是「按了热键没反应」。
     cancel_pending_hide();
-    // 窗口在用户眼前待过：这个位置从此刻起算「用户的位置」，下次唤出不再无条件居中
-    mark_bounds_established();
     Ok(json!(null))
 }
 
@@ -249,7 +237,6 @@ pub fn arm_hide_fallback(app: &AppHandle) {
         log("[window] 隐藏兜底到点（没等到回执），直接落地");
         if let Some(window) = handle.get_webview_window("main") {
             let _ = window.hide();
-            mark_bounds_established();
         }
     });
 }
@@ -373,23 +360,6 @@ pub fn set_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> {
     bounds(app)
 }
 
-/// 跨重启的几何恢复（内核启动时的 `window.restoreBounds` 通知，无应答）。
-///
-/// **只在窗口隐藏时应用**：可见时多半是内核热更新后的重新推送，用户正开着插件页 ——
-/// 那种时候把他的窗口挪到宿主态记忆的位置是最糟的打扰。
-pub fn restore_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> {
-    let window = main_window(app)?;
-    // 问不到可见性时按「可见」处理（保守：宁可不恢复，也别挪用户正看的窗口）
-    if window.is_visible().unwrap_or(true) {
-        log("[window] restore_bounds 跳过（窗口可见，不打扰用户）");
-        return Ok(json!({ "applied": false }));
-    }
-    set_bounds(app, params)?;
-    mark_bounds_established();
-    log("[window] restore_bounds 已应用（跨重启恢复窗口几何）");
-    Ok(json!({ "applied": true }))
-}
-
 /// 窗口系统投影开关：折叠态窗口层完全透明，系统投影会沿 720×64 的矩形画一圈黑边 ——
 /// 与「无壳」冲突，所以折叠态关掉、展开态恢复。
 pub fn set_shadow(app: &AppHandle, params: &Value) -> Result<Value, String> {
@@ -412,6 +382,19 @@ pub fn set_shadow(app: &AppHandle, params: &Value) -> Result<Value, String> {
         }
     }
     log(&format!("[window] set_shadow {enabled}"));
+    Ok(json!({ "enabled": enabled }))
+}
+
+/// 原生缩放开关：折叠态固定 64px 时关掉（边缘不再出现「调整大小」光标），
+/// 展开态 / 插件页恢复。程序化的 `set_size` 不受这个开关影响。
+pub fn set_resizable(app: &AppHandle, params: &Value) -> Result<Value, String> {
+    let window = main_window(app)?;
+    let enabled = params
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "enabled 必填（布尔）".to_string())?;
+    window.set_resizable(enabled).map_err(|err| err.to_string())?;
+    log(&format!("[window] set_resizable {enabled}"));
     Ok(json!({ "enabled": enabled }))
 }
 

@@ -72,6 +72,7 @@ pub fn builtin_routes() -> Vec<(&'static str, MethodRouter<Arc<Kernel>>)> {
         ("/api/window/setBounds", post(window_set_bounds)),
         ("/api/window/setHeight", post(window_set_height)),
         ("/api/window/shadow", post(window_set_shadow)),
+        ("/api/window/resizable", post(window_set_resizable)),
         ("/api/window/startDrag", post(window_start_drag)),
         ("/api/window/startResize", post(window_start_resize)),
         ("/api/system/stats", get(system_stats)),
@@ -461,6 +462,18 @@ async fn window_set_shadow(State(kernel): State<Arc<Kernel>>, body: Option<Json<
         return error_json(KernelError::bad_args("enabled 必须是布尔"));
     };
     if let Err(err) = kernel.primitives.set_shadow(enabled).await {
+        return error_json(err);
+    }
+    ok_json(json!({ "ok": true, "enabled": enabled }))
+}
+
+/// 原生缩放开关（折叠态固定 64px：关掉，边缘不再出现「调整大小」光标）。
+async fn window_set_resizable(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
+    let body = body_of(body);
+    let Some(enabled) = body.get("enabled").and_then(Value::as_bool) else {
+        return error_json(KernelError::bad_args("enabled 必须是布尔"));
+    };
+    if let Err(err) = kernel.primitives.set_resizable(enabled).await {
         return error_json(err);
     }
     ok_json(json!({ "ok": true, "enabled": enabled }))
