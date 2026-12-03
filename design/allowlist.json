@@ -111,17 +111,6 @@
     "plugins/text-diff/src/App.vue|R2|text-[11.5px]|3",
     "plugins/text-diff/src/App.vue|R2|text-[12.5px]|1",
     "plugins/text-diff/src/App.vue|R2|text-[13px]|1",
-    "plugins/text-diff/src/App.vue|R2|text-[13px]|2",
-    "plugins/translate/src/App.vue|R2|text-[11.5px]|1",
-    "plugins/translate/src/App.vue|R2|text-[11.5px]|2",
-    "plugins/translate/src/App.vue|R2|text-[11.5px]|3",
-    "plugins/translate/src/App.vue|R2|text-[11.5px]|4",
-    "plugins/translate/src/App.vue|R2|text-[11px]|1",
-    "plugins/translate/src/App.vue|R2|text-[12.5px]|1",
-    "plugins/translate/src/App.vue|R2|text-[12.5px]|2",
-    "plugins/translate/src/App.vue|R2|text-[12.5px]|3",
-    "plugins/translate/src/App.vue|R2|text-[13px]|1",
-    "plugins/translate/src/App.vue|R2|w-[112px]|1",
-    "plugins/translate/src/App.vue|R2|w-[140px]|1"
+    "plugins/text-diff/src/App.vue|R2|text-[13px]|2"
   ]
 }

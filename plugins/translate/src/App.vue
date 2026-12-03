@@ -333,7 +333,7 @@ watch([target, provider], () => {
       <!-- 顶栏：标题 + 引擎/语言（改了就重译；下拉用 UiSelect，原生 select 的菜单是系统绘制的） -->
     <PageHeader>
         <UiIcon name="languages" :size="15" class="text-accentink" />
-        <span class="text-[13px] font-semibold">聚合翻译</span>
+        <span class="text-body font-semibold">聚合翻译</span>
         <span v-if="!configured" class="launcher-chip text-warn">未配置 API</span>
         <span v-else-if="metaLine" class="launcher-chip truncate">{{ metaLine }}</span>
         <span class="flex-1" />
@@ -347,10 +347,10 @@ watch([target, provider], () => {
           历史
           <span v-if="history.length" class="launcher-tab-n">{{ history.length }}</span>
         </button>
-        <div class="w-[112px]">
+        <div class="w-28">
           <UiSelect v-model="target" :options="targetOptions" />
         </div>
-        <div class="w-[140px]">
+        <div class="w-35">
           <UiSelect v-model="provider" :options="providerOptions" />
         </div>
     </PageHeader>
@@ -366,8 +366,8 @@ watch([target, provider], () => {
             placeholder="粘贴或输入要翻译的文本（选中文本按热键唤出启动台也能带进来）"
             @paste="onPaste"
           />
-          <div class="flex items-center gap-2 border-t border-line px-2.5 py-1.5">
-            <span class="text-[11px] text-muted">{{ source.length }} 字</span>
+          <div class="flex items-center gap-2 border-t border-line px-3 py-2">
+            <span class="text-caption text-muted">{{ source.length }} 字</span>
             <span class="flex-1" />
             <button
               class="launcher-btn ghost"
@@ -386,14 +386,14 @@ watch([target, provider], () => {
         </section>
 
         <!-- 出错 / 未配置 -->
-        <section v-if="errorText" class="tr-notice mt-3 rounded-xl px-3 py-2.5 text-[12.5px]">
+        <section v-if="errorText" class="tr-notice mt-3 rounded-xl px-3 py-3 text-ui">
           {{ errorText }}
         </section>
 
         <!-- 译文 -->
-        <section v-if="reply?.translation" class="mt-3 rounded-xl border border-line bg-panel px-3.5 py-3">
+        <section v-if="reply?.translation" class="mt-3 rounded-xl border border-line bg-panel px-4 py-3">
           <div class="mb-2 flex items-center gap-2">
-            <span class="text-[11.5px] text-muted">{{ metaLine }}</span>
+            <span class="text-caption text-muted">{{ metaLine }}</span>
             <span class="flex-1" />
             <button class="launcher-btn" @click="copyValue('译文', reply.translation)">
               <UiIcon name="copy" :size="14" />
@@ -407,10 +407,10 @@ watch([target, provider], () => {
           <template v-if="variants.length">
             <div class="launcher-divider my-3" />
             <div class="mb-2 flex items-center gap-2">
-              <span class="text-[11.5px] text-muted">按命名风格复制</span>
+              <span class="text-caption text-muted">按命名风格复制</span>
               <span class="launcher-chip">{{ modLabel }}1 – {{ modLabel }}9</span>
             </div>
-            <div class="grid grid-cols-2 gap-1.5">
+            <div class="grid grid-cols-2 gap-2">
               <button
                 v-for="(variant, index) in variants"
                 :key="variant.id"
@@ -427,7 +427,7 @@ watch([target, provider], () => {
         </section>
 
         <!-- 空态 -->
-        <section v-if="!reply?.translation && !errorText" class="tr-hint mt-3 rounded-xl px-3.5 py-3 text-[12.5px]">
+        <section v-if="!reply?.translation && !errorText" class="tr-hint mt-3 rounded-xl px-4 py-3 text-ui">
           <template v-if="!inLauncher">
             当前不在启动台中运行：这里只显示界面。翻译需要宿主（启动台里的插件页有完整能力）。
           </template>
@@ -460,10 +460,10 @@ watch([target, provider], () => {
       size="wide"
       @close="historyOpen = false"
     >
-      <div v-if="!history.length" class="tr-hint rounded-xl px-3.5 py-3 text-[12.5px]">
+      <div v-if="!history.length" class="tr-hint rounded-xl px-4 py-3 text-ui">
         还没有翻译记录。翻过一次之后，原文与译文会留在这里（本机保存，最多 {{ HISTORY_MAX }} 条）。
       </div>
-      <div v-else class="flex flex-col gap-1.5">
+      <div v-else class="flex flex-col gap-2">
         <div v-for="(item, index) in history" :key="historyKey(item, index)" class="tr-history-item">
           <div class="tr-history-main">
             <button class="tr-history" :title="`重新翻译「${item.text}」`" @click="loadHistory(item)">
@@ -499,13 +499,13 @@ watch([target, provider], () => {
                 <span class="tr-variant-value">{{ variant.value || '—' }}</span>
               </button>
             </template>
-            <p v-else class="col-span-2 text-[11.5px] text-muted">正在计算命名风格…</p>
+            <p v-else class="col-span-2 text-caption text-muted">正在计算命名风格…</p>
           </div>
         </div>
       </div>
 
       <template #footer>
-        <span class="text-[11.5px] text-muted">{{ history.length }} / {{ HISTORY_MAX }}</span>
+        <span class="text-caption text-muted">{{ history.length }} / {{ HISTORY_MAX }}</span>
         <span class="flex-1" />
         <button class="launcher-btn ghost" :disabled="!history.length" @click="clearHistory">
           <UiIcon name="trash" :size="14" />

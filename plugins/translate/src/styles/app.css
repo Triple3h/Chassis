@@ -5,6 +5,19 @@
 @source "../";
 @source "../../../../packages/ui";
 
+button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
 /* 错误 / 未配置提示：底色与前景都走插件的 rgba 令牌 ——
    不用 color-mix（Lightning CSS 会拆成「实色兜底 + 真值」两条规则，
    老一点的 WebKit 会把整块面刷成纯色）。 */

@@ -9,8 +9,8 @@
 `plugins/host-manager`（Hosts 管家，2026-12-03）、`plugins/totp`（双重验证器，2026-12-03）、
 `plugins/process-manager`（进程与端口，2026-12-03）、`plugins/screen-recorder`（录屏助手，2026-12-03）、
 `plugins/snips`（备忘快贴，2026-12-03）、`plugins/todo`（ToDo 待办，2026-12-03）、
-`plugins/markdown-notes`（Markdown 笔记，2026-12-03）、`plugins/calc-pad`（计算稿纸，2026-12-03）。
-下一批按命中数：`plugins/translate`（11 处）。
+`plugins/markdown-notes`（Markdown 笔记，2026-12-03）、`plugins/calc-pad`（计算稿纸，2026-12-03）、
+`plugins/translate`（聚合翻译，2026-12-03）。下一批按命中数：`plugins/json-tools`（10 处）。
 
 ## 1. 已收敛页面数字表（从修完的代码取）
 
@@ -146,6 +146,18 @@
 | 字阶 | `text-caption` 11.5px | 行数、注释、错误、提示 |
 | 尺寸 | `w-42`、`w-30`、`max-w-9/20` | 168 / 120px；错误列 45% 用分数刻度 |
 | 间距 | 4 / 8 | `gap-1/2` |
+| 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
+| 任意值 | **0 处** | `design:check` 守住 |
+
+### 1.11 translate（App.vue + app.css，11 处 R2 → 0）
+
+| 维度 | 取值 | 用途 |
+|---|---|---|
+| 字阶 | `text-body` 13px | 页标题 |
+| 字阶 | `text-ui` 12.5px | 提示块、历史、命名风格 |
+| 字阶 | `text-caption` 11.5px | 字数、元信息、计数 |
+| 尺寸 | `w-28`、`w-35` | 112 / 140px |
+| 间距 | 4 / 8 / 12 / 16 | `gap-2`、`px-3/4`、`py-2/3` |
 | 焦点 | `button:focus-visible` 2px accent 环 | `src/styles/app.css` |
 | 任意值 | **0 处** | `design:check` 守住 |
 
