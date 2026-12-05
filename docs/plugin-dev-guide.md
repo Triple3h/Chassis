@@ -306,11 +306,11 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 
 | 令牌 | 用途 |
 |---|---|
-| `--launcher-motion-instant` / `-fast` / `-base` / `-slow` | 90 / 140 / 200 / 320ms 四档 |
+| `--launcher-motion-instant` / `-fast` / `-base` / `-slow` | 140 / 140 / 220 / 320ms 四档 |
 | `--launcher-ease-enter` | 进场（强减速） |
 | `--launcher-ease-exit` | 离场（加速，**一律比进场短**） |
 | `--launcher-ease-move` | 位移与颜色 |
-| `--launcher-ease-spring` | 只给"弹出"用（轻微过冲） |
+| `--launcher-ease-spring` | 与进场曲线同源，不再过冲 |
 | `--launcher-scroll-thumb` / `-hover` / `-active` | 滚动条滑块三态（几何写死在 `theme.css` 末尾的 `::-webkit-scrollbar` 块：10px 轨道、6px 滑块） |
 
 `prefers-reduced-motion` 已在这套令牌里统一降级，插件侧不需要再写媒体查询。

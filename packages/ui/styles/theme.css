@@ -131,14 +131,14 @@
   /* ── 动效令牌（与宿主 apps/launcher-ui/src/styles/app.css 同值同档）──
      插件页视觉要与宿主一致，动效也得同一手感；改档位请两边一起改。 */
   --launcher-motion-instant: 140ms;
-  --launcher-motion-fast: 180ms;
+  --launcher-motion-fast: 140ms;
   --launcher-motion-base: 220ms;
   --launcher-motion-slow: 320ms;
 
-  --launcher-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --launcher-ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --launcher-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --launcher-ease-move: cubic-bezier(0.22, 1, 0.36, 1);
-  --launcher-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --launcher-ease-move: cubic-bezier(0.2, 0, 0, 1);
+  --launcher-ease-spring: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -626,7 +626,7 @@ button:focus {
 .launcher-toast-enter-from,
 .launcher-toast-leave-to {
   opacity: 0;
-  transform: translateY(6px) scale(0.97);
+  transform: translateY(8px);
 }
 /* 模态：遮罩纯淡入淡出，面板做缩放 —— 两者分开，遮罩别跟着缩放（会露边） */
 .launcher-mask-enter-active {

@@ -223,7 +223,7 @@ defineExpose({ focus, input })
   font-family: var(--cx-font-ui);
   font-size: var(--cx-text-subhead);
   font-weight: 500;
-  letter-spacing: 0;
+  letter-spacing: -0.008em;
 }
 
 .search-input::placeholder {

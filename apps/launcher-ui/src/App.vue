@@ -1338,7 +1338,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
               <span v-if="ui.query" class="empty-state-text">换个关键词，或检查插件是否已启用</span>
             </div>
 
-            <Transition name="motion-slide-right" :duration="{ enter: 200, leave: 140 }">
+            <Transition name="motion-slide-right" :duration="{ enter: 220, leave: 140 }">
               <DetailPanel
                 v-if="ui.detailOpen && selectedResult?.item.detail"
                 :title="selectedResult.item.title"
@@ -1365,7 +1365,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
       </Transition>
     </template>
 
-    <Transition name="motion-menu" :duration="{ enter: 140, leave: 90 }">
+    <Transition name="motion-menu" :duration="{ enter: 140, leave: 140 }">
       <ActionsMenu
         v-if="ui.actionsOpen && selectedResult"
         :x="ui.actionsAnchor.x"
@@ -1388,7 +1388,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
       />
     </Transition>
 
-    <Transition name="motion-toast" :duration="{ enter: 200, leave: 140 }">
+    <Transition name="motion-toast" :duration="{ enter: 180, leave: 140 }">
       <div v-if="ui.toast" class="toast fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-3 text-body">
         {{ ui.toast }}
       </div>

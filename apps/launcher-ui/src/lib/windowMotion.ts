@@ -11,7 +11,8 @@ import { api } from './api'
  * 幅度过大（换了一屏内容）时不做缓动 —— 那本来就该是一步到位，慢慢拉过去反而像卡住。
  */
 
-const DURATION_MS = 160
+/** 与面板内容同相位：内容 180ms + 40ms 延迟，高度 220ms（DESIGN §16.5） */
+const DURATION_MS = 220
 /** 超过这个幅度就一步到位：这不是「调整」，是「换了一屏」 */
 const MAX_ANIMATED_DELTA = 280
 
@@ -22,7 +23,32 @@ let generation = 0
 let started = false
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()))
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3
+
+/** cubic-bezier(0.2, 0, 0, 1)，与 --cx-ease-emphasized / 窗口进场同一条。 */
+function easeEmphasized(t: number): number {
+  const x1 = 0.2
+  const y1 = 0
+  const x2 = 0
+  const y2 = 1
+  let u = t
+  for (let i = 0; i < 6; i += 1) {
+    const x = sampleBezier(u, x1, x2) - t
+    const dx = sampleBezierDeriv(u, x1, x2)
+    if (Math.abs(dx) < 1e-4) break
+    u = Math.min(1, Math.max(0, u - x / dx))
+  }
+  return sampleBezier(u, y1, y2)
+}
+
+function sampleBezier(u: number, p1: number, p2: number): number {
+  const v = 1 - u
+  return 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u
+}
+
+function sampleBezierDeriv(u: number, p1: number, p2: number): number {
+  const v = 1 - u
+  return 3 * v * v * p1 + 6 * v * u * (p2 - p1) + 3 * u * u * (1 - p2)
+}
 const prefersReducedMotion = (): boolean =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -62,7 +88,7 @@ async function animateHeight(from: number, to: number, token: number, durationMs
   for (;;) {
     if (token !== generation) return // 期间来了新目标，交给新的一次接管
     const progress = Math.min(1, (performance.now() - startedAt) / durationMs)
-    const value = Math.round(from + (to - from) * easeOutCubic(progress))
+    const value = Math.round(from + (to - from) * easeEmphasized(progress))
     await api.setWindowHeight(value).catch(() => undefined)
     if (progress >= 1) return
     await nextFrame()

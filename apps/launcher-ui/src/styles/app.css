@@ -76,8 +76,11 @@
   --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* 亮色（DESIGN §2.3） */
-  --cx-window: rgba(246, 246, 248, 0.8);
+  /* 亮色。规范基准是 0.80，那是「背后有桌面模糊」的透明度。
+     CSS backdrop-filter 采不到桌面（Windows 尤其如此），0.80 会把壁纸直接透进来，
+     正文对比掉到 4.5:1 以下。这里提到 0.97：两端都是一块接近实色的面板，
+     模糊层只在宿主真能采样时轻轻起霜。 */
+  --cx-window: rgba(246, 246, 248, 0.97);
   --cx-window-tint: rgba(255, 255, 255, 0.5);
   --cx-panel: #ffffff;
   --cx-panel-raised: #f5f5f7;
@@ -102,14 +105,14 @@
   --cx-danger: #b83a32;
   --cx-danger-bg: rgba(184, 58, 50, 0.1);
   --cx-scrim: rgba(0, 0, 0, 0.2);
-  --cx-glass-blur: 20px;
+  --cx-glass-blur: 40px;
   --cx-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
   --cx-shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.14);
 }
 
 [data-theme='dark'] {
-  /* 暗色（DESIGN §2.2） */
-  --cx-window: rgba(22, 22, 24, 0.72);
+  /* 暗色。同样高于规范基准 0.72，理由见亮色 --cx-window。 */
+  --cx-window: rgba(28, 28, 30, 0.96);
   --cx-window-tint: rgba(255, 255, 255, 0.05);
   --cx-panel: #1c1c1e;
   --cx-panel-raised: #2c2c2e;
@@ -220,21 +223,22 @@
      全仓库动效的唯一来源（插件侧同名镜像见 theme.css）。
      刻意不叫 --ease-* / --duration-*：那是 Tailwind 的命名空间，同名会被覆盖。
      时长只留四档、曲线只留四条 —— 想加第五档之前先问「现有的哪一档不够用」。 */
-  --motion-instant: 140ms; /* 按压反馈、hover */
-  --motion-fast: 180ms; /* 离场、小元件 */
-  --motion-base: 220ms; /* 进场、面板 */
+  --motion-instant: 140ms; /* 按压、hover、选中 */
+  --motion-fast: 140ms; /* 离场 */
+  --motion-base: 220ms; /* 窗口 / 面板进场 */
   --motion-slow: 320ms; /* 大块内容（骨架淡出） */
 
-  --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1); /* 进场：减速落位 */
+  --motion-ease-enter: cubic-bezier(0.2, 0, 0, 1); /* 进场：强减速，不过冲 */
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1); /* 离场：加速离开 */
-  --motion-ease-move: cubic-bezier(0.22, 1, 0.36, 1); /* 位移 / 颜色变化 */
-  --motion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1); /* 旧名保留，不再过冲 */
-  /* 只给窗口进场用：对标聚焦搜索的「弹出」，约 3–5% 过冲后落位 */
-  --motion-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --motion-ease-move: cubic-bezier(0.2, 0, 0, 1); /* 位移 / 颜色变化 */
+  --motion-ease-spring: cubic-bezier(0.2, 0, 0, 1); /* 旧名保留，不再过冲 */
+  /* 与 --cx-ease-emphasized 同源。窗口进出场不再使用带回弹的曲线。 */
+  --motion-ease-pop: cubic-bezier(0.2, 0, 0, 1);
 
-  /* 窗口弹出：起点缩放与位移，改这两个值即可整体调整弹窗手感（对标聚焦搜索的 0.82 / -6px） */
-  --motion-pop-scale: 0.82;
-  --motion-pop-shift: -6px;
+  /* 窗口显隐的起点（DESIGN §9.2）：进场从 0.96 / 上移 8px 落到 1；
+     离场走同一段的反向，140ms，不再缩到 0.82。 */
+  --motion-pop-scale: 0.96;
+  --motion-pop-shift: -8px;
 }
 
 /* 降级开关只动令牌本身：所有消费者自动跟随，不需要在组件里再写一遍媒体查询。
@@ -301,19 +305,18 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* ── 窗口：Liquid Glass 三层 ─────────────────────────────────────
-   ① 底色 + ② 模糊/折射层（::before）+ ③ 镜面环（::after），内容在中间。
-   为什么玻璃层只能放伪元素：直接给 .shell 加 backdrop-filter 时，模糊层先在元素的
-   矩形边界内绘制完、再被事后裁剪，圆角外会漏出一圈模糊像素（WebKit 尤其明显）；
-   窗口系统阴影按「内容的 alpha 轮廓」生成 —— 角落一旦有像素，阴影就退化成矩形，
-   表现就是底部两角出现与圆角对不齐的直角灰边。
-   同理不给 .shell 加 box-shadow：它一个像素都看不见（阴影全在窗口裁切区外），
-   却会让 WebKit 把元素推进「带外阴影的合成层」路径 —— 贴住底边的两个圆角被画成直角。
-   阴影交给壳的系统窗口投影；层内浮起用 --elev-* 加在浮层自己身上。 */
+/* ── 窗口 ────────────────────────────────────────────────────────
+   模糊在 ::before，色罩在 ::after，.shell 自己保持透明。
+   色罩不能和 backdrop-filter 写在同一个元素上，否则壁纸会透进来。
+   不能把 backdrop-filter 直接加到 .shell：模糊先按矩形画完再裁圆角，
+   圆角外会漏一圈像素，系统阴影也会退化成矩形。
+   不能给 .shell 加 box-shadow：阴影在窗口裁切区外，一个像素都看不见，
+   却会让 WebKit 把贴住底边的圆角画成直角。macOS 的投影由壳的系统阴影负责；
+   Windows 的透明无边框窗口开系统阴影会描 1px 白边，所以那边不加。 */
 .shell {
   position: relative;
   isolation: isolate; /* 让负 z-index 的玻璃层留在 .shell 内部，不穿到窗口背景后面 */
-  background: var(--cx-window);
+  background: transparent;
   border: 1px solid var(--cx-border);
   border-radius: var(--cx-radius-window);
   overflow: hidden;
@@ -322,37 +325,37 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  transform-origin: 50% 38%;
-  /* 进场：先亮起来（180ms），缩放用更长的弹出曲线带一点过冲落位（320ms） */
+  transform-origin: 50% 42%;
+  /* 进场 220ms，强减速、不过冲（DESIGN §9.2） */
   transition:
-    opacity var(--motion-fast) var(--motion-ease-enter),
-    transform var(--motion-slow) var(--motion-ease-pop);
+    opacity var(--motion-base) var(--motion-ease-enter),
+    transform var(--motion-base) var(--motion-ease-enter);
 }
 
-/* ② 模糊 / 调色 / 折射底：在内容之下、底色之上 */
-.shell::before {
+/* 玻璃分两层，都不能合并：
+   ::before 只模糊窗口背后。把色罩和 backdrop-filter 写在同一个元素上时，
+   Chromium 不会按 alpha 把色罩盖上去，壁纸会几乎原样透进面板。
+   ::after 再铺 --cx-window。它是普通背景，0.96 / 0.97 才真的挡住背后。 */
+.shell::before,
+.shell::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -2;
   border-radius: inherit;
   clip-path: inset(0 round var(--cx-radius-window));
   pointer-events: none;
+}
+
+.shell::before {
+  z-index: -2;
   background: transparent;
   -webkit-backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
   backdrop-filter: blur(var(--cx-glass-blur)) saturate(180%);
 }
 
-/* ③ 边缘：一条发丝线。深度只由表面层级和它表达，没有镜面高光。 */
 .shell::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  clip-path: inset(0 round var(--cx-radius-window));
-  pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--cx-border);
+  z-index: -1;
+  background: var(--cx-window);
 }
 
 /* ── 折叠态无壳（DESIGN §16.9）────────────────────────────────
@@ -371,7 +374,8 @@ body {
   display: none;
 }
 
-/* 窗口已被壳隐藏（或正在隐藏）：收得更快、用加速曲线，不拖泥带水 */
+/* 窗口已被壳隐藏（或正在隐藏）：同一段位移反向走完，140ms，加速离开。
+   进场和离场共用这一个静止态，避免 keyframes 在 WebView 暂停时卡在半透明。 */
 .shell.is-window-hidden {
   opacity: 0;
   transform: scale(var(--motion-pop-scale)) translateY(var(--motion-pop-shift));
@@ -496,7 +500,7 @@ body {
 .motion-pop-enter-from,
 .motion-pop-leave-to {
   opacity: 0;
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 /* 贴边滑出的二级面板（详情）：沿 X 轴走，别用缩放 —— 它贴着窗口右边 */
@@ -513,7 +517,7 @@ body {
 .motion-slide-right-enter-from,
 .motion-slide-right-leave-to {
   opacity: 0;
-  transform: translateX(18px);
+  transform: translateX(12px);
 }
 
 /* 锚点弹出（右键菜单）：从鼠标 / 格子那一侧长出来，用 --motion-origin 指定原点 */
@@ -532,7 +536,7 @@ body {
 .motion-menu-enter-from,
 .motion-menu-leave-to {
   opacity: 0;
-  transform: scale(0.94);
+  transform: scale(0.98);
 }
 
 /* 折叠 / 展开的下方面板：内容淡入并向下归位，窗口高度由 windowMotion 拉长（只改 height） */
@@ -563,8 +567,8 @@ body {
 /* 底部轻提示：上滑一小段，位移要小到「感觉到」而不是「看到」 */
 .motion-toast-enter-active {
   transition:
-    opacity var(--motion-base) var(--motion-ease-enter),
-    transform var(--motion-base) var(--motion-ease-spring);
+    opacity var(--cx-dur-base) var(--cx-ease-emphasized),
+    transform var(--cx-dur-base) var(--cx-ease-emphasized);
 }
 .motion-toast-leave-active {
   transition:
@@ -574,7 +578,7 @@ body {
 .motion-toast-enter-from,
 .motion-toast-leave-to {
   opacity: 0;
-  transform: translateY(6px) scale(0.97);
+  transform: translateY(8px);
 }
 
 /* 与插件页 packages/ui/styles/theme.css、plugins/internal-settings/index.html 同一套设计。 */

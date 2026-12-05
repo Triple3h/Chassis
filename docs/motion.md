@@ -10,15 +10,15 @@
 
 | 令牌 | 值 | 用途 |
 |---|---|---|
-| `--motion-instant` | 90ms | 按压、hover、状态色 |
-| `--motion-fast` | 140ms | 离场、小元件 |
-| `--motion-base` | 200ms | 进场、面板 |
+| `--motion-instant` | 140ms | 按压、hover、选中 |
+| `--motion-fast` | 140ms | 离场 |
+| `--motion-base` | 220ms | 窗口 / 面板进场 |
 | `--motion-slow` | 320ms | 大块内容（骨架） |
-| `--motion-ease-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | 进场：强减速「落到位」 |
+| `--motion-ease-enter` | `cubic-bezier(0.2, 0, 0, 1)` | 进场：强减速，不过冲 |
 | `--motion-ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | 离场：加速「果断走」 |
-| `--motion-ease-move` | `cubic-bezier(0.4, 0, 0.2, 1)` | 位移 / 颜色 |
-| `--motion-ease-spring` | `cubic-bezier(0.22, 1, 0.36, 1)` | 旧名，保留给组件弹出；当前取值不再过冲 |
-| `--motion-ease-pop` | `cubic-bezier(0.34, 1.32, 0.64, 1)` | **只给窗口进场**：Spotlight 式弹出，约 3–5% 过冲 |
+| `--motion-ease-move` | `cubic-bezier(0.2, 0, 0, 1)` | 位移 / 颜色 |
+| `--motion-ease-spring` | `cubic-bezier(0.2, 0, 0, 1)` | 旧名，与进场曲线同源，不再过冲 |
+| `--motion-ease-pop` | `cubic-bezier(0.2, 0, 0, 1)` | 与进场曲线同源；窗口显隐不再使用回弹 |
 
 两条硬规矩：
 
@@ -55,14 +55,14 @@
 ## 3. UI 侧实现规则
 
 - **两个稳定态之间做 `transition`，不用 keyframes 重放**：隐藏态是静止态
-  （`opacity: 0` + `scale(0.82) translateY(-6px)`，取值对齐 macOS Spotlight 的弹出落差；
-  进场时透明度 180ms 先亮，缩放走 320ms 的 `--motion-ease-pop` 轻微过冲后落位）。keyframes 需要「移除类 → 强制重排 → 加回类」，
+  （`opacity: 0` + `scale(0.96) translateY(-8px)`，进场 220ms 强减速落位，离场 140ms 沿同一段收回）。
+  不再使用带回弹的曲线：聚焦搜索的弹出是落到位，不是弹一下。keyframes 需要「移除类 → 强制重排 → 加回类」，
   且窗口被提前隐藏时 WebView 暂停渲染，动画可能永远卡在半透明。
 - **显示要等页面真的在画**：统一走 `setWindowVisible()` —— 隐藏立即做；显示先等 `visibilitychange`
   （400ms 兜底）、再等 `waitForPaint()`（页面可见后两帧；120ms 上限 + setTimeout 保险），然后才摘掉隐藏态。
   白屏比没有动画严重得多。
 - 所有 Vue `<Transition>` 显式传 `:duration`，收尾走定时器而不是 `transitionend`。
-- 窗口高度逐帧 `setHeight`（约 10 次 IPC / 160ms），顺序发送、不并发 —— 并发会让到达顺序不确定，窗口来回抖。
+- 窗口高度逐帧 `setHeight`（220ms，与面板内容同一条减速曲线），顺序发送、不并发 —— 并发会让到达顺序不确定，窗口来回抖。
 - 任何新的隐藏入口都必须走 `hideWindowAnimated()`（内核侧）或 `window::toggle()`（壳侧），否则回执链路会断。
 
 ## 4. 窗口材质：中性表面
@@ -121,9 +121,15 @@
 
 ### 4.4 动效与材质的关系
 
-材质不改变 §1 的时长档位。面板进出场沿用 `--motion-*` / `--motion-ease-*`；除**窗口进场**使用
-`--motion-ease-pop` 的轻微过冲（对齐 Spotlight 的弹出）外，其余全局只有一条减速曲线
-（`cubic-bezier(0.22, 1, 0.36, 1)`）。`prefers-reduced-motion` 仍然只重定义令牌（缩放归 1、弹出曲线归 linear）。
+材质不改变 §1 的时长档位。面板进出场沿用 `--motion-*` / `--motion-ease-*`，
+全局只有一条减速曲线（`cubic-bezier(0.2, 0, 0, 1)`），窗口也不过冲。
+`prefers-reduced-motion` 仍然只重定义令牌（缩放归 1、弹出曲线归 linear）。
+
+窗口填色是 `--cx-window`（亮色 0.97 / 暗色 0.96），画在 `.shell::after`；
+`blur(40px) saturate(180%)` 单独画在 `.shell::before`。两层必须分开：色罩和
+`backdrop-filter` 写在同一个元素上时，Chromium 不会按 alpha 盖住背后，壁纸会透进正文。
+透明度也高于「背后有系统模糊」时的基准值。macOS 的系统投影仍由壳负责；
+Windows 透明无边框窗口不开系统阴影（会描 1px 白边），面板靠这条发丝边定形。
 
 ### 4.5 文字三档与强调色
 
