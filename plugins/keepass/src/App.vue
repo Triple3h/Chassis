@@ -27,9 +27,18 @@ import ReportDialog from './components/ReportDialog.vue'
 import ToolsMenu, { type ToolItem } from './components/ToolsMenu.vue'
 import UnlockScreen from './components/UnlockScreen.vue'
 import { formatCountdown, idleRemainingSeconds, isIdleExpired } from './core/idle'
+import { assignGroupColors, type GroupColorMap } from './core/groupColor'
 import { entriesToCsv, type CsvDraft } from './core/csv'
 import { createVault, describeVaultError, openVault, saveVault } from './core/kdbx'
 import { buildReport } from './core/report'
+import {
+  bumpEntryUsage,
+  compareEntries,
+  emptyVaultUsage,
+  getEntryUsage,
+  sortGroupsByUsage,
+  type VaultUsage,
+} from './core/usage'
 import {
   buildSnapshot,
   collectEntries,
@@ -57,13 +66,17 @@ import {
   DEFAULT_GENERATOR_PREFS,
   DEFAULT_PREFS,
   loadGeneratorPrefs,
+  loadGroupColors,
   loadKeyFilePath,
   loadPrefs,
   loadVaultPath,
+  loadVaultUsage,
   saveGeneratorPrefs,
+  saveGroupColors,
   saveKeyFilePath,
   savePrefs,
   saveVaultPath,
+  saveVaultUsage,
   type GeneratorPrefs,
   type Prefs,
 } from './core/prefs'
@@ -110,8 +123,10 @@ const query = ref('')
 const pendingQuery = ref('')
 const searchEl = ref<HTMLInputElement | null>(null)
 const unlockScreenRef = ref<InstanceType<typeof UnlockScreen> | null>(null)
-const sortKey = ref<SortKey>('title')
-const sortDir = ref<1 | -1>(1)
+const sortKey = ref<SortKey>('usage')
+const sortDir = ref<1 | -1>(-1)
+const vaultUsage = ref<VaultUsage>(emptyVaultUsage())
+const groupColors = ref<GroupColorMap>({})
 const detailOpen = ref(true)
 const isNarrow = ref(false)
 const narrowPane = ref<'tree' | 'table'>('table')
@@ -174,6 +189,8 @@ const scopeLabel = computed(() => {
   return scopeGroup.value.uuid === snapshot.value.rootUuid ? '全部条目' : scopeGroup.value.name
 })
 
+const sortedGroups = computed(() => sortGroupsByUsage(snapshot.value.groups, vaultUsage.value))
+
 /** 表格内容：搜索时是全局命中，否则是智能视图或当前组域（含子组）的条目 */
 const tableEntries = computed<EntryView[]>(() => {
   const list = query.value.trim()
@@ -185,15 +202,11 @@ const tableEntries = computed<EntryView[]>(() => {
         : collectEntries(scopeGroup.value)
   const key = sortKey.value
   const dir = sortDir.value
-  return [...list].sort((a, b) => {
-    if (key === 'updatedAt') return (a.updatedAt - b.updatedAt) * dir
-    const left = (key === 'title' ? a.title : key === 'username' ? a.username : a.url).toLowerCase()
-    const right = (key === 'title' ? b.title : key === 'username' ? b.username : b.url).toLowerCase()
-    return left.localeCompare(right, 'zh-Hans-CN') * dir
-  })
+  const usage = vaultUsage.value
+  return [...list].sort((a, b) => compareEntries(a, b, key, dir, usage))
 })
 
-const groupRows = computed(() => groupTreeRows(snapshot.value.groups, collapsed.value))
+const groupRows = computed(() => groupTreeRows(sortedGroups.value, collapsed.value))
 
 const entryObjects = computed(() => snapshot.value.entryObjects)
 const groupObjects = computed(() => snapshot.value.groupObjects)
@@ -246,8 +259,18 @@ const groupTitle = computed(() => {
 
 const groupChoices = computed(() => [
   { id: snapshot.value.rootUuid, label: '根组' },
-  ...groupOptions(snapshot.value.groups),
+  ...groupOptions(sortedGroups.value),
 ])
+
+const scopeGroupTone = computed<number | null>(() =>
+  selectedGroup.value ? (groupColors.value[selectedGroup.value.uuid] ?? null) : null,
+)
+const selectedEntryGroupTone = computed<number | null>(() =>
+  selectedEntry.value ? (groupColors.value[selectedEntry.value.groupUuid] ?? null) : null,
+)
+const selectedEntryUsageCount = computed<number>(() =>
+  selectedEntry.value ? getEntryUsage(selectedEntry.value, vaultUsage.value).count : 0,
+)
 
 const entryCount = computed(() => snapshot.value.entries.length)
 
@@ -303,6 +326,7 @@ async function unlock(path: string, master: string, keyPath = ''): Promise<void>
     await saveVaultPath(vaultPath.value)
     await saveKeyFilePath(keyPath)
     refresh()
+    await loadVaultState(snapshot.value.rootUuid)
     selectFirst()
     phase.value = 'unlocked'
     savedAt.value = 0
@@ -326,6 +350,8 @@ function lock(reason?: string): void {
   keyFileBytes = null
   meta.value = null
   snapshot.value = emptySnapshot()
+  vaultUsage.value = emptyVaultUsage()
+  groupColors.value = {}
   selectedGroupId.value = ''
   selectedEntryId.value = null
   focusedPane.value = 'table'
@@ -408,6 +434,29 @@ function refresh(): void {
   if (selectedEntryId.value && !allEntries.value.some((entry) => entry.uuid === selectedEntryId.value)) {
     selectedEntryId.value = null
   }
+  reconcileGroupColors()
+}
+
+function reconcileGroupColors(): void {
+  const rootUuid = snapshot.value.rootUuid
+  if (!rootUuid) return
+  const { map, changed } = assignGroupColors(snapshot.value.groups, groupColors.value)
+  if (!changed) return
+  groupColors.value = map
+  void saveGroupColors(rootUuid, map)
+}
+
+async function loadVaultState(rootUuid: string): Promise<void> {
+  if (!rootUuid) {
+    vaultUsage.value = emptyVaultUsage()
+    groupColors.value = {}
+    return
+  }
+  const [usage, colors] = await Promise.all([loadVaultUsage(rootUuid), loadGroupColors(rootUuid)])
+  if (snapshot.value.rootUuid !== rootUuid) return
+  vaultUsage.value = usage
+  groupColors.value = colors
+  reconcileGroupColors()
 }
 
 function selectFirst(): void {
@@ -559,6 +608,7 @@ async function applyDraft(draft: EntryDraft): Promise<void> {
   if (!isSmartScope.value) selectedGroupId.value = group.uuid.id
   selectedEntryId.value = entry.uuid.id
   focusedPane.value = 'table'
+  recordEntryUsage(entry.uuid.id)
   persist()
 }
 
@@ -569,7 +619,7 @@ function openNewEntry(): void {
       ? snapshot.value.rootUuid
       : selectedGroup.value?.uuid ??
         selectedEntry.value?.groupUuid ??
-        snapshot.value.groups[0]?.uuid ??
+        sortedGroups.value[0]?.uuid ??
         snapshot.value.rootUuid
   editing.value = null
   dialog.value = 'entry'
@@ -860,7 +910,7 @@ function sortBy(key: SortKey): void {
     return
   }
   sortKey.value = key
-  sortDir.value = key === 'updatedAt' ? -1 : 1
+  sortDir.value = key === 'usage' || key === 'updatedAt' ? -1 : 1
 }
 
 function removeQueryFilter(filterIndex: number): void {
@@ -891,7 +941,7 @@ function currentTreeGroup(): GroupView | null {
   ) {
     return null
   }
-  return findGroup(snapshot.value.groups, selectedGroupId.value)
+  return findGroup(sortedGroups.value, selectedGroupId.value)
 }
 
 function moveTree(delta: number): void {
@@ -927,7 +977,7 @@ function moveTable(delta: number): void {
 function treeRight(): void {
   const group = currentTreeGroup()
   if (!group) {
-    const first = snapshot.value.groups[0]
+    const first = sortedGroups.value[0]
     if (first) selectGroup(first.uuid)
     return
   }
@@ -1075,6 +1125,7 @@ async function createDatabase(payload: {
     await saveVaultPath(payload.path)
     await saveKeyFilePath(payload.keyFilePath)
     refresh()
+    await loadVaultState(snapshot.value.rootUuid)
     selectedGroupId.value = snapshot.value.rootUuid
     selectedEntryId.value = null
     phase.value = 'unlocked'
@@ -1211,16 +1262,35 @@ function armClipboardClear(value: string): void {
   }, seconds * 1000)
 }
 
-async function copyValue(value: string, label: string, secret: boolean): Promise<void> {
-  if (!value) return
+function isInRecycle(uuid: string): boolean {
+  const recycle = snapshot.value.recycle
+  return recycle ? collectEntries(recycle).some((item) => item.uuid === uuid) : false
+}
+
+function recordEntryUsage(entryUuid: string): void {
+  const rootUuid = snapshot.value.rootUuid
+  if (!rootUuid || !entryUuid || isInRecycle(entryUuid)) return
+  const next = bumpEntryUsage(vaultUsage.value, entryUuid, Date.now())
+  vaultUsage.value = next
+  void saveVaultUsage(rootUuid, next)
+}
+
+async function copyValue(value: string, label: string, secret: boolean): Promise<boolean> {
+  if (!value) return false
   const ok = await writeClipboard(value)
   if (!ok) {
     toast.err('复制失败')
-    return
+    return false
   }
   if (secret) armClipboardClear(value)
   const seconds = prefs.value.clipboardClearSeconds
   toast.ok(secret && seconds > 0 ? '已复制' + label + ' · ' + seconds + ' 秒后清空剪贴板' : '已复制' + label)
+  return true
+}
+
+async function copyEntryValue(entry: EntryView, value: string, label: string, secret: boolean): Promise<void> {
+  const ok = await copyValue(value, label, secret)
+  if (ok) recordEntryUsage(entry.uuid)
 }
 
 function copySelectedPassword(): void {
@@ -1230,7 +1300,7 @@ function copySelectedPassword(): void {
     toast.info('这个条目没有密码')
     return
   }
-  void copyValue(entry.password, '密码', true)
+  void copyEntryValue(entry, entry.password, '密码', true)
 }
 
 function copySelectedUsername(): void {
@@ -1240,18 +1310,25 @@ function copySelectedUsername(): void {
     toast.info('这个条目没有用户名')
     return
   }
-  void copyValue(entry.username, '用户名', false)
+  void copyEntryValue(entry, entry.username, '用户名', false)
 }
 
-function openUrl(raw: string): void {
+function openUrl(raw: string): boolean {
   const text = raw.trim()
-  if (!text) return
+  if (!text) return false
   const url = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text
   if (!/^https?:/i.test(url)) {
     toast.err('只支持打开 http(s) 网址')
-    return
+    return false
   }
   shell.openUrl(url).catch(() => toast.err('打不开这个网址'))
+  return true
+}
+
+function openSelectedUrl(raw: string): void {
+  if (openUrl(raw) && selectedEntry.value) {
+    recordEntryUsage(selectedEntry.value.uuid)
+  }
 }
 
 async function pickVaultPath(): Promise<void> {
@@ -1640,7 +1717,8 @@ onUnmounted(() => {
     <div v-else class="flex min-h-0 flex-1">
       <GroupTree
         v-if="!isNarrow || narrowPane === 'tree'"
-        :groups="snapshot.groups"
+        :groups="sortedGroups"
+        :group-colors="groupColors"
         :recycle="snapshot.recycle"
         :collapsed="collapsed"
         :selected-id="selectedGroupId"
@@ -1665,6 +1743,10 @@ onUnmounted(() => {
         :query-active="!!query.trim()"
         :filters="queryFilters"
         :scope-label="scopeLabel"
+        :scope-group-tone="scopeGroupTone"
+        :show-group-badge="!!query.trim() || isRootScope || isSmartScope"
+        :root-uuid="snapshot.rootUuid"
+        :group-colors="groupColors"
         :is-recycle="!!scopeRecycle"
         :sort-key="sortKey"
         :sort-dir="sortDir"
@@ -1676,14 +1758,16 @@ onUnmounted(() => {
         @remove-filter="removeQueryFilter"
         @new-entry="openNewEntry"
         @empty-recycle="askEmptyRecycle"
-        @copy-user="copyValue($event.username, '用户名', false)"
-        @copy-pass="copyValue($event.password, '密码', true)"
+        @copy-user="copyEntryValue($event, $event.username, '用户名', false)"
+        @copy-pass="copyEntryValue($event, $event.password, '密码', true)"
       />
 
       <DetailPane
         v-if="detailOpen"
         :entry="selectedEntry"
         :group="scopeGroup"
+        :group-tone="selectedEntryGroupTone"
+        :usage-count="selectedEntryUsageCount"
         :group-title="groupTitle"
         :is-root-group="isRootScope"
         :is-smart-scope="isSmartScope"
@@ -1692,12 +1776,13 @@ onUnmounted(() => {
         :duplicate-count="selectedDuplicateCount"
         :totp="totpView"
         :now="now"
-        @copy="copyValue"
+        @copy="(value, label, secret) => (selectedEntry ? copyEntryValue(selectedEntry, value, label, secret) : copyValue(value, label, secret))"
+        @reveal="selectedEntry && recordEntryUsage(selectedEntry.uuid)"
         @edit="openEditEntry()"
         @remove="selectedEntry && askDeleteEntry(selectedEntry)"
         @restore="selectedEntry && restoreEntry(selectedEntry)"
         @remove-permanent="selectedEntry && askDeletePermanent(selectedEntry)"
-        @open="openUrl"
+        @open="openSelectedUrl"
         @new-entry="openNewEntry"
         @rename-group="openRenameGroup()"
         @delete-group="askDeleteGroup()"

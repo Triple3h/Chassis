@@ -1,11 +1,13 @@
 <script lang="ts">
-export type SortKey = 'title' | 'username' | 'url' | 'updatedAt'
+import type { EntrySortKey } from '../core/usage'
+export type SortKey = EntrySortKey
 </script>
 
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import EmptyState from '@launcher/ui/EmptyState.vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
+import type { GroupColorMap } from '../core/groupColor'
 import { displayHost, formatShortDate, type EntryView } from '../core/model'
 import { iconNameById } from '../core/icons'
 
@@ -16,6 +18,10 @@ const props = defineProps<{
   /** 解析出的筛选条件（搜索语法 chip） */
   filters: string[]
   scopeLabel: string
+  scopeGroupTone: number | null
+  showGroupBadge: boolean
+  rootUuid: string
+  groupColors: GroupColorMap
   isRecycle: boolean
   sortKey: SortKey
   sortDir: 1 | -1
@@ -88,6 +94,12 @@ function isExpired(entry: EntryView): boolean {
 <template>
   <section class="flex min-w-0 flex-1 flex-col">
     <div class="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
+      <span
+        v-if="scopeGroupTone !== null"
+        class="kdbx-group-dot"
+        :class="'kdbx-group-tone-' + scopeGroupTone"
+        aria-hidden="true"
+      />
       <span class="truncate text-ui font-semibold">{{ scopeLabel }}</span>
       <span class="launcher-chip">{{ entries.length }}</span>
       <button
@@ -101,17 +113,35 @@ function isExpired(entry: EntryView): boolean {
         <span class="truncate text-accentink">{{ chip }}</span>
         <UiIcon name="x" :size="10" class="shrink-0 text-muted" />
       </button>
-      <button v-if="queryActive" type="button" class="launcher-btn ghost ml-auto" @click="emit('clear-query')">
-        清除搜索
-      </button>
-      <button
-        v-else-if="isRecycle && entries.length"
-        type="button"
-        class="launcher-btn ghost danger ml-auto"
-        @click="emit('empty-recycle')"
-      >
-        清空回收站
-      </button>
+      <div class="ml-auto flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          class="kdbx-sort-pill"
+          :class="sortKey === 'usage' ? 'is-active' : ''"
+          title="按使用频率与最近使用排序"
+          @click="emit('sort', 'usage')"
+        >
+          <span>按常用</span>
+          <UiIcon
+            v-if="sortKey === 'usage'"
+            name="sort-asc"
+            :size="10"
+            class="shrink-0"
+            :class="sortDir === -1 ? 'rotate-180' : ''"
+          />
+        </button>
+        <button v-if="queryActive" type="button" class="launcher-btn ghost" @click="emit('clear-query')">
+          清除搜索
+        </button>
+        <button
+          v-else-if="isRecycle && entries.length"
+          type="button"
+          class="launcher-btn ghost danger"
+          @click="emit('empty-recycle')"
+        >
+          清空回收站
+        </button>
+      </div>
     </div>
 
     <div class="kdbx-grid h-8 shrink-0 items-center gap-3 border-b border-line px-3 text-caption font-medium text-muted">
@@ -174,7 +204,18 @@ function isExpired(entry: EntryView): boolean {
             <span class="block truncate text-fg" :class="selectedId === entry.uuid ? 'font-medium' : ''">
               {{ entry.title }}
             </span>
-            <span v-if="queryActive" class="block truncate text-caption text-muted">{{ entry.groupPath }}</span>
+            <span
+              v-if="queryActive || (showGroupBadge && entry.groupUuid !== rootUuid)"
+              class="inline-flex max-w-full items-center gap-1 text-caption text-muted"
+            >
+              <span
+                v-if="groupColors[entry.groupUuid] !== undefined"
+                class="kdbx-group-dot"
+                :class="'kdbx-group-tone-' + groupColors[entry.groupUuid]"
+                aria-hidden="true"
+              />
+              <span class="truncate">{{ entry.groupPath }}</span>
+            </span>
           </span>
           <UiIcon
             v-if="entry.otp"

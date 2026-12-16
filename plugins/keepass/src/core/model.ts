@@ -34,6 +34,8 @@ export interface EntryView {
   historyCount: number
   createdAt: number
   updatedAt: number
+  usageCount: number
+  lastAccessAt: number
 }
 
 export interface EntryDraft {
@@ -148,6 +150,8 @@ function toEntryView(entry: KdbxEntry, groupUuid: string, groupPath: string): En
     historyCount: entry.history.length,
     createdAt: entry.times.creationTime?.getTime() ?? 0,
     updatedAt: entry.times.lastModTime?.getTime() ?? 0,
+    usageCount: entry.times.usageCount ?? 0,
+    lastAccessAt: entry.times.lastAccessTime?.getTime() ?? 0,
   }
 }
 

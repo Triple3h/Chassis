@@ -2,10 +2,12 @@
 import { computed, ref } from 'vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 import { groupTreeRows, type GroupView } from '../core/model'
+import type { GroupColorMap } from '../core/groupColor'
 import { iconNameById } from '../core/icons'
 
 const props = defineProps<{
   groups: GroupView[]
+  groupColors: GroupColorMap
   /** 回收站（存在才画底部那行） */
   recycle: GroupView | null
   collapsed: Set<string>
@@ -115,13 +117,22 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
           </button>
         </div>
 
-        <div class="flex flex-col gap-0.5">
+        <div class="flex flex-col gap-1">
           <div
             v-for="row in rows"
             :key="row.group.uuid"
-            class="kdbx-row kdbx-tree-row flex h-8 cursor-pointer items-center gap-1 rounded-md pr-1.5 hover:bg-hover"
+            class="kdbx-row kdbx-tree-row flex h-8 cursor-pointer items-center gap-1 rounded-md pr-1.5"
             :class="[
-              selectedId === row.group.uuid && !queryActive ? 'is-selected bg-active font-medium text-fg' : 'text-muted',
+              groupColors[row.group.uuid] !== undefined
+                ? 'kdbx-group-tinted kdbx-group-tone-' + groupColors[row.group.uuid]
+                : 'hover:bg-hover',
+              selectedId === row.group.uuid && !queryActive
+                ? groupColors[row.group.uuid] !== undefined
+                  ? 'is-selected font-medium text-fg'
+                  : 'is-selected bg-active font-medium text-fg'
+                : groupColors[row.group.uuid] !== undefined
+                  ? 'text-fg'
+                  : 'text-muted',
               dragOver === row.group.uuid ? 'kdbx-drop-target' : '',
             ]"
             :style="{ paddingLeft: 6 + row.group.depth * 14 + 'px' }"
@@ -147,7 +158,7 @@ const rows = computed(() => groupTreeRows(props.groups, props.collapsed))
             <UiIcon
               :name="iconNameById(row.group.icon) ?? 'folder'"
               :size="14"
-              class="shrink-0"
+              class="kdbx-group-icon shrink-0"
             />
             <span class="min-w-0 flex-1 truncate text-ui">{{ row.group.name }}</span>
             <span class="kdbx-tree-count shrink-0 px-1 text-caption tabular-nums text-muted">{{ row.group.total }}</span>

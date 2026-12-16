@@ -29,6 +29,8 @@ import { evaluatePasswordStrength, generatePassword, tokenizePassword } from '..
 import { decodeBase32, parseOtp, totpCode, totpSecondsLeft } from '../src/core/totp'
 import { formatCountdown, idleRemainingSeconds, isIdleExpired } from '../src/core/idle'
 import { DEFAULT_PREFS } from '../src/core/prefs'
+import { assignGroupColors, GROUP_COLOR_COUNT } from '../src/core/groupColor'
+import { bumpEntryUsage, compareEntries, emptyVaultUsage, getEntryUsage, sortGroupsByUsage } from '../src/core/usage'
 
 let passed = 0
 async function test(name: string, fn: () => void | Promise<void>): Promise<void> {
@@ -233,6 +235,8 @@ function entry(uuid: string, title: string, groupUuid: string, groupPath: string
     historyCount: 0,
     createdAt: 0,
     updatedAt: 0,
+    usageCount: 0,
+    lastAccessAt: 0,
   }
 }
 
@@ -410,6 +414,94 @@ await test('闲置锁定：默认 2 分钟、剩余秒数计算与倒计时格�
   assert.equal(formatCountdown(65), '01:05')
   assert.equal(formatCountdown(9), '00:09')
   assert.equal(formatCountdown(-3), '00:00')
+})
+
+await test('分组浅色分配：同级防碰撞、避开父组且增删重排稳定', () => {
+  const siblings = Array.from({ length: GROUP_COLOR_COUNT }, (_, idx) =>
+    group(`g-${idx}`, `分组 ${idx}`, 0, [], idx === 0 ? [group('child-a', '子组 A', 1, [], [])] : []),
+  )
+  const first = assignGroupColors(siblings)
+  assert.equal(first.changed, true)
+
+  const siblingTones = siblings.map((item) => first.map[item.uuid])
+  assert.equal(new Set(siblingTones).size, GROUP_COLOR_COUNT, '8 个同级分组应获得互不相同的色号')
+  assert.notEqual(first.map['child-a'], first.map['g-0'], '子分组应尽量避开直接父分组颜色')
+
+  // 再次对已分配树运行：无变更
+  const repeat = assignGroupColors(siblings, first.map)
+  assert.equal(repeat.changed, false)
+  assert.deepEqual(repeat.map, first.map)
+
+  // 删除一个分组并把剩余分组重排，既有分组颜色必须保持稳定；新加分组应补位空出的色号
+  const removedTone = first.map['g-3']!
+  const reordered = [siblings[7]!, siblings[0]!, siblings[2]!, siblings[1]!, siblings[4]!, siblings[5]!, siblings[6]!]
+  const withAdded = [...reordered, group('g-new', '新分组', 0, [], [])]
+  const next = assignGroupColors(withAdded, first.map)
+  assert.equal(next.changed, true)
+  for (const item of reordered) {
+    assert.equal(next.map[item.uuid], first.map[item.uuid], '既有分组色号不应受增删重排影响')
+  }
+  assert.equal(next.map['g-new'], removedTone, '新增分组应拾取同级未占用的色号')
+})
+
+await test('使用统计与倒序排序：条目计数优先、同次数按最近使用、分组递归汇总', () => {
+  const eA = { ...entry('a', 'Alpha', 'g1', '工作'), usageCount: 0, lastAccessAt: 9_999_999 }
+  const eB = { ...entry('b', 'Beta', 'g1', '工作'), usageCount: 2, lastAccessAt: 2_000 }
+  const eC = { ...entry('c', 'Gamma', 'g2', '社交'), usageCount: 0, lastAccessAt: 0 }
+  const eD = { ...entry('d', 'Delta', 'g2', '社交'), usageCount: 0, lastAccessAt: 0 }
+
+  let usage = emptyVaultUsage()
+  // eA 虽然带有新建条目默认的 lastAccessAt，但 usageCount === 0，有效统计应归零
+  assert.deepEqual(getEntryUsage(eA, usage), { count: 0, lastUsedAt: 0 })
+
+  usage = bumpEntryUsage(usage, 'c', 5_000)
+  usage = bumpEntryUsage(usage, 'c', 8_000)
+  usage = bumpEntryUsage(usage, 'd', 9_000)
+  // 此时次数：c=2(8000), b=2(2000), d=1(9000), a=0(0)
+  const list = [eA, eD, eB, eC]
+  const desc = [...list].sort((x, y) => compareEntries(x, y, 'usage', -1, usage))
+  assert.deepEqual(
+    desc.map((item) => item.uuid),
+    ['c', 'b', 'd', 'a'],
+    '应按使用次数降序、同次数按最近使用时间降序排列',
+  )
+
+  // 全部未使用时兜底按中文/字母标题升序
+  const unused = [entry('z', 'Zebra', 'g1', '工作'), entry('m', 'Apple', 'g1', '工作')]
+  const unusedSorted = [...unused].sort((x, y) => compareEntries(x, y, 'usage', -1, emptyVaultUsage()))
+  assert.deepEqual(
+    unusedSorted.map((item) => item.uuid),
+    ['m', 'z'],
+  )
+
+  // 正序切换验证
+  const asc = [...list].sort((x, y) => compareEntries(x, y, 'usage', 1, usage))
+  assert.deepEqual(
+    asc.map((item) => item.uuid),
+    ['a', 'd', 'b', 'c'],
+  )
+
+  // 分组递归汇总：子组使用次数应冒泡至父组，且原数组不被修改
+  const childHot = group('gc', '高频子组', 1, [eC], [])
+  const childCold = group('gd', '低频子组', 1, [eD], [])
+  const gWork = group('g1', '工作', 0, [eA, eB], [])
+  const gSocial = group('g2', '社交', 0, [], [childCold, childHot])
+  const rawTree = [gWork, gSocial]
+  const sortedTree = sortGroupsByUsage(rawTree, usage)
+  // gSocial 总次数 = c(2) + d(1) = 3；gWork 总次数 = a(0) + b(2) = 2
+  assert.deepEqual(
+    sortedTree.map((item) => item.uuid),
+    ['g2', 'g1'],
+  )
+  assert.deepEqual(
+    sortedTree[0]?.children.map((item) => item.uuid),
+    ['gc', 'gd'],
+  )
+  assert.deepEqual(
+    rawTree.map((item) => item.uuid),
+    ['g1', 'g2'],
+    'sortGroupsByUsage 不应原地修改原分组数组',
+  )
 })
 
 console.log('\n' + passed + ' 个用例通过')

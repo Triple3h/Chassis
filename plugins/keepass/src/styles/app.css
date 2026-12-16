@@ -7,6 +7,47 @@
 :root {
   --kdbx-scrim: var(--launcher-if-light, rgba(15, 23, 42, 0.18)) var(--launcher-if-dark, rgba(0, 0, 0, 0.42));
   --kdbx-drawer-shadow: var(--launcher-if-light, -12px 0 36px rgba(15, 23, 42, 0.14)) var(--launcher-if-dark, -12px 0 40px rgba(0, 0, 0, 0.55));
+
+  /* 分组浅色色板（8 色低饱和表面 + 图标/色点强调色，明暗成对声明） */
+  --kdbx-group-bg-0: var(--launcher-if-light, rgba(59, 130, 246, 0.09)) var(--launcher-if-dark, rgba(96, 165, 250, 0.14));
+  --kdbx-group-bg-hover-0: var(--launcher-if-light, rgba(59, 130, 246, 0.15)) var(--launcher-if-dark, rgba(96, 165, 250, 0.21));
+  --kdbx-group-bg-active-0: var(--launcher-if-light, rgba(59, 130, 246, 0.20)) var(--launcher-if-dark, rgba(96, 165, 250, 0.27));
+  --kdbx-group-ink-0: var(--launcher-if-light, #2563eb) var(--launcher-if-dark, #60a5fa);
+
+  --kdbx-group-bg-1: var(--launcher-if-light, rgba(16, 185, 129, 0.09)) var(--launcher-if-dark, rgba(52, 211, 153, 0.14));
+  --kdbx-group-bg-hover-1: var(--launcher-if-light, rgba(16, 185, 129, 0.15)) var(--launcher-if-dark, rgba(52, 211, 153, 0.21));
+  --kdbx-group-bg-active-1: var(--launcher-if-light, rgba(16, 185, 129, 0.20)) var(--launcher-if-dark, rgba(52, 211, 153, 0.27));
+  --kdbx-group-ink-1: var(--launcher-if-light, #059669) var(--launcher-if-dark, #34d399);
+
+  --kdbx-group-bg-2: var(--launcher-if-light, rgba(245, 158, 11, 0.10)) var(--launcher-if-dark, rgba(251, 191, 36, 0.14));
+  --kdbx-group-bg-hover-2: var(--launcher-if-light, rgba(245, 158, 11, 0.16)) var(--launcher-if-dark, rgba(251, 191, 36, 0.21));
+  --kdbx-group-bg-active-2: var(--launcher-if-light, rgba(245, 158, 11, 0.22)) var(--launcher-if-dark, rgba(251, 191, 36, 0.27));
+  --kdbx-group-ink-2: var(--launcher-if-light, #b45309) var(--launcher-if-dark, #fbbf24);
+
+  --kdbx-group-bg-3: var(--launcher-if-light, rgba(139, 92, 246, 0.09)) var(--launcher-if-dark, rgba(167, 139, 250, 0.14));
+  --kdbx-group-bg-hover-3: var(--launcher-if-light, rgba(139, 92, 246, 0.15)) var(--launcher-if-dark, rgba(167, 139, 250, 0.21));
+  --kdbx-group-bg-active-3: var(--launcher-if-light, rgba(139, 92, 246, 0.20)) var(--launcher-if-dark, rgba(167, 139, 250, 0.27));
+  --kdbx-group-ink-3: var(--launcher-if-light, #7c3aed) var(--launcher-if-dark, #a78bfa);
+
+  --kdbx-group-bg-4: var(--launcher-if-light, rgba(244, 63, 94, 0.09)) var(--launcher-if-dark, rgba(251, 113, 133, 0.14));
+  --kdbx-group-bg-hover-4: var(--launcher-if-light, rgba(244, 63, 94, 0.15)) var(--launcher-if-dark, rgba(251, 113, 133, 0.21));
+  --kdbx-group-bg-active-4: var(--launcher-if-light, rgba(244, 63, 94, 0.20)) var(--launcher-if-dark, rgba(251, 113, 133, 0.27));
+  --kdbx-group-ink-4: var(--launcher-if-light, #e11d48) var(--launcher-if-dark, #fb7185);
+
+  --kdbx-group-bg-5: var(--launcher-if-light, rgba(20, 184, 166, 0.09)) var(--launcher-if-dark, rgba(45, 212, 191, 0.14));
+  --kdbx-group-bg-hover-5: var(--launcher-if-light, rgba(20, 184, 166, 0.15)) var(--launcher-if-dark, rgba(45, 212, 191, 0.21));
+  --kdbx-group-bg-active-5: var(--launcher-if-light, rgba(20, 184, 166, 0.20)) var(--launcher-if-dark, rgba(45, 212, 191, 0.27));
+  --kdbx-group-ink-5: var(--launcher-if-light, #0d9488) var(--launcher-if-dark, #2dd4bf);
+
+  --kdbx-group-bg-6: var(--launcher-if-light, rgba(249, 115, 22, 0.09)) var(--launcher-if-dark, rgba(251, 146, 60, 0.14));
+  --kdbx-group-bg-hover-6: var(--launcher-if-light, rgba(249, 115, 22, 0.15)) var(--launcher-if-dark, rgba(251, 146, 60, 0.21));
+  --kdbx-group-bg-active-6: var(--launcher-if-light, rgba(249, 115, 22, 0.20)) var(--launcher-if-dark, rgba(251, 146, 60, 0.27));
+  --kdbx-group-ink-6: var(--launcher-if-light, #c2410c) var(--launcher-if-dark, #fb923c);
+
+  --kdbx-group-bg-7: var(--launcher-if-light, rgba(99, 102, 241, 0.09)) var(--launcher-if-dark, rgba(129, 140, 248, 0.14));
+  --kdbx-group-bg-hover-7: var(--launcher-if-light, rgba(99, 102, 241, 0.15)) var(--launcher-if-dark, rgba(129, 140, 248, 0.21));
+  --kdbx-group-bg-active-7: var(--launcher-if-light, rgba(99, 102, 241, 0.20)) var(--launcher-if-dark, rgba(129, 140, 248, 0.27));
+  --kdbx-group-ink-7: var(--launcher-if-light, #4f46e5) var(--launcher-if-dark, #818cf8);
 }
 
 /* theme.css 统一关掉了 button 的默认 outline；键盘用户需要看得见焦点 */
@@ -376,10 +417,117 @@ input[type='range']:focus-visible {
   display: flex;
 }
 
-/* 拖拽高亮 */
-.kdbx-drop-target {
+/* 分组浅色色号槽位与行/色点表现 */
+.kdbx-group-tone-0 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-0);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-0);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-0);
+  --kdbx-tone-ink: var(--kdbx-group-ink-0);
+}
+.kdbx-group-tone-1 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-1);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-1);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-1);
+  --kdbx-tone-ink: var(--kdbx-group-ink-1);
+}
+.kdbx-group-tone-2 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-2);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-2);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-2);
+  --kdbx-tone-ink: var(--kdbx-group-ink-2);
+}
+.kdbx-group-tone-3 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-3);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-3);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-3);
+  --kdbx-tone-ink: var(--kdbx-group-ink-3);
+}
+.kdbx-group-tone-4 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-4);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-4);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-4);
+  --kdbx-tone-ink: var(--kdbx-group-ink-4);
+}
+.kdbx-group-tone-5 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-5);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-5);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-5);
+  --kdbx-tone-ink: var(--kdbx-group-ink-5);
+}
+.kdbx-group-tone-6 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-6);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-6);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-6);
+  --kdbx-tone-ink: var(--kdbx-group-ink-6);
+}
+.kdbx-group-tone-7 {
+  --kdbx-tone-bg: var(--kdbx-group-bg-7);
+  --kdbx-tone-hover: var(--kdbx-group-bg-hover-7);
+  --kdbx-tone-active: var(--kdbx-group-bg-active-7);
+  --kdbx-tone-ink: var(--kdbx-group-ink-7);
+}
+
+.kdbx-group-tinted {
+  background-color: var(--kdbx-tone-bg);
+}
+
+.kdbx-group-tinted:hover {
+  background-color: var(--kdbx-tone-hover);
+}
+
+.kdbx-group-tinted.is-selected {
+  background-color: var(--kdbx-tone-active);
+}
+
+.kdbx-group-tinted .kdbx-group-icon {
+  color: var(--kdbx-tone-ink);
+}
+
+.kdbx-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--kdbx-tone-ink);
+  flex: none;
+}
+
+/* 拖拽高亮（写在分组浅色之后且提高优先级，确保拖拽悬停时不被底色盖住） */
+.kdbx-row.kdbx-drop-target {
   background: var(--launcher-active);
   box-shadow: inset 0 0 0 1px var(--launcher-accent);
+}
+
+/* 排序胶囊（「按常用」） */
+.kdbx-sort-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--launcher-line);
+  background: transparent;
+  color: var(--launcher-muted);
+  font-size: var(--launcher-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    border-color var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-sort-pill:hover {
+  background: var(--launcher-hover);
+  color: var(--launcher-fg);
+}
+
+.kdbx-sort-pill.is-active {
+  border-color: color-mix(in srgb, var(--launcher-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--launcher-accent) 12%, transparent);
+  color: var(--launcher-accent-ink);
+  font-weight: 600;
 }
 
 /* 分组卡片容器 */

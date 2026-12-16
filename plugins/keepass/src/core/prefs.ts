@@ -1,6 +1,8 @@
 import { storage } from '@launcher/api'
+import { GROUP_COLOR_COUNT, type GroupColorMap } from './groupColor'
 import { DEFAULT_PASSPHRASE_OPTIONS, type PassphraseOptions } from './passphrase'
 import { DEFAULT_PASSWORD_OPTIONS, type PasswordOptions } from './password'
+import { emptyVaultUsage, type UsageRecord, type VaultUsage } from './usage'
 
 export interface Prefs {
   /** 0 = 关闭；否则为闲置多少秒后锁定 */
@@ -18,6 +20,8 @@ const PREFS_KEY = 'prefs'
 const GENERATOR_PREFS_KEY = 'generatorPrefs'
 const VAULT_PATH_KEY = 'vaultPath'
 const KEY_FILE_PATH_KEY = 'keyFilePath'
+const USAGE_KEY = 'vaultUsage'
+const GROUP_COLORS_KEY = 'groupColors'
 
 export interface GeneratorPrefs {
   mode: 'password' | 'passphrase'
@@ -76,4 +80,80 @@ export async function loadKeyFilePath(): Promise<string> {
 
 export async function saveKeyFilePath(path: string): Promise<void> {
   await storage.set(KEY_FILE_PATH_KEY, path)
+}
+
+let usageWriteQueue: Promise<void> = Promise.resolve()
+let colorsWriteQueue: Promise<void> = Promise.resolve()
+
+function sanitizeUsage(raw: unknown): VaultUsage {
+  if (!raw || typeof raw !== 'object') return emptyVaultUsage()
+  const rawEntries = (raw as { entries?: unknown }).entries
+  if (!rawEntries || typeof rawEntries !== 'object') return emptyVaultUsage()
+  const entries: Record<string, UsageRecord> = {}
+  for (const [uuid, value] of Object.entries(rawEntries)) {
+    if (!value || typeof value !== 'object') continue
+    const rec = value as { count?: unknown; lastUsedAt?: unknown }
+    const count = typeof rec.count === 'number' && Number.isFinite(rec.count) && rec.count > 0 ? Math.floor(rec.count) : 0
+    const lastUsedAt =
+      typeof rec.lastUsedAt === 'number' && Number.isFinite(rec.lastUsedAt) && rec.lastUsedAt > 0
+        ? Math.floor(rec.lastUsedAt)
+        : 0
+    if (count > 0 || lastUsedAt > 0) entries[uuid] = { count, lastUsedAt }
+  }
+  return { entries }
+}
+
+function sanitizeColors(raw: unknown): GroupColorMap {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: GroupColorMap = {}
+  for (const [uuid, value] of Object.entries(raw)) {
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < GROUP_COLOR_COUNT) {
+      out[uuid] = value
+    }
+  }
+  return out
+}
+
+export async function loadVaultUsage(rootUuid: string): Promise<VaultUsage> {
+  if (!rootUuid) return emptyVaultUsage()
+  try {
+    const all = await storage.get<Record<string, unknown>>(USAGE_KEY)
+    return sanitizeUsage(all?.[rootUuid])
+  } catch {
+    return emptyVaultUsage()
+  }
+}
+
+export function saveVaultUsage(rootUuid: string, usage: VaultUsage): Promise<void> {
+  if (!rootUuid) return Promise.resolve()
+  const next = sanitizeUsage(usage)
+  usageWriteQueue = usageWriteQueue
+    .then(async () => {
+      const all = (await storage.get<Record<string, unknown>>(USAGE_KEY)) ?? {}
+      await storage.set(USAGE_KEY, { ...all, [rootUuid]: next })
+    })
+    .catch(() => undefined)
+  return usageWriteQueue
+}
+
+export async function loadGroupColors(rootUuid: string): Promise<GroupColorMap> {
+  if (!rootUuid) return {}
+  try {
+    const all = await storage.get<Record<string, unknown>>(GROUP_COLORS_KEY)
+    return sanitizeColors(all?.[rootUuid])
+  } catch {
+    return {}
+  }
+}
+
+export function saveGroupColors(rootUuid: string, colors: GroupColorMap): Promise<void> {
+  if (!rootUuid) return Promise.resolve()
+  const next = sanitizeColors(colors)
+  colorsWriteQueue = colorsWriteQueue
+    .then(async () => {
+      const all = (await storage.get<Record<string, unknown>>(GROUP_COLORS_KEY)) ?? {}
+      await storage.set(GROUP_COLORS_KEY, { ...all, [rootUuid]: next })
+    })
+    .catch(() => undefined)
+  return colorsWriteQueue
 }

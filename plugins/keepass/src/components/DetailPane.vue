@@ -14,6 +14,8 @@ interface TotpView {
 const props = defineProps<{
   entry: EntryView | null
   group: GroupView | null
+  groupTone?: number | null
+  usageCount?: number
   /** 分组摘要里显示的名字（根组显示「全部条目」） */
   groupTitle: string
   isRootGroup: boolean
@@ -39,6 +41,7 @@ const emit = defineEmits<{
   (e: 'history'): void
   (e: 'export-attachment', name: string): void
   (e: 'filter-tag', tag: string): void
+  (e: 'reveal'): void
 }>()
 
 const revealed = ref<Set<string>>(new Set())
@@ -153,8 +156,12 @@ function isRevealed(key: string): boolean {
 
 function toggle(key: string): void {
   const next = new Set(revealed.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
+  if (next.has(key)) {
+    next.delete(key)
+  } else {
+    next.add(key)
+    emit('reveal')
+  }
   revealed.value = next
 }
 
@@ -176,6 +183,12 @@ function masked(value: string): string {
         <div class="min-w-0 flex-1">
           <h2 class="truncate text-title font-semibold text-fg">{{ entry.title }}</h2>
           <div class="mt-0.5 flex min-w-0 flex-wrap items-center gap-1 text-caption text-muted">
+            <span
+              v-if="groupTone !== null && groupTone !== undefined"
+              class="kdbx-group-dot"
+              :class="'kdbx-group-tone-' + groupTone"
+              aria-hidden="true"
+            />
             <template v-for="(part, index) in breadcrumb" :key="index">
               <UiIcon v-if="index" name="chevron-right" :size="10" class="shrink-0 text-faint" />
               <span class="truncate">{{ part }}</span>
@@ -389,6 +402,7 @@ function masked(value: string): string {
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
           <span class="whitespace-nowrap">修改于 {{ updatedText }}</span>
           <span class="whitespace-nowrap">创建于 {{ createdText }}</span>
+          <span v-if="(usageCount ?? 0) > 0" class="whitespace-nowrap tabular-nums">使用 {{ usageCount }} 次</span>
           <button
             type="button"
             class="launcher-btn ghost ml-auto"
