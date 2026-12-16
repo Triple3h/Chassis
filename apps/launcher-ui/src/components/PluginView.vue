@@ -9,6 +9,7 @@ const emit = defineEmits<{
   (e: 'loaded'): void
   (e: 'crash', reason: string): void
   (e: 'fatal', message: string): void
+  (e: 'back'): void
 }>()
 
 const iframe = ref<HTMLIFrameElement | null>(null)
@@ -53,6 +54,15 @@ async function onMessage(event: MessageEvent): Promise<void> {
   const params = (data.params ?? {}) as Record<string, unknown>
   const token = typeof data.token === 'string' && data.token ? data.token : props.state.url.match(/token=([^&]+)/)?.[1] ?? ''
 
+  if (method === 'ctx.commands.close' && params.reason === 'escape' && props.state.keepAlive) {
+    frame.contentWindow?.postMessage(
+      { __launcher: 1, id, ok: true, result: null },
+      expectedOrigin.value || '*',
+    )
+    emit('back')
+    return
+  }
+
   try {
     const res = await api.bridge({ sid: props.state.sid, token, id, method, params })
     frame.contentWindow?.postMessage(
@@ -93,7 +103,11 @@ function postEvent(name: string, payload: unknown): void {
   frame.contentWindow.postMessage({ __launcher: 1, event: name, payload }, expectedOrigin.value || '*')
 }
 
-defineExpose({ postEvent })
+function focus(): void {
+  iframe.value?.focus()
+}
+
+defineExpose({ postEvent, focus })
 
 onMounted(() => {
   veilTimer = window.setTimeout(() => {

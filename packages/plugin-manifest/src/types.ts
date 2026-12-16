@@ -29,6 +29,8 @@ export interface CommandDecl {
   capabilities?: string[]
   /** 不出现在搜索结果与首页「已安装插件」清单（仍可被 invoke） */
   hidden?: boolean
+  /** 仅 view 命令：离开插件页或窗口隐藏后在后台保留 iframe 与会话，再次打开复用原会话 */
+  keepAlive?: boolean
 }
 
 export interface SettingOption {

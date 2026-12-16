@@ -142,6 +142,8 @@ pub struct CommandDecl {
     pub capabilities: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -648,6 +650,7 @@ fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDec
         contributes: None,
         capabilities: None,
         hidden: None,
+        keep_alive: None,
     };
     if let Some(value) = object.get("subtitle") {
         let Some(text) = value.as_str() else {
@@ -664,7 +667,7 @@ fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDec
         };
         command.icon = Some(text.to_string());
     }
-    for field in ["searchable", "contributes", "hidden"] {
+    for field in ["searchable", "contributes", "hidden", "keepAlive"] {
         if let Some(value) = object.get(field) {
             let Some(flag) = value.as_bool() else {
                 return Err(ManifestIssue::new("MANIFEST_INVALID", format!("commands[{index}].{field} 必须是布尔")));
@@ -672,9 +675,13 @@ fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDec
             match field {
                 "searchable" => command.searchable = Some(flag),
                 "contributes" => command.contributes = Some(flag),
-                _ => command.hidden = Some(flag),
+                "hidden" => command.hidden = Some(flag),
+                _ => command.keep_alive = Some(flag),
             }
         }
+    }
+    if command.keep_alive == Some(true) && command.mode != CommandMode::View {
+        return Err(ManifestIssue::new("MANIFEST_INVALID", format!("commands[{index}].keepAlive 只能用于 view 命令")));
     }
     if let Some(value) = object.get("placeholder") {
         let Some(text) = value.as_str() else {
@@ -1101,5 +1108,29 @@ mod tests {
         assert!(is_semver("0.1.0-beta.1"));
         assert!(!is_semver("1.2"));
         assert!(!is_semver("v1.2.3"));
+    }
+
+    #[test]
+    fn validates_keep_alive_only_on_view_commands() {
+        let mut raw = manifest_json();
+        raw["commands"] = json!([
+            { "name": "panel", "title": "面板", "mode": "view", "keepAlive": true },
+            { "name": "bg", "title": "后台", "mode": "no-view", "keepAlive": false }
+        ]);
+        let manifest = validate_manifest(&raw).expect("view 命令声明 keepAlive=true 应当通过");
+        assert_eq!(manifest.commands[0].keep_alive, Some(true));
+        assert_eq!(manifest.commands[1].keep_alive, Some(false));
+
+        let mut bad_type = manifest_json();
+        bad_type["commands"] = json!([{ "name": "panel", "title": "面板", "mode": "view", "keepAlive": "yes" }]);
+        assert_eq!(validate_manifest(&bad_type).unwrap_err().code, "MANIFEST_INVALID");
+
+        for mode in ["script", "no-view"] {
+            let mut bad_mode = manifest_json();
+            bad_mode["commands"] = json!([{ "name": "job", "title": "任务", "mode": mode, "keepAlive": true }]);
+            let err = validate_manifest(&bad_mode).unwrap_err();
+            assert_eq!(err.code, "MANIFEST_INVALID");
+            assert!(err.message.contains("view"), "应明确指出仅限 view 命令：{}", err.message);
+        }
     }
 }

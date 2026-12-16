@@ -161,6 +161,16 @@ impl PluginManager {
             .map(|size| (size.width, size.height))
     }
 
+    /// 某条命令是否声明了 `keepAlive: true`（仅 `view` 命令允许）。
+    pub fn command_keep_alive(&self, id: &str, command: &str) -> bool {
+        self.records()
+            .get(id)
+            .and_then(|record| record.manifest.as_ref())
+            .and_then(|manifest| manifest.commands.iter().find(|item| item.name == command))
+            .and_then(|decl| decl.keep_alive)
+            .unwrap_or(false)
+    }
+
     pub fn data_path_for(&self, id: &str) -> PathBuf {
         plugin_data_path(&self.deps.data_root, id)
     }

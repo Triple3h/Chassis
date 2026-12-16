@@ -66,13 +66,16 @@ function validateCommand(
     if (typeof raw.icon !== 'string') return { ok: false, message: `commands[${index}].icon 必须是字符串` }
     cmd.icon = raw.icon
   }
-  for (const boolField of ['searchable', 'contributes', 'hidden'] as const) {
+  for (const boolField of ['searchable', 'contributes', 'hidden', 'keepAlive'] as const) {
     if (raw[boolField] !== undefined) {
       if (typeof raw[boolField] !== 'boolean') {
         return { ok: false, message: `commands[${index}].${boolField} 必须是布尔` }
       }
       cmd[boolField] = raw[boolField] as boolean
     }
+  }
+  if (cmd.keepAlive === true && mode !== 'view') {
+    return { ok: false, message: `commands[${index}].keepAlive 只能用于 view 命令` }
   }
   if (raw.placeholder !== undefined) {
     if (typeof raw.placeholder !== 'string') return { ok: false, message: `commands[${index}].placeholder 必须是字符串` }

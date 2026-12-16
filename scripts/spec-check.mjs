@@ -171,8 +171,11 @@ function checkManifest(pluginDir, report) {
       if (typeof cmd?.subtitle === 'string' && cmd.subtitle.length > 60) bad(`${label}.subtitle 不得超过 60 字符`)
       if (cmd?.keywords !== undefined && (!Array.isArray(cmd.keywords) || cmd.keywords.length > 10)) bad(`${label}.keywords 最多 10 个`)
       if (cmd?.placeholder !== undefined && typeof cmd.placeholder !== 'string') bad(`${label}.placeholder 必须是字符串`)
-      for (const field of ['searchable', 'contributes', 'hidden']) {
+      for (const field of ['searchable', 'contributes', 'hidden', 'keepAlive']) {
         if (cmd?.[field] !== undefined && typeof cmd[field] !== 'boolean') bad(`${label}.${field} 必须是 boolean`)
+      }
+      if (cmd?.keepAlive === true && cmd?.mode !== 'view') {
+        bad(`${label}.keepAlive 只能用于 view 命令`)
       }
       if (cmd?.capabilities !== undefined) {
         if (!Array.isArray(cmd.capabilities)) bad(`${label}.capabilities 必须是数组`)

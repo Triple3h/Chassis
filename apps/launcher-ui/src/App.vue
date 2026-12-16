@@ -31,6 +31,7 @@ import {
 import { formatKeys, matchChord } from './lib/keys'
 import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
+import { shouldResumePluginView } from './lib/viewKeepAlive'
 import { setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
@@ -41,7 +42,9 @@ const data = useDataStore()
 const ui = useUiStore()
 
 const searchBox = ref<InstanceType<typeof SearchBox> | null>(null)
-const pluginRef = ref<InstanceType<typeof PluginView> | null>(null)
+type PluginViewExposed = InstanceType<typeof PluginView>
+const pluginRef = ref<PluginViewExposed | null>(null)
+const keptPluginRefs = new Map<string, PluginViewExposed>()
 const viewportHeight = ref(420)
 /** 网格容器实测宽度 → 列数（默认 720 ⇒ 7 列；窗口被拉宽后自动跟随） */
 const containerWidth = ref(720)
@@ -125,6 +128,8 @@ let sawVisibilityEvent = false
 let visibilityToken = 0
 /** 进入隐藏态的时刻（`performance.now()`）：用来识别「离场还没演完，用户又按了一次」 */
 let hiddenAtMs = 0
+/** 进入隐藏态的墙钟时刻（`Date.now()`）：保活页短时恢复窗口用，避免系统休眠暂停 monotonic 时钟 */
+let hiddenWallMs = 0
 /**
  * 在这个窗口内重新唤出 = 用户在撤销那次隐藏（热键连按），不该重播入场动画。
  *
@@ -144,10 +149,51 @@ const EXIT_ACK_MARGIN_MS = 100
  */
 function resetToHome(): void {
   if (data.config?.keepQuery) {
-    ui.closePluginView()
+    ui.parkOrClosePluginView()
     return
   }
   ui.setQuery('')
+}
+
+function onKeptLoaded(sid: string): void {
+  if (ui.pluginView?.sid === sid) ui.pluginLoading = false
+}
+
+function setKeptPluginRef(sid: string, el: unknown): void {
+  if (el) keptPluginRefs.set(sid, el as PluginViewExposed)
+  else keptPluginRefs.delete(sid)
+}
+
+function getPluginRef(sid: string): PluginViewExposed | null {
+  if (ui.pluginView?.sid === sid && !ui.pluginView.keepAlive) return pluginRef.value
+  return keptPluginRefs.get(sid) ?? null
+}
+
+function allPluginRefs(): PluginViewExposed[] {
+  const list = [...keptPluginRefs.values()]
+  if (pluginRef.value && ui.pluginView && !ui.pluginView.keepAlive) list.push(pluginRef.value)
+  return list
+}
+
+let pluginFocusTimers: number[] = []
+
+function cancelPluginFocusRetries(): void {
+  for (const timer of pluginFocusTimers) window.clearTimeout(timer)
+  pluginFocusTimers = []
+}
+
+function focusActivePluginView(): void {
+  cancelPluginFocusRetries()
+  const sid = ui.pluginView?.sid
+  if (!sid) return
+  const tryFocus = (): void => {
+    if (windowHidden.value || ui.pluginView?.sid !== sid) return
+    getPluginRef(sid)?.focus()
+  }
+  void nextTick(tryFocus)
+  for (const delay of [80, 180]) {
+    pluginFocusTimers.push(window.setTimeout(tryFocus, delay))
+  }
 }
 
 /** 撤掉「下一次隐藏要播启动动效」的标记（成功交棒前它只是临时状态） */
@@ -175,15 +221,20 @@ function setWindowVisible(visible: boolean): void {
     windowHidden.value = true
     cancelReveal()
     cancelFocusRetries()
+    cancelPluginFocusRetries()
     revealed.value = false
     keyboardNav.value = false
     activatePending.value = false
+    if (ui.pluginView?.keepAlive) {
+      getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: false })
+    }
     // 刚执行完「打开应用 / 文件 / 链接」：这一次收起是交棒，不是被取消
     if (launchPending.value) {
       clearLaunchPending()
       launching.value = true
     }
     hiddenAtMs = performance.now()
+    hiddenWallMs = Date.now()
     armExitAck(token)
     return
   }
@@ -198,26 +249,41 @@ function setWindowVisible(visible: boolean): void {
   // 再走一遍「等窗口能画」的流程反而会让用户看到「闪一下又回来」。
   if (performance.now() - hiddenAtMs < REVEAL_FAST_MS) {
     windowHidden.value = false
+    if (ui.pluginView?.keepAlive) {
+      getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: true })
+      focusActivePluginView()
+    }
     return
   }
-  // 真正的重新唤出（离场已经演完，不是热键连按）：回到首页。
-  // 上一次的插件页 / 查询不跨窗口保留 —— 每次唤出都是一次新搜索。
-  resetToHome()
+  // 真正的重新唤出（离场已经演完，不是热键连按）：
+  // 普通插件页回到首页；声明了 keepAlive 的插件页在 2 分钟内直接恢复现场。
+  const resuming = shouldResumePluginView({
+    view: ui.pluginView,
+    hiddenAtMs: hiddenWallMs,
+    nowMs: Date.now(),
+  })
+  if (resuming) {
+    hostPosition = null
+  } else {
+    resetToHome()
+  }
   const reveal = (): void => {
     if (token !== visibilityToken) return
     void waitForPaint().then(() => {
       if (token !== visibilityToken) return
       windowHidden.value = false
       revealed.value = false
-      // 托盘「设置… / 插件管理… / 检查更新…」是两条路：先广播显隐、再打开插件页。
-      // 页面若在等绘制的这段空隙里打开（ui/openView），这里必须按插件页恢复尺寸 ——
-      // 套用宿主的折叠高度会把刚打开的页面压成一条 74px。
-      if (ui.inPluginView) {
-        // 页面已被本次唤出打开（托盘路径）：按插件尺寸恢复（保存值优先），别套用宿主折叠高度
+      // 托盘「设置… / 插件管理… / 检查更新…」或 2 分钟内恢复保活页：按插件尺寸恢复（保存值优先），别套用宿主折叠高度。
+      if (ui.inPluginView && ui.pluginView) {
         void api.setWindowBounds(effectivePluginSize.value).catch(() => undefined)
         syncWindowChrome()
         scheduleReveal()
-        focusSearchAfterShow()
+        if (ui.pluginView.keepAlive) {
+          getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: true })
+          focusActivePluginView()
+        } else {
+          focusSearchAfterShow()
+        }
         return
       }
       // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」且确实有查询时才直接展开
@@ -570,6 +636,8 @@ onUnmounted(() => {
   visibilityToken += 1
   window.clearTimeout(exitAckTimer)
   cancelReveal()
+  cancelFocusRetries()
+  cancelPluginFocusRetries()
   window.removeEventListener('keydown', onKeydown, true)
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('focus', clearHiddenByFocus)
@@ -783,6 +851,9 @@ function applyTheme(): void {
   document.documentElement.dataset.density = data.config?.density ?? 'comfortable'
   if (data.config?.accent) document.documentElement.style.setProperty('--color-accent', data.config.accent)
   void api.reportTheme(theme).catch(() => undefined)
+  for (const frame of allPluginRefs()) {
+    frame.postEvent('theme/changed', { theme, accent: data.config?.accent ?? '' })
+  }
 }
 
 // ── 事件 ─────────────────────────────────────────────────────
@@ -802,17 +873,22 @@ function handleKernelEvent(event: string, payload: unknown): void {
   if (event === 'search/query') {
     const data = payload as { sid: string; query: string; token: number }
     if (ui.pluginView && data?.sid === ui.pluginView.sid) {
-      pluginRef.value?.postEvent('search/query', data)
+      getPluginRef(data.sid)?.postEvent('search/query', data)
     }
     return
   }
   if (event === 'ui/footer') {
     const data = payload as { sid: string; buttons: FooterButtonView[] }
-    if (ui.pluginView && data?.sid === ui.pluginView.sid) ui.footer = data.buttons ?? []
+    if (data?.sid) ui.setFooterForSid(data.sid, data.buttons ?? [])
     return
   }
   if (event === 'ui/searchContent') {
-    const value = (payload as { value?: string })?.value ?? ''
+    const info = payload as { value?: string; source?: string } | undefined
+    if (info?.source === 'selection' && ui.inPluginView) return
+    const value = info?.value ?? ''
+    if (ui.pluginView?.keepAlive) {
+      getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: false })
+    }
     ui.setQuery(value)
     return
   }
@@ -824,7 +900,7 @@ function handleKernelEvent(event: string, payload: unknown): void {
     // 否则会卡在「query 已清空、response 还是上一次带查询的结果」这种不一致里：
     // 带查询的响应没有 `groups.plugins`（内核只在空输入给「已安装插件」分组），
     // 渲染出来就是空态「还没有安装任何插件」，而且没有任何事件会把它救回来。
-    if (visible && !ui.query) void data.runSearch('').catch(() => undefined)
+    if (visible && !ui.inPluginView && !ui.query) void data.runSearch('').catch(() => undefined)
     return
   }
   if (event === 'ui/hide') {
@@ -839,16 +915,23 @@ function handleKernelEvent(event: string, payload: unknown): void {
   // 插件页会话被内核关掉：停用 / 卸载 ⇒ 直接卸载 iframe；重载 ⇒ 等 plugin/reloaded 后重开
   if (event === 'session/closed') {
     const info = payload as { sid?: string; reason?: string }
+    if (!info?.sid) return
     const view = ui.pluginView
-    if (!view || info?.sid !== view.sid) return
-    if (info.reason === 'reload') return
-    // `ui` 是插件页自己关自己（SDK 交还的 Esc / 插件调 commands.close）：
-    // 走「返回」那条收尾（含焦点交还搜索框）—— 从插件页出来，用户下一句一定是打字。
-    if (info.reason === 'ui') {
-      void leavePluginView()
+    const isForeground = view?.sid === info.sid
+    const isKept = ui.keptViews.some((item) => item.sid === info.sid)
+    if (!isForeground && !isKept) return
+    if (isForeground && info.reason === 'reload') return
+    if (!isForeground) {
+      ui.destroyViewBySid(info.sid, false)
       return
     }
-    ui.closePluginView()
+    // `ui` 是插件页自己关自己（插件主动调 commands.close）：
+    // 彻底关闭会话并走「返回」收尾（含焦点交还搜索框）。
+    if (info.reason === 'ui') {
+      void leavePluginView(true)
+      return
+    }
+    ui.destroyViewBySid(info.sid, false)
     restoreHostGeometry()
     const notice = info.reason === 'uninstall' ? '插件已卸载，页面已关闭' : info.reason === 'disable' ? '插件已停用，页面已关闭' : ''
     if (notice) ui.showToast(notice)
@@ -857,16 +940,23 @@ function handleKernelEvent(event: string, payload: unknown): void {
   // 插件重载完成：旧会话与旧端口都失效了，用同一命令换一个新会话重开
   if (event === 'plugin/reloaded') {
     const info = payload as { pluginId?: string; commands?: string[]; ok?: boolean }
+    if (!info?.pluginId) return
     const view = ui.pluginView
-    if (!view || !info?.pluginId || info.pluginId !== view.pluginId) return
+    const foregroundMatches = Boolean(view && view.pluginId === info.pluginId)
+    for (const kept of [...ui.keptViews]) {
+      if (kept.pluginId !== info.pluginId) continue
+      if (foregroundMatches && kept.sid === view?.sid) continue
+      ui.destroyViewBySid(kept.sid, false)
+    }
+    if (!view || !foregroundMatches) return
     if (info.ok === false) {
-      ui.closePluginView()
+      ui.destroyViewBySid(view.sid, false)
       restoreHostGeometry()
       ui.showToast('插件重载失败，页面已关闭')
       return
     }
     if (Array.isArray(info.commands) && !info.commands.includes(view.command)) {
-      ui.closePluginView()
+      ui.destroyViewBySid(view.sid, false)
       restoreHostGeometry()
       ui.showToast('插件已重载，但该页面命令已不存在')
       return
@@ -1095,6 +1185,34 @@ function handleResult(result?: ActionResult): void {
  * （缺省 720×560）；再从这一刻起允许用户缩放。
  */
 function openViewWithSize(view: PluginViewState): void {
+  const existing = view.keepAlive ? ui.findKeptView(view.pluginId, view.command) : undefined
+  if (existing) {
+    if (ui.pluginView && ui.pluginView.sid !== existing.sid) {
+      if (ui.pluginView.keepAlive) {
+        getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: false })
+      } else {
+        void api.closeSession(ui.pluginView.sid).catch(() => undefined)
+      }
+    }
+    if (!ui.inPluginView) rememberHostPosition()
+    pluginDefaultSize.value = { width: view.width ?? 720, height: view.height ?? 560 }
+    ui.activateKeptView(existing.sid)
+    if (view.sid !== existing.sid) void api.closeSession(view.sid).catch(() => undefined)
+    void api
+      .setWindowBounds(effectivePluginSize.value)
+      .then(() => requestAnimationFrame(() => measure()))
+      .catch(() => undefined)
+    getPluginRef(existing.sid)?.postEvent('view/visibility', { visible: true })
+    focusActivePluginView()
+    return
+  }
+  if (ui.pluginView && ui.pluginView.sid !== view.sid) {
+    if (ui.pluginView.keepAlive) {
+      getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: false })
+    } else {
+      void api.closeSession(ui.pluginView.sid).catch(() => undefined)
+    }
+  }
   if (!ui.inPluginView) rememberHostPosition()
   pluginDefaultSize.value = { width: view.width ?? 720, height: view.height ?? 560 }
   ui.openPluginView(view)
@@ -1114,9 +1232,10 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
     result = (await api.invoke(`${view.pluginId}:${view.command}`)).result
   } catch (err) {
     ui.showToast(err instanceof Error ? err.message : '插件页重开失败')
-    ui.closePluginView()
+    ui.destroyViewBySid(view.sid, false)
     return
   }
+  ui.removeKeptView(view.sid)
   if (ui.pluginView?.sid !== view.sid) {
     // 等待期间用户已经离开这个页面：把刚建的会话关掉，别留孤儿
     const fresh = result?.data as PluginViewState | undefined
@@ -1128,7 +1247,7 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
     return
   }
   ui.showToast(result?.error?.message ?? '插件页重开失败')
-  ui.closePluginView()
+  ui.destroyViewBySid(view.sid, false)
   restoreHostGeometry()
 }
 
@@ -1139,9 +1258,18 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
  * 它的模板 ref 是 null，同步调用 `.focus()` 只会静默失败 ——
  * 表现就是"回来了但键盘打不进字，还得用鼠标点一下"。
  */
-async function leavePluginView(): Promise<void> {
+async function leavePluginView(forceClose = false): Promise<void> {
+  cancelPluginFocusRetries()
   keyboardNav.value = false
-  ui.closePluginView()
+  const current = ui.pluginView
+  if (current?.keepAlive && !forceClose) {
+    getPluginRef(current.sid)?.postEvent('view/visibility', { visible: false })
+  }
+  if (forceClose && current) {
+    ui.destroyViewBySid(current.sid, false)
+  } else {
+    ui.parkOrClosePluginView()
+  }
   // 插件页返回 = 回到展开态（保留收起前的查询与选中项，DESIGN §16.4）
   ui.setExpanded(true)
   syncWindowChrome()
@@ -1164,8 +1292,9 @@ async function detachPluginView(): Promise<void> {
     ui.showToast(err instanceof Error ? err.message : '无法移到独立窗口')
     return
   }
+  cancelPluginFocusRetries()
   keyboardNav.value = false
-  ui.dismissPluginView()
+  ui.destroyViewBySid(view.sid, false)
   ui.setExpanded(true)
   syncWindowChrome()
   scheduleReveal()
@@ -1290,7 +1419,8 @@ async function runExtraAction(action: Parameters<typeof api.exec>[0]['action']):
 }
 
 async function onFooterAction(button: FooterButtonView): Promise<void> {
-  pluginRef.value?.postEvent('footer/click', { id: button.id })
+  if (!ui.pluginView) return
+  getPluginRef(ui.pluginView.sid)?.postEvent('footer/click', { id: button.id })
 }
 
 const extraActions = computed(() => {
@@ -1347,32 +1477,45 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
     <!-- 顶缘拖拽热区：插件页按住搬窗口（宿主搜索态固定在屏幕中间，不参与） -->
     <div v-if="ui.inPluginView" class="drag-strip" data-drag-region />
 
-    <!-- 插件视图 -->
-    <template v-if="ui.inPluginView && ui.pluginView">
-      <PluginView
-        ref="pluginRef"
-        :state="ui.pluginView"
-        @loaded="ui.pluginLoading = false"
-        @crash="(reason) => ui.showToast(reason)"
-      />
-      <FooterBar
-        :buttons="ui.footer"
-        :default-hints="defaultHints"
-        back
-        :can-reset-size="canResetSize"
-        :can-save-size="canSaveSize"
-        :save-disabled="saveDisabled"
-        :reset-disabled="resetDisabled"
-        @action="onFooterAction"
-        @back="leavePluginView"
-        @reset-size="resetWindowSize"
-        @save-size="saveWindowSize"
-        @detach="detachPluginView"
-      />
-    </template>
+    <!-- 保活插件视图：切回搜索态或失焦后后台留驻 DOM，不销毁 iframe 与内存状态 -->
+    <PluginView
+      v-for="kept in ui.keptViews"
+      v-show="ui.pluginView?.sid === kept.sid"
+      :key="kept.sid"
+      :ref="(el) => setKeptPluginRef(kept.sid, el)"
+      :state="kept"
+      @loaded="onKeptLoaded(kept.sid)"
+      @crash="(reason) => ui.showToast(reason)"
+      @back="() => void leavePluginView()"
+    />
+
+    <!-- 普通插件视图 -->
+    <PluginView
+      v-if="ui.pluginView && !ui.pluginView.keepAlive"
+      ref="pluginRef"
+      :state="ui.pluginView"
+      @loaded="ui.pluginLoading = false"
+      @crash="(reason) => ui.showToast(reason)"
+    />
+
+    <FooterBar
+      v-if="ui.inPluginView && ui.pluginView"
+      :buttons="ui.footer"
+      :default-hints="defaultHints"
+      back
+      :can-reset-size="canResetSize"
+      :can-save-size="canSaveSize"
+      :save-disabled="saveDisabled"
+      :reset-disabled="resetDisabled"
+      @action="onFooterAction"
+      @back="leavePluginView()"
+      @reset-size="resetWindowSize"
+      @save-size="saveWindowSize"
+      @detach="detachPluginView"
+    />
 
     <!-- 启动台 -->
-    <template v-else>
+    <template v-if="!ui.inPluginView">
       <SearchBox
         ref="searchBox"
         :model-value="ui.query"

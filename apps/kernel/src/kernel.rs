@@ -995,7 +995,7 @@ impl Kernel {
             return false;
         }
         self.host_ui.set_query(value);
-        self.bus.emit(names::UI_SEARCH_CONTENT, &json!({ "value": value }));
+        self.bus.emit(names::UI_SEARCH_CONTENT, &json!({ "value": value, "source": "selection" }));
         true
     }
 
@@ -1122,6 +1122,7 @@ impl Kernel {
 
         // 插件页初始尺寸：清单声明优先，缺省 720×560（宿主内与独立窗口共用）
         let (width, height) = self.plugins.window_size_of(plugin_id).unwrap_or((720.0, 560.0));
+        let keep_alive = self.plugins.command_keep_alive(plugin_id, command);
         let mut result = ActionResult::with_data(
             "view",
             json!({
@@ -1132,6 +1133,7 @@ impl Kernel {
                 "title": self.plugins.title_of(plugin_id),
                 "width": width,
                 "height": height,
+                "keepAlive": keep_alive,
             }),
         );
         // view 命令保持窗口可见：启动台切换到插件视图（requirements §3.2 二级面板）

@@ -590,6 +590,7 @@ mod tests {
                 contributes: None,
                 capabilities: None,
                 hidden: hidden.then_some(true),
+                keep_alive: None,
             },
             capabilities: Vec::new(),
             marker,

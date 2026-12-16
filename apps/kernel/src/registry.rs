@@ -277,6 +277,7 @@ mod tests {
             contributes: Some(contributes),
             capabilities: None,
             hidden: None,
+            keep_alive: None,
         }
     }
 

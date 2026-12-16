@@ -260,5 +260,34 @@ test('产物校验：view 缺 index.html、逻辑层缺同名可执行产物都�
   assertEqual(Object.keys(ok).length, 0, `不应有缺失：${JSON.stringify(ok)}`)
 })
 
+test('keepAlive 只接受布尔值且只能声明在 view 命令上', () => {
+  const valid = validateManifest({
+    ...VALID,
+    commands: [
+      { name: 'hello', title: '打个招呼', mode: 'view', keepAlive: true },
+      { name: 'job', title: '后台任务', mode: 'no-view', keepAlive: false },
+    ],
+  })
+  assert(valid.ok, 'view 命令声明 keepAlive=true 应当通过')
+  assertEqual(valid.manifest.commands[0]?.keepAlive, true)
+  assertEqual(valid.manifest.commands[1]?.keepAlive, false)
+
+  const badType = validateManifest({
+    ...VALID,
+    commands: [{ name: 'hello', title: '打个招呼', mode: 'view', keepAlive: 'yes' }],
+  })
+  assert(!badType.ok)
+  assertEqual(badType.code, 'MANIFEST_INVALID')
+
+  for (const mode of ['script', 'no-view'] as const) {
+    const badMode = validateManifest({
+      ...VALID,
+      commands: [{ name: 'job', title: '任务', mode, keepAlive: true }],
+    })
+    assert(!badMode.ok, `${mode} 不允许声明 keepAlive=true`)
+    assertEqual(badMode.code, 'MANIFEST_INVALID')
+  }
+})
+
 const failed = await run('插件清单校验')
 if (failed > 0) process.exit(1)

@@ -146,8 +146,26 @@ export function useTheme() {
     show({ mode: systemTheme(), source: 'system' })
   }
 
+  const onHostMessage = (event: MessageEvent): void => {
+    if (window.parent !== window && event.source !== window.parent) return
+    const data = event.data as {
+      __launcher?: number
+      event?: string
+      payload?: { theme?: string; accent?: string }
+    } | null
+    if (!data || data.__launcher !== 1 || data.event !== 'theme/changed') return
+    const payload = data.payload ?? {}
+    if (typeof payload.accent === 'string') {
+      const parsed = parseAccent(payload.accent)
+      if (parsed) accent = parsed
+    }
+    const mode: ThemeMode = payload.theme === 'light' || payload.theme === 'dark' ? payload.theme : theme.value
+    show({ mode, source: 'host' })
+  }
+
   onMounted(() => {
     show(detect())
+    window.addEventListener('message', onHostMessage, false)
     try {
       mq = window.matchMedia('(prefers-color-scheme: dark)')
       mq.addEventListener('change', onMq)
@@ -157,6 +175,7 @@ export function useTheme() {
   })
 
   onUnmounted(() => {
+    window.removeEventListener('message', onHostMessage, false)
     try {
       mq?.removeEventListener('change', onMq)
     } catch {

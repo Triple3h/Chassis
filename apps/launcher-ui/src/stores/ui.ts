@@ -13,6 +13,8 @@ export interface PluginViewState {
   /** 清单声明的初始尺寸（插件页打开时应用；缺省 720×560） */
   width?: number
   height?: number
+  /** 离开插件页或窗口隐藏后在后台保留 iframe 与会话 */
+  keepAlive?: boolean
 }
 
 export interface FooterButtonView {
@@ -37,6 +39,8 @@ export const useUiStore = defineStore('ui', () => {
   const actionsOpen = ref(false)
   const actionsAnchor = ref<{ x: number; y: number }>({ x: 0, y: 0 })
   const pluginView = ref<PluginViewState | null>(null)
+  const keptViews = ref<PluginViewState[]>([])
+  const keptFooters = new Map<string, FooterButtonView[]>()
   const footer = ref<FooterButtonView[]>([])
   const pluginLoading = ref(false)
   const toast = ref<string | null>(null)
@@ -48,30 +52,77 @@ export const useUiStore = defineStore('ui', () => {
     selected.value = 0
     detailOpen.value = false
     expandedGroups.value = { pinned: false, best: false, recent: false, plugins: false }
-    if (pluginView.value) closePluginView()
+    if (pluginView.value) parkOrClosePluginView()
   }
 
   function toggleGroup(group: ResultGroup): void {
     expandedGroups.value[group] = !expandedGroups.value[group]
   }
 
+  function findKeptView(pluginId: string, command: string): PluginViewState | undefined {
+    return keptViews.value.find((item) => item.pluginId === pluginId && item.command === command)
+  }
+
+  function activateKeptView(sid: string): PluginViewState | null {
+    const kept = keptViews.value.find((item) => item.sid === sid)
+    if (!kept) return null
+    pluginView.value = kept
+    pluginLoading.value = false
+    footer.value = keptFooters.get(sid) ?? []
+    return kept
+  }
+
   function openPluginView(state: PluginViewState): void {
+    if (state.keepAlive && !keptViews.value.some((item) => item.sid === state.sid)) {
+      keptViews.value.push(state)
+    }
     pluginView.value = state
     pluginLoading.value = true
     footer.value = []
   }
 
-  function closePluginView(): void {
-    const current = pluginView.value
-    dismissPluginView()
-    if (current) void api.closeSession(current.sid).catch(() => undefined)
+  function removeKeptView(sid: string): void {
+    keptFooters.delete(sid)
+    const index = keptViews.value.findIndex((item) => item.sid === sid)
+    if (index >= 0) keptViews.value.splice(index, 1)
   }
 
-  /** 只卸载本地插件视图、**不关会话**（移到独立窗口：会话交给新窗口持有） */
+  function destroyViewBySid(sid: string, closeKernelSession = false): void {
+    removeKeptView(sid)
+    if (pluginView.value?.sid === sid) dismissPluginView()
+    if (closeKernelSession) void api.closeSession(sid).catch(() => undefined)
+  }
+
+  function parkOrClosePluginView(): void {
+    const current = pluginView.value
+    if (!current) return
+    if (current.keepAlive) {
+      dismissPluginView()
+      return
+    }
+    destroyViewBySid(current.sid, true)
+  }
+
+  function closePluginView(): void {
+    const current = pluginView.value
+    if (!current) return
+    destroyViewBySid(current.sid, true)
+  }
+
+  /** 只卸载本地插件视图、**不关会话**（移到独立窗口或保活停靠后台时复用） */
   function dismissPluginView(): void {
     pluginView.value = null
     footer.value = []
     pluginLoading.value = false
+  }
+
+  function setFooterForSid(sid: string, buttons: FooterButtonView[]): void {
+    if (keptViews.value.some((item) => item.sid === sid)) {
+      keptFooters.set(sid, buttons)
+    }
+    if (pluginView.value?.sid === sid) {
+      footer.value = buttons
+    }
   }
 
   function showToast(message: string): void {
@@ -119,15 +170,22 @@ export const useUiStore = defineStore('ui', () => {
     actionsOpen,
     actionsAnchor,
     pluginView,
+    keptViews,
     footer,
     pluginLoading,
     toast,
     inPluginView,
     setQuery,
     toggleGroup,
+    findKeptView,
+    activateKeptView,
     openPluginView,
+    removeKeptView,
+    destroyViewBySid,
+    parkOrClosePluginView,
     closePluginView,
     dismissPluginView,
+    setFooterForSid,
     showToast,
     clampSelection,
     pinPayload,

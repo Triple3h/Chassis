@@ -40,6 +40,7 @@ globals.window = fakeWindow
 globals.location = { search: '?sid=test-sid&token=test-token' }
 
 await import('../../packages/plugin-api/src/index')
+const { onViewVisibility } = await import('../../packages/plugin-api/src/index')
 
 /**
  * 派发一次按键。`consume` 模拟插件自己的 handler 是否认领了这次 Esc ——
@@ -62,6 +63,8 @@ function closeCalls(): number {
 test('没人消费 Esc ⇒ SDK 交还宿主（一次 commands.close）', async () => {
   await press('none')
   assertEqual(closeCalls(), 1, 'Esc 应当变成一次 ctx.commands.close')
+  const call = received.find((m) => m.method === 'ctx.commands.close')
+  assertEqual((call?.params as { reason?: string } | undefined)?.reason, 'escape', '应携带 reason=escape')
 })
 
 test('插件 preventDefault 了 Esc ⇒ 不退（清空搜索词这类消费）', async () => {
@@ -77,6 +80,20 @@ test('插件 stopPropagation 了 Esc ⇒ 不退（UiDialog 那类弹层）', asy
 test('其他按键不触发退出', async () => {
   await press('other-key')
   assertEqual(closeCalls(), 1, '只有 Esc 会交还宿主')
+})
+
+test('onViewVisibility 接收前后台切换事件并支持取消订阅', () => {
+  const states: boolean[] = []
+  const off = onViewVisibility((visible) => states.push(visible))
+  for (const fn of messageListeners) {
+    fn({ data: { __launcher: 1, event: 'view/visibility', payload: { visible: false } } })
+    fn({ data: { __launcher: 1, event: 'view/visibility', payload: { visible: true } } })
+  }
+  off()
+  for (const fn of messageListeners) {
+    fn({ data: { __launcher: 1, event: 'view/visibility', payload: { visible: false } } })
+  }
+  assertEqual(JSON.stringify(states), JSON.stringify([false, true]), '取消订阅后不应再收到事件')
 })
 
 const failed = await run('插件 SDK · Esc 交还')

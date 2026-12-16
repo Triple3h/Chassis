@@ -91,6 +91,7 @@ const pending = new Map<number, Pending>()
 const cleanups: Array<() => void> = []
 const searchHandlers: Array<(payload: { query: string; token: number }) => ResultItem[] | Promise<ResultItem[]> | void> = []
 const footerHandlers = new Map<string, () => void>()
+const visibilityHandlers: Array<(visible: boolean) => void> = []
 
 let nextId = 1
 let sessionParams: URLSearchParams | null = null
@@ -200,6 +201,17 @@ function handleMessage(event: MessageEvent): void {
   if (eventName === 'footer/click') {
     const handler = footerHandlers.get(String(payload.id ?? ''))
     handler?.()
+    return
+  }
+  if (eventName === 'view/visibility') {
+    const visible = Boolean((payload as { visible?: boolean }).visible)
+    for (const handler of [...visibilityHandlers]) {
+      try {
+        handler(visible)
+      } catch {
+        /* 单个 handler 异常不影响其它 */
+      }
+    }
   }
 }
 
@@ -478,7 +490,7 @@ function handBackEscape(): void {
     if (event.key !== 'Escape') return
     queueMicrotask(() => {
       if (event.defaultPrevented || event.cancelBubble) return
-      void commands.close().catch(() => undefined)
+      void post('ctx.commands.close', { reason: 'escape' }).catch(() => undefined)
     })
   })
 }
@@ -517,6 +529,17 @@ function isWindowDragSurface(event: MouseEvent, target: HTMLElement): boolean {
 }
 
 installWindowDrag()
+
+/** 订阅宿主对当前视图的前后台可见性切换（仅 view；供保活插件页感知展示与隐藏） */
+export function onViewVisibility(handler: (visible: boolean) => void): () => void {
+  visibilityHandlers.push(handler)
+  const off = (): void => {
+    const index = visibilityHandlers.indexOf(handler)
+    if (index >= 0) visibilityHandlers.splice(index, 1)
+  }
+  cleanups.push(off)
+  return off
+}
 
 /** 插件清理（SDK 统一回收，plugin-spec §6.2） */
 export function onCleanup(fn: () => void): () => void {
@@ -568,6 +591,7 @@ export const api = {
   search,
   settings,
   onCleanup,
+  onViewVisibility,
   LauncherError,
 }
 
