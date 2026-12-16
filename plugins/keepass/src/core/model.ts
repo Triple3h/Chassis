@@ -324,3 +324,25 @@ export function fileNameOf(path: string): string {
   const parts = path.split(/[\\/]/)
   return parts[parts.length - 1] || path
 }
+
+/** 剥离协议、www. 与末尾斜杠，供列表网址列展示。 */
+export function displayHost(rawUrl: string): string {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return ''
+  return trimmed
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '')
+}
+
+/** 列表短日期：同年显示 MM-DD，跨年显示 YYYY-MM，无时间戳返回 —。 */
+export function formatShortDate(timestamp: number, now: number): string {
+  if (!timestamp || timestamp <= 0) return '—'
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return '—'
+  const year = date.getFullYear()
+  const nowYear = new Date(now).getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return year === nowYear ? `${month}-${day}` : `${year}-${month}`
+}

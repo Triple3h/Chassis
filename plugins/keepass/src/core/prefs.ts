@@ -1,4 +1,6 @@
 import { storage } from '@launcher/api'
+import { DEFAULT_PASSPHRASE_OPTIONS, type PassphraseOptions } from './passphrase'
+import { DEFAULT_PASSWORD_OPTIONS, type PasswordOptions } from './password'
 
 export interface Prefs {
   /** 0 = 关闭；否则为闲置多少秒后锁定 */
@@ -8,13 +10,45 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  autoLockSeconds: 300,
+  autoLockSeconds: 120,
   clipboardClearSeconds: 30,
 }
 
 const PREFS_KEY = 'prefs'
+const GENERATOR_PREFS_KEY = 'generatorPrefs'
 const VAULT_PATH_KEY = 'vaultPath'
 const KEY_FILE_PATH_KEY = 'keyFilePath'
+
+export interface GeneratorPrefs {
+  mode: 'password' | 'passphrase'
+  password: PasswordOptions
+  passphrase: PassphraseOptions
+}
+
+export const DEFAULT_GENERATOR_PREFS: GeneratorPrefs = {
+  mode: 'password',
+  password: { ...DEFAULT_PASSWORD_OPTIONS },
+  passphrase: { ...DEFAULT_PASSPHRASE_OPTIONS },
+}
+
+export async function loadGeneratorPrefs(): Promise<GeneratorPrefs> {
+  const stored = await storage.get<Partial<GeneratorPrefs>>(GENERATOR_PREFS_KEY)
+  return {
+    mode: stored?.mode === 'passphrase' ? 'passphrase' : 'password',
+    password: { ...DEFAULT_PASSWORD_OPTIONS, ...(stored?.password ?? {}) },
+    passphrase: { ...DEFAULT_PASSPHRASE_OPTIONS, ...(stored?.passphrase ?? {}) },
+  }
+}
+
+export async function saveGeneratorPrefs(next: GeneratorPrefs): Promise<GeneratorPrefs> {
+  const merged: GeneratorPrefs = {
+    mode: next.mode === 'passphrase' ? 'passphrase' : 'password',
+    password: { ...DEFAULT_PASSWORD_OPTIONS, ...next.password },
+    passphrase: { ...DEFAULT_PASSPHRASE_OPTIONS, ...next.passphrase },
+  }
+  await storage.set(GENERATOR_PREFS_KEY, merged)
+  return merged
+}
 
 export async function loadPrefs(): Promise<Prefs> {
   const stored = await storage.get<Partial<Prefs>>(PREFS_KEY)

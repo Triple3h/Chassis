@@ -4,8 +4,16 @@
 @source "../";
 @source "../../../../packages/ui";
 
+:root {
+  --kdbx-scrim: var(--launcher-if-light, rgba(15, 23, 42, 0.18)) var(--launcher-if-dark, rgba(0, 0, 0, 0.42));
+  --kdbx-drawer-shadow: var(--launcher-if-light, -12px 0 36px rgba(15, 23, 42, 0.14)) var(--launcher-if-dark, -12px 0 40px rgba(0, 0, 0, 0.55));
+}
+
 /* theme.css 统一关掉了 button 的默认 outline；键盘用户需要看得见焦点 */
-button:focus-visible {
+button:focus-visible,
+[role='option']:focus-visible,
+[role='treeitem']:focus-visible,
+input[type='range']:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
   outline-offset: 2px;
 }
@@ -19,7 +27,216 @@ button:focus-visible {
   font-size: var(--launcher-text-caption);
 }
 
-/* 密码遮罩与等宽数字：只在展示口令 / 验证码时用 */
+/* 紧凑图标按钮：替代被 14px 横向 padding 撑宽的 .launcher-btn ghost */
+.kdbx-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: var(--launcher-radius-sm);
+  background: transparent;
+  color: var(--launcher-muted);
+  cursor: pointer;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move),
+    transform var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-icon-btn:hover:not(:disabled) {
+  background: var(--launcher-hover);
+  color: var(--launcher-fg);
+}
+
+.kdbx-icon-btn:active:not(:disabled) {
+  background: var(--launcher-active);
+  transform: scale(0.96);
+}
+
+.kdbx-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.kdbx-icon-btn.is-active {
+  background: var(--launcher-active);
+  color: var(--launcher-accent-ink);
+}
+
+.kdbx-icon-btn.is-danger:hover:not(:disabled) {
+  background: var(--launcher-del-bg);
+  color: var(--launcher-danger);
+}
+
+.kdbx-icon-btn.is-success {
+  color: var(--launcher-success);
+}
+
+.kdbx-icon-btn-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--launcher-radius-xs);
+}
+
+/* 紧凑输入框：避免 .launcher-input 的 8px 上下 padding 压扁小尺寸数字框 */
+.kdbx-input-compact {
+  height: 28px;
+  padding: 3px 8px;
+  font-size: var(--launcher-text-ui);
+}
+
+/* 顶栏居中搜索框 */
+.kdbx-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  max-width: 380px;
+  min-width: 160px;
+  height: 30px;
+  border-radius: var(--launcher-radius-md);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-panel-2);
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  transition:
+    border-color var(--launcher-motion-fast) var(--launcher-ease-move),
+    box-shadow var(--launcher-motion-fast) var(--launcher-ease-move);
+}
+
+.kdbx-search:hover {
+  border-color: var(--launcher-line-strong);
+}
+
+.kdbx-search:focus-within {
+  border-color: color-mix(in srgb, var(--launcher-accent) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--launcher-accent) 22%, transparent);
+}
+
+.kdbx-search-input {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--launcher-fg);
+  font-size: var(--launcher-text-ui);
+}
+
+.kdbx-search-input::placeholder {
+  color: var(--launcher-faint);
+}
+
+/* 分段控件（生成器模式 / 分隔符） */
+.kdbx-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--launcher-radius-md);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-panel-2);
+}
+
+.kdbx-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--launcher-radius-sm);
+  background: transparent;
+  color: var(--launcher-muted);
+  font-size: var(--launcher-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-seg-btn:hover:not(.is-active) {
+  color: var(--launcher-fg);
+}
+
+.kdbx-seg-btn.is-active {
+  background: var(--launcher-panel-strong);
+  color: var(--launcher-fg);
+  font-weight: 600;
+  box-shadow: var(--launcher-elev-1);
+}
+
+/* 字符集 / 开关胶囊按钮 */
+.kdbx-chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-panel-strong);
+  color: var(--launcher-muted);
+  font-size: var(--launcher-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    border-color var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-chip-toggle:hover:not(:disabled) {
+  background: var(--launcher-hover);
+  color: var(--launcher-fg);
+}
+
+.kdbx-chip-toggle.is-on {
+  border-color: color-mix(in srgb, var(--launcher-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--launcher-accent) 12%, transparent);
+  color: var(--launcher-accent-ink);
+  font-weight: 600;
+}
+
+.kdbx-chip-toggle:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* 长度 / 词数滑块 */
+.kdbx-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--launcher-line-strong);
+  cursor: pointer;
+}
+
+.kdbx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--launcher-accent);
+  border: 2px solid var(--launcher-panel-strong);
+  box-shadow: var(--launcher-elev-1);
+  cursor: pointer;
+  transition: transform var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+/* 密码遮罩、等宽数字与字符分类着色 */
 .kdbx-mask {
   font-family: var(--font-mono);
   letter-spacing: 0.2em;
@@ -29,6 +246,39 @@ button:focus-visible {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
+}
+
+.kdbx-tok-letter {
+  color: var(--launcher-fg);
+}
+
+.kdbx-tok-digit {
+  color: var(--launcher-accent-ink);
+}
+
+.kdbx-tok-symbol {
+  color: var(--launcher-code);
+}
+
+/* 4 段强度指示条 */
+.kdbx-meter-seg {
+  height: 4px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--launcher-line);
+  transition: background var(--launcher-motion-fast) var(--launcher-ease-move);
+}
+
+.kdbx-meter-seg.is-danger {
+  background: var(--launcher-danger);
+}
+
+.kdbx-meter-seg.is-warn {
+  background: var(--launcher-warn);
+}
+
+.kdbx-meter-seg.is-success {
+  background: var(--launcher-success);
 }
 
 .kdbx-row {
@@ -44,19 +294,46 @@ button:focus-visible {
   overscroll-behavior: contain;
 }
 
+/* 三栏固定列宽 */
+.kdbx-sidebar {
+  width: 204px;
+  flex: none;
+}
+
+.kdbx-detail {
+  width: 272px;
+  flex: none;
+}
+
+@media (min-width: 700px) {
+  .kdbx-detail {
+    width: 300px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .kdbx-sidebar {
+    width: 220px;
+  }
+
+  .kdbx-detail {
+    width: 356px;
+  }
+}
+
 /* 条目表列：窄窗口收掉网址列（表头与行同一套） */
 .kdbx-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 68px;
 }
 
 .kdbx-grid > .kdbx-col-url {
   display: none;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 940px) {
   .kdbx-grid {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(0, 0.95fr) 68px;
   }
 
   .kdbx-grid > .kdbx-col-url {
@@ -64,8 +341,287 @@ button:focus-visible {
   }
 }
 
+/* 列表行悬停/聚焦快捷操作覆盖同位置的日期列 */
+.kdbx-row-actions {
+  display: none;
+}
+
+.kdbx-row:hover .kdbx-row-date,
+.kdbx-row:focus-within .kdbx-row-date {
+  display: none;
+}
+
+.kdbx-row:hover .kdbx-row-actions,
+.kdbx-row:focus-within .kdbx-row-actions {
+  display: flex;
+}
+
 /* 选中态：中性表面 + 2px 强调竖条（inset 不挤动行内容） */
 .kdbx-row.is-selected {
   box-shadow: inset 2px 0 0 var(--launcher-accent);
 }
 
+/* 分组树悬停行内动作 */
+.kdbx-tree-actions {
+  display: none;
+}
+
+.kdbx-tree-row:hover .kdbx-tree-count,
+.kdbx-tree-row:focus-within .kdbx-tree-count {
+  display: none;
+}
+
+.kdbx-tree-row:hover .kdbx-tree-actions,
+.kdbx-tree-row:focus-within .kdbx-tree-actions {
+  display: flex;
+}
+
+/* 拖拽高亮 */
+.kdbx-drop-target {
+  background: var(--launcher-active);
+  box-shadow: inset 0 0 0 1px var(--launcher-accent);
+}
+
+/* 分组卡片容器 */
+.kdbx-card {
+  border-radius: var(--launcher-radius-lg);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-panel-2);
+}
+
+/* 统一密码库内的 UiSelect 下拉框与自建工具菜单视觉：
+   收紧 padding、使用 --launcher-line-strong 描边与同心圆角，确保在浅/深色下都干净利落 */
+.launcher-menu {
+  padding: 4px;
+  gap: 1px;
+  border-color: var(--launcher-line-strong);
+  border-radius: var(--launcher-radius-md);
+}
+
+.launcher-menu .launcher-menu-item {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: var(--launcher-radius-xs);
+  font-size: var(--launcher-text-ui);
+  line-height: 1.3;
+}
+
+.launcher-menu .launcher-menu-item[aria-selected='true'] {
+  background: color-mix(in srgb, var(--launcher-accent) 12%, transparent);
+  color: var(--launcher-accent-ink);
+  font-weight: 600;
+}
+
+/* 工具下拉菜单：不限制 260px 定高，按视口可用高度自动滚动并对齐同心圆角 */
+.kdbx-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 196px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--launcher-glass-strong);
+  border: 1px solid var(--launcher-line-strong);
+  border-radius: var(--launcher-radius-md);
+  box-shadow: var(--launcher-elev-3);
+  -webkit-backdrop-filter: blur(var(--launcher-glass-blur));
+  backdrop-filter: blur(var(--launcher-glass-blur));
+}
+
+.kdbx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--launcher-radius-xs);
+  background: transparent;
+  color: var(--launcher-fg);
+  font: inherit;
+  font-size: var(--launcher-text-ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-menu-item-icon {
+  color: var(--launcher-muted);
+  transition: color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-menu-item:hover,
+.kdbx-menu-item:focus-visible {
+  background: var(--launcher-hover);
+  outline: none;
+}
+
+.kdbx-menu-item:hover .kdbx-menu-item-icon,
+.kdbx-menu-item:focus-visible .kdbx-menu-item-icon {
+  color: var(--launcher-fg);
+}
+
+.kdbx-menu-item.is-danger {
+  color: var(--launcher-danger);
+}
+
+.kdbx-menu-item.is-danger .kdbx-menu-item-icon {
+  color: var(--launcher-danger);
+}
+
+.kdbx-menu-item.is-danger:hover,
+.kdbx-menu-item.is-danger:focus-visible {
+  background: var(--launcher-del-bg);
+}
+
+.kdbx-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--launcher-line);
+  flex: none;
+}
+
+.kdbx-popover-enter-active {
+  transition:
+    opacity var(--launcher-motion-instant) var(--launcher-ease-enter),
+    transform var(--launcher-motion-instant) var(--launcher-ease-enter);
+  transform-origin: top right;
+}
+
+.kdbx-popover-leave-active {
+  transition:
+    opacity 100ms var(--launcher-ease-exit),
+    transform 100ms var(--launcher-ease-exit);
+  transform-origin: top right;
+}
+
+.kdbx-popover-enter-from,
+.kdbx-popover-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+}
+
+/* 右侧滑出编辑抽屉 */
+.kdbx-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--kdbx-scrim);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.kdbx-drawer-panel {
+  width: min(500px, calc(100vw - 24px));
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--launcher-panel-strong);
+  border-left: 1px solid var(--launcher-line-strong);
+  box-shadow: var(--kdbx-drawer-shadow);
+}
+
+.kdbx-drawer-enter-active {
+  transition: opacity var(--launcher-motion-base) var(--launcher-ease-enter);
+}
+
+.kdbx-drawer-leave-active {
+  transition: opacity var(--launcher-motion-fast) var(--launcher-ease-exit);
+}
+
+.kdbx-drawer-enter-active .kdbx-drawer-panel {
+  transition: transform var(--launcher-motion-base) var(--launcher-ease-enter);
+}
+
+.kdbx-drawer-leave-active .kdbx-drawer-panel {
+  transition: transform var(--launcher-motion-fast) var(--launcher-ease-exit);
+}
+
+.kdbx-drawer-enter-from,
+.kdbx-drawer-leave-to {
+  opacity: 0;
+}
+
+.kdbx-drawer-enter-from .kdbx-drawer-panel,
+.kdbx-drawer-leave-to .kdbx-drawer-panel {
+  transform: translateX(100%);
+}
+
+/* 右下角免密倒计时框 */
+.kdbx-lock-box {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border-radius: var(--launcher-radius-sm);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-panel-strong);
+  box-shadow: var(--launcher-elev-1);
+  overflow: hidden;
+  flex: none;
+  transition:
+    border-color var(--launcher-motion-fast) var(--launcher-ease-move),
+    background var(--launcher-motion-fast) var(--launcher-ease-move);
+}
+
+.kdbx-lock-box.is-warn {
+  border-color: color-mix(in srgb, var(--launcher-warn) 42%, var(--launcher-line));
+  background: color-mix(in srgb, var(--launcher-warn) 10%, var(--launcher-panel-strong));
+}
+
+.kdbx-lock-box.is-danger {
+  border-color: color-mix(in srgb, var(--launcher-danger) 48%, var(--launcher-line));
+  background: color-mix(in srgb, var(--launcher-danger) 12%, var(--launcher-panel-strong));
+}
+
+.kdbx-lock-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: var(--launcher-fg);
+  font-size: var(--launcher-text-micro);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-lock-main:hover {
+  background: var(--launcher-hover);
+}
+
+.kdbx-lock-now {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 100%;
+  border: 0;
+  border-left: 1px solid var(--launcher-line);
+  background: transparent;
+  color: var(--launcher-muted);
+  cursor: pointer;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.kdbx-lock-now:hover {
+  background: var(--launcher-hover);
+  color: var(--launcher-fg);
+}
+
+.kdbx-lock-ring-arc {
+  transition: stroke-dashoffset 300ms linear;
+}

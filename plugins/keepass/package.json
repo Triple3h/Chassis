@@ -32,6 +32,7 @@
       "title": "密码库",
       "mode": "view",
       "searchable": true,
+      "keepAlive": true,
       "placeholder": "搜索条目、用户名或网址",
       "keywords": [
         "密码",

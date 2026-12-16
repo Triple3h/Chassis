@@ -10,7 +10,7 @@ import UiIcon from '@launcher/ui/UiIcon.vue'
 import { useToast } from '@launcher/ui/toast'
 import { isTypingTarget, matchKey, modLabel } from '@launcher/ui/keys'
 import { copyText } from '@launcher/ui/clipboard'
-import { clipboard, dialog as dialogApi, host, hostUi, LauncherError, shell } from '@launcher/api'
+import { clipboard, dialog as dialogApi, host, hostUi, LauncherError, onViewVisibility, shell } from '@launcher/api'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import DetailPane from './components/DetailPane.vue'
 import EntryDialog from './components/EntryDialog.vue'
@@ -20,11 +20,13 @@ import HistoryDialog from './components/HistoryDialog.vue'
 import ImportCsvDialog from './components/ImportCsvDialog.vue'
 import MergeDialog from './components/MergeDialog.vue'
 import NewDatabaseDialog from './components/NewDatabaseDialog.vue'
+import PasswordGeneratorDialog from './components/PasswordGeneratorDialog.vue'
 import PrefsDialog from './components/PrefsDialog.vue'
 import PromptDialog from './components/PromptDialog.vue'
 import ReportDialog from './components/ReportDialog.vue'
 import ToolsMenu, { type ToolItem } from './components/ToolsMenu.vue'
 import UnlockScreen from './components/UnlockScreen.vue'
+import { formatCountdown, idleRemainingSeconds, isIdleExpired } from './core/idle'
 import { entriesToCsv, type CsvDraft } from './core/csv'
 import { createVault, describeVaultError, openVault, saveVault } from './core/kdbx'
 import { buildReport } from './core/report'
@@ -46,13 +48,31 @@ import {
   restoreHistoryEntry,
   searchEntries,
   STANDARD_KEYS,
+  tokenizeQuery,
   type EntryDraft,
   type EntryView,
   type GroupView,
 } from './core/model'
-import { DEFAULT_PREFS, loadKeyFilePath, loadPrefs, loadVaultPath, saveKeyFilePath, savePrefs, saveVaultPath, type Prefs } from './core/prefs'
+import {
+  DEFAULT_GENERATOR_PREFS,
+  DEFAULT_PREFS,
+  loadGeneratorPrefs,
+  loadKeyFilePath,
+  loadPrefs,
+  loadVaultPath,
+  saveGeneratorPrefs,
+  saveKeyFilePath,
+  savePrefs,
+  saveVaultPath,
+  type GeneratorPrefs,
+  type Prefs,
+} from './core/prefs'
 import { parseOtp, totpCode, totpSecondsLeft } from './core/totp'
 import { readAnyFile, readVaultFile, statVaultFile, VaultFileError, writeNewFile, writeVaultFile, type VaultFileMeta } from './core/vaultFile'
+
+const TOTP_SCOPE_ID = '__totp__'
+const EXPIRED_SCOPE_ID = '__expired__'
+const FILTER_PREFIXES = new Set(['title', 'user', 'username', 'url', 'tag', 'tags', 'group', 'notes', 'field'])
 
 type DialogKind =
   | 'entry'
@@ -65,6 +85,7 @@ type DialogKind =
   | 'new-db'
   | 'import-csv'
   | 'merge'
+  | 'generator'
   | null
 
 const toast = useToast()
@@ -77,6 +98,7 @@ const unlockError = ref('')
 const vaultPath = ref('')
 const keyFilePath = ref('')
 const password = ref('')
+let keyFileBytes: Uint8Array | null = null
 const db = shallowRef<Kdbx | null>(null)
 const meta = ref<VaultFileMeta | null>(null)
 const snapshot = shallowRef(emptySnapshot())
@@ -87,6 +109,7 @@ const collapsed = ref<Set<string>>(new Set())
 const query = ref('')
 const pendingQuery = ref('')
 const searchEl = ref<HTMLInputElement | null>(null)
+const unlockScreenRef = ref<InstanceType<typeof UnlockScreen> | null>(null)
 const sortKey = ref<SortKey>('title')
 const sortDir = ref<1 | -1>(1)
 const detailOpen = ref(true)
@@ -100,6 +123,7 @@ const saveError = ref('')
 const stale = ref(false)
 
 const prefs = ref<Prefs>(DEFAULT_PREFS)
+const generatorPrefs = ref<GeneratorPrefs>(DEFAULT_GENERATOR_PREFS)
 const now = ref(Date.now())
 const totpView = ref<{ code: string; secondsLeft: number; period: number } | null>(null)
 
@@ -108,6 +132,7 @@ const editing = ref<EntryView | null>(null)
 const historyEntry = ref<EntryView | null>(null)
 const historyItems = ref<EntryView[]>([])
 const newEntryGroupId = ref('')
+const targetGroupId = ref('')
 const promptValue = ref('')
 const confirmState = ref<{ title: string; message: string; confirmLabel: string; action: () => void } | null>(null)
 
@@ -120,6 +145,15 @@ const queryFilters = computed(() =>
     .map((filter) => filter.field + ':' + filter.value),
 )
 
+const totpEntries = computed(() => snapshot.value.entries.filter((entry) => Boolean(entry.otp)))
+const expiredEntries = computed(() =>
+  snapshot.value.entries.filter((entry) => entry.expires && entry.expiryTime > 0 && entry.expiryTime < now.value),
+)
+
+const isSmartScope = computed(
+  () => selectedGroupId.value === TOTP_SCOPE_ID || selectedGroupId.value === EXPIRED_SCOPE_ID,
+)
+
 /** 当前是回收站视图（其中的条目只在回收站里出现） */
 const scopeRecycle = computed<GroupView | null>(() =>
   selectedGroupId.value && snapshot.value.recycle?.uuid === selectedGroupId.value ? snapshot.value.recycle : null,
@@ -128,23 +162,31 @@ const scopeRecycle = computed<GroupView | null>(() =>
 /** 当前组域（根组也在这里归一） */
 const scopeGroup = computed<GroupView>(() => {
   if (scopeRecycle.value) return scopeRecycle.value
-  return selectedGroupId.value === snapshot.value.rootUuid
-    ? snapshot.value.root
-    : findGroup(snapshot.value.groups, selectedGroupId.value) ?? snapshot.value.root
+  if (selectedGroupId.value === snapshot.value.rootUuid || isSmartScope.value) return snapshot.value.root
+  return findGroup(snapshot.value.groups, selectedGroupId.value) ?? snapshot.value.root
 })
 
 const scopeLabel = computed(() => {
   if (query.value.trim()) return '搜索结果'
+  if (selectedGroupId.value === TOTP_SCOPE_ID) return '两步验证'
+  if (selectedGroupId.value === EXPIRED_SCOPE_ID) return '已过期'
   if (scopeRecycle.value) return '回收站'
   return scopeGroup.value.uuid === snapshot.value.rootUuid ? '全部条目' : scopeGroup.value.name
 })
 
-/** 表格内容：搜索时是全局命中，否则是当前组域（含子组）的条目 */
+/** 表格内容：搜索时是全局命中，否则是智能视图或当前组域（含子组）的条目 */
 const tableEntries = computed<EntryView[]>(() => {
-  const list = query.value.trim() ? filtered.value : collectEntries(scopeGroup.value)
+  const list = query.value.trim()
+    ? filtered.value
+    : selectedGroupId.value === TOTP_SCOPE_ID
+      ? totpEntries.value
+      : selectedGroupId.value === EXPIRED_SCOPE_ID
+        ? expiredEntries.value
+        : collectEntries(scopeGroup.value)
   const key = sortKey.value
   const dir = sortDir.value
   return [...list].sort((a, b) => {
+    if (key === 'updatedAt') return (a.updatedAt - b.updatedAt) * dir
     const left = (key === 'title' ? a.title : key === 'username' ? a.username : a.url).toLowerCase()
     const right = (key === 'title' ? b.title : key === 'username' ? b.username : b.url).toLowerCase()
     return left.localeCompare(right, 'zh-Hans-CN') * dir
@@ -167,15 +209,37 @@ const selectedEntry = computed<EntryView | null>(() =>
   selectedEntryId.value ? allEntries.value.find((entry) => entry.uuid === selectedEntryId.value) ?? null : null,
 )
 
-/** 选中的非根分组（重命名 / 删除用；根组和回收站没有这些动作） */
+const passwordUsageMap = computed(() => {
+  const map = new Map<string, number>()
+  for (const entry of snapshot.value.entries) {
+    if (!entry.password) continue
+    map.set(entry.password, (map.get(entry.password) ?? 0) + 1)
+  }
+  return map
+})
+
+const selectedDuplicateCount = computed(() => {
+  const pw = selectedEntry.value?.password
+  if (!pw) return 0
+  return passwordUsageMap.value.get(pw) ?? 0
+})
+
+/** 选中的非根分组（重命名 / 删除用；根组、智能视图与回收站没有这些动作） */
 const selectedGroup = computed<GroupView | null>(() =>
-  selectedGroupId.value && selectedGroupId.value !== snapshot.value.rootUuid && !scopeRecycle.value
+  selectedGroupId.value &&
+  selectedGroupId.value !== snapshot.value.rootUuid &&
+  !isSmartScope.value &&
+  !scopeRecycle.value
     ? findGroup(snapshot.value.groups, selectedGroupId.value)
     : null,
 )
 
-const isRootScope = computed(() => scopeGroup.value.uuid === snapshot.value.rootUuid && !scopeRecycle.value)
+const isRootScope = computed(
+  () => scopeGroup.value.uuid === snapshot.value.rootUuid && !scopeRecycle.value && !isSmartScope.value,
+)
 const groupTitle = computed(() => {
+  if (selectedGroupId.value === TOTP_SCOPE_ID) return '两步验证'
+  if (selectedGroupId.value === EXPIRED_SCOPE_ID) return '已过期'
   if (scopeRecycle.value) return '回收站'
   return isRootScope.value ? '全部条目' : scopeGroup.value.name
 })
@@ -194,6 +258,30 @@ const saveLabel = computed(() => {
   return '未修改'
 })
 
+const LOCK_RING_CIRCUMFERENCE = 31.42
+const remainingLockSeconds = computed(() =>
+  phase.value === 'unlocked'
+    ? idleRemainingSeconds(lastActiveAt.value, now.value, prefs.value.autoLockSeconds)
+    : null,
+)
+const lockCountdownText = computed(() =>
+  remainingLockSeconds.value === null ? '已关闭' : formatCountdown(remainingLockSeconds.value),
+)
+const lockTone = computed<'normal' | 'warn' | 'danger'>(() => {
+  const left = remainingLockSeconds.value
+  if (left === null) return 'normal'
+  if (left <= 10) return 'danger'
+  if (left <= 30) return 'warn'
+  return 'normal'
+})
+const lockRingOffset = computed(() => {
+  const total = prefs.value.autoLockSeconds
+  const left = remainingLockSeconds.value
+  if (!total || total <= 0 || left === null) return 0
+  const ratio = Math.max(0, Math.min(1, left / total))
+  return LOCK_RING_CIRCUMFERENCE * (1 - ratio)
+})
+
 /* ------------------------------------------------------------- 解锁 / 锁定 */
 
 async function unlock(path: string, master: string, keyPath = ''): Promise<void> {
@@ -208,6 +296,7 @@ async function unlock(path: string, master: string, keyPath = ''): Promise<void>
     const opened = await openVault(file.bytes, master, keyFile)
     db.value = opened
     password.value = master
+    keyFileBytes = keyFile
     keyFilePath.value = keyPath
     meta.value = file.meta
     vaultPath.value = file.meta.path || path
@@ -234,6 +323,7 @@ async function unlock(path: string, master: string, keyPath = ''): Promise<void>
 function lock(reason?: string): void {
   db.value = null
   password.value = ''
+  keyFileBytes = null
   meta.value = null
   snapshot.value = emptySnapshot()
   selectedGroupId.value = ''
@@ -246,6 +336,8 @@ function lock(reason?: string): void {
   stale.value = false
   saveError.value = ''
   savedAt.value = 0
+  lastActiveAt.value = 0
+  autoLockedWhileHidden = false
   window.clearTimeout(idleTimer)
   window.clearTimeout(clipboardTimer)
   clipboardToken += 1
@@ -255,13 +347,42 @@ function lock(reason?: string): void {
 
 let idleTimer = 0
 let clock = 0
+const lastActiveAt = ref(0)
+let viewVisible = true
+let autoLockedWhileHidden = false
 
+/** 解锁成功：免密窗口从这一刻开始计。之后的点击 / 按键 / 收起 / 唤出都不再重置，前台后台共用同一个倒计时 */
 function touchIdle(): void {
   if (phase.value !== 'unlocked') return
+  const ts = Date.now()
+  now.value = ts
+  lastActiveAt.value = ts
+  armIdleTimer()
+}
+
+/** 只按「距解锁还剩多久」重设定时器，不重置起点 */
+function armIdleTimer(): void {
   window.clearTimeout(idleTimer)
   const seconds = prefs.value.autoLockSeconds
-  if (!seconds || seconds <= 0) return
-  idleTimer = window.setTimeout(() => lock('闲置太久，已自动锁定'), seconds * 1000)
+  if (phase.value !== 'unlocked' || !seconds || seconds <= 0) return
+  const left = Math.max(0, seconds * 1000 - (Date.now() - lastActiveAt.value))
+  idleTimer = window.setTimeout(() => {
+    checkIdleLock()
+  }, left + 50)
+}
+
+function checkIdleLock(): boolean {
+  if (phase.value !== 'unlocked') return false
+  if (!isIdleExpired(lastActiveAt.value, Date.now(), prefs.value.autoLockSeconds)) return false
+  // 正在编辑条目或写盘时先不锁（锁定会丢掉未保存的草稿），关掉抽屉 / 写完后由 1 秒钟表立刻补锁
+  if (dialog.value === 'entry' || saving.value) return false
+  if (viewVisible) {
+    lock('免密时间已到，已自动锁定')
+  } else {
+    lock()
+    autoLockedWhileHidden = true
+  }
+  return true
 }
 
 /* ------------------------------------------------------------- 快照刷新 */
@@ -276,20 +397,22 @@ function refresh(): void {
   const recycleAlive = snapshot.value.recycle?.uuid === selectedGroupId.value
   const groupAlive =
     recycleAlive ||
+    selectedGroupId.value === TOTP_SCOPE_ID ||
+    selectedGroupId.value === EXPIRED_SCOPE_ID ||
     selectedGroupId.value === snapshot.value.rootUuid ||
     findGroup(snapshot.value.groups, selectedGroupId.value) !== null
   if (!groupAlive) {
     selectedGroupId.value = snapshot.value.rootUuid
     selectedEntryId.value = null
   }
-  if (selectedEntryId.value && !snapshot.value.entries.some((entry) => entry.uuid === selectedEntryId.value)) {
+  if (selectedEntryId.value && !allEntries.value.some((entry) => entry.uuid === selectedEntryId.value)) {
     selectedEntryId.value = null
   }
 }
 
 function selectFirst(): void {
   selectedGroupId.value = snapshot.value.rootUuid
-  selectedEntryId.value = snapshot.value.entries[0]?.uuid ?? null
+  selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
   focusedPane.value = 'table'
 }
 
@@ -343,7 +466,7 @@ async function reloadFromDisk(): Promise<void> {
   busyLabel.value = '重新读取…'
   try {
     const file = await readVaultFile(vaultPath.value)
-    db.value = await openVault(file.bytes, password.value)
+    db.value = await openVault(file.bytes, password.value, keyFileBytes)
     meta.value = file.meta
     refresh()
     toast.info('已按磁盘上的版本重新载入')
@@ -433,7 +556,7 @@ async function applyDraft(draft: EntryDraft): Promise<void> {
     for (const uuid of chain) next.delete(uuid)
     collapsed.value = next
   }
-  selectedGroupId.value = group.uuid.id
+  if (!isSmartScope.value) selectedGroupId.value = group.uuid.id
   selectedEntryId.value = entry.uuid.id
   focusedPane.value = 'table'
   persist()
@@ -441,19 +564,23 @@ async function applyDraft(draft: EntryDraft): Promise<void> {
 
 function openNewEntry(): void {
   if (!db.value) return
-  newEntryGroupId.value = scopeRecycle.value
-    ? snapshot.value.rootUuid
-    : selectedGroup.value?.uuid ??
-      selectedEntry.value?.groupUuid ??
-      snapshot.value.groups[0]?.uuid ??
-      snapshot.value.rootUuid
+  newEntryGroupId.value =
+    scopeRecycle.value || isSmartScope.value
+      ? snapshot.value.rootUuid
+      : selectedGroup.value?.uuid ??
+        selectedEntry.value?.groupUuid ??
+        snapshot.value.groups[0]?.uuid ??
+        snapshot.value.rootUuid
   editing.value = null
   dialog.value = 'entry'
 }
 
-function openEditEntry(): void {
-  const entry = selectedEntry.value
+function openEditEntry(uuid?: string): void {
+  if (scopeRecycle.value) return
+  const entry = uuid ? allEntries.value.find((item) => item.uuid === uuid) ?? null : selectedEntry.value
   if (!entry) return
+  if (snapshot.value.recycle && collectEntries(snapshot.value.recycle).some((item) => item.uuid === entry.uuid)) return
+  selectedEntryId.value = entry.uuid
   editing.value = entry
   newEntryGroupId.value = entry.groupUuid
   dialog.value = 'entry'
@@ -466,13 +593,16 @@ function saveDraft(draft: EntryDraft): void {
 }
 
 function openNewGroup(): void {
+  targetGroupId.value = selectedGroup.value?.uuid ?? snapshot.value.rootUuid
   promptValue.value = ''
   dialog.value = 'group-new'
 }
 
-function openRenameGroup(): void {
-  const group = selectedGroup.value
+function openRenameGroup(groupId?: string): void {
+  const id = groupId ?? selectedGroup.value?.uuid
+  const group = id ? findGroup(snapshot.value.groups, id) : null
   if (!group) return
+  targetGroupId.value = group.uuid
   promptValue.value = group.name
   dialog.value = 'group-rename'
 }
@@ -481,7 +611,7 @@ function submitGroupPrompt(name: string): void {
   const current = db.value
   if (!current) return
   if (dialog.value === 'group-new') {
-    const parentId = selectedGroup.value?.uuid ?? snapshot.value.rootUuid
+    const parentId = targetGroupId.value || snapshot.value.rootUuid
     const parent = groupObjects.value.get(parentId) ?? current.getDefaultGroup()
     const created = current.createGroup(parent, name)
     const next = new Set(collapsed.value)
@@ -491,7 +621,7 @@ function submitGroupPrompt(name: string): void {
     selectedEntryId.value = null
     focusedPane.value = 'tree'
   } else {
-    const target = selectedGroup.value ? groupObjects.value.get(selectedGroup.value.uuid) : undefined
+    const target = targetGroupId.value ? groupObjects.value.get(targetGroupId.value) : undefined
     if (!target) return
     target.name = name
     target.times.update()
@@ -526,6 +656,7 @@ function askDeleteEntry(entry: EntryView): void {
     moveToRecycleBin(current, target)
     selectedEntryId.value = null
     refresh()
+    if (!selectedEntryId.value) selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
     persist()
     toast.info('已移入回收站')
   })
@@ -554,6 +685,7 @@ function askDeletePermanent(entry: EntryView): void {
     purgeEntries([target], [])
     selectedEntryId.value = null
     refresh()
+    if (!selectedEntryId.value) selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
     persist()
     toast.info('已永久删除')
   })
@@ -673,8 +805,9 @@ async function exportAttachment(entry: EntryView, name: string): Promise<void> {
   }
 }
 
-function askDeleteGroup(): void {
-  const group = selectedGroup.value
+function askDeleteGroup(groupId?: string): void {
+  const id = groupId ?? selectedGroup.value?.uuid
+  const group = id ? findGroup(snapshot.value.groups, id) : null
   if (!group) return
   const current = db.value
   if (!current) return
@@ -687,9 +820,12 @@ function askDeleteGroup(): void {
       const target = groupObjects.value.get(group.uuid)
       if (!target || !db.value) return
       db.value.remove(target)
-      selectedGroupId.value = snapshot.value.rootUuid
-      selectedEntryId.value = null
+      if (selectedGroupId.value === group.uuid) {
+        selectedGroupId.value = snapshot.value.rootUuid
+        selectedEntryId.value = null
+      }
       refresh()
+      if (!selectedEntryId.value) selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
       persist()
       toast.info(toBin ? '分组已移入回收站' : '分组已删除')
     },
@@ -708,7 +844,7 @@ function toggleCollapse(uuid: string): void {
 function selectGroup(uuid: string): void {
   if (query.value.trim()) query.value = ''
   selectedGroupId.value = uuid
-  selectedEntryId.value = null
+  selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
   focusedPane.value = 'tree'
   if (isNarrow.value) narrowPane.value = 'table'
 }
@@ -724,13 +860,38 @@ function sortBy(key: SortKey): void {
     return
   }
   sortKey.value = key
-  sortDir.value = 1
+  sortDir.value = key === 'updatedAt' ? -1 : 1
+}
+
+function removeQueryFilter(filterIndex: number): void {
+  const tokens = tokenizeQuery(query.value.trim())
+  let seen = 0
+  const kept: string[] = []
+  for (const token of tokens) {
+    const colon = token.indexOf(':')
+    const prefix = colon > 0 ? token.slice(0, colon).toLowerCase() : ''
+    const value = colon > 0 ? token.slice(colon + 1) : ''
+    if (colon > 0 && FILTER_PREFIXES.has(prefix) && value) {
+      if (seen === filterIndex) {
+        seen += 1
+        continue
+      }
+      seen += 1
+    }
+    kept.push(/\s/.test(token) ? '"' + token.replace(/"/g, '\\"') + '"' : token)
+  }
+  query.value = kept.join(' ')
 }
 
 function currentTreeGroup(): GroupView | null {
-  return selectedGroupId.value === snapshot.value.rootUuid
-    ? null
-    : findGroup(snapshot.value.groups, selectedGroupId.value)
+  if (
+    selectedGroupId.value === snapshot.value.rootUuid ||
+    isSmartScope.value ||
+    scopeRecycle.value
+  ) {
+    return null
+  }
+  return findGroup(snapshot.value.groups, selectedGroupId.value)
 }
 
 function moveTree(delta: number): void {
@@ -742,7 +903,7 @@ function moveTree(delta: number): void {
   const group = list[nextIndex]
   if (!group) return
   selectedGroupId.value = group.uuid
-  selectedEntryId.value = null
+  selectedEntryId.value = tableEntries.value[0]?.uuid ?? null
   void nextTick(() => {
     document.querySelector<HTMLElement>('[data-group="' + group.uuid + '"]')?.scrollIntoView({ block: 'nearest' })
   })
@@ -793,14 +954,18 @@ function treeLeft(): void {
 /* ------------------------------------------------------------- 工具（报告 / 导出） */
 
 const reportData = computed(() => buildReport(snapshot.value.entries, now.value))
+const reportIssueCount = computed(
+  () => reportData.value.weak.length + reportData.value.duplicates.length + reportData.value.expired.length,
+)
 
 const toolItems = computed<ToolItem[]>(() => [
-  { id: 'new-db', label: '新建密码库…', icon: 'plus' },
+  { id: 'report', label: '安全报告…', icon: 'shield-check', badge: reportIssueCount.value },
+  { id: 'new-db', label: '新建密码库…', icon: 'plus', separator: true },
   { id: 'import-csv', label: '导入 CSV…', icon: 'upload' },
   { id: 'merge', label: '合并密码库…', icon: 'git-compare' },
-  { id: 'export-csv', label: '导出 CSV…', icon: 'download' },
+  { id: 'export-csv', label: '导出 CSV…', icon: 'download', separator: true },
   { id: 'save-as', label: '另存为 KDBX…', icon: 'save' },
-  { id: 'report', label: '安全报告…', icon: 'shield-check' },
+  { id: 'prefs', label: '偏好设置…', icon: 'settings', separator: true },
 ])
 
 function vaultBaseName(): string {
@@ -861,6 +1026,10 @@ function onToolPick(id: string): void {
     if (db.value) dialog.value = 'report'
     return
   }
+  if (id === 'prefs') {
+    dialog.value = 'prefs'
+    return
+  }
   if (id === 'export-csv') {
     void exportCsv()
     return
@@ -887,6 +1056,7 @@ async function createDatabase(payload: {
   name: string
   password: string
   keyFile: Uint8Array | null
+  keyFilePath: string
   kdf: 'argon2' | 'aes'
 }): Promise<void> {
   busy.value = true
@@ -898,9 +1068,12 @@ async function createDatabase(payload: {
     const written = await statVaultFile(payload.path)
     db.value = created
     password.value = payload.password
+    keyFileBytes = payload.keyFile
+    keyFilePath.value = payload.keyFilePath
     meta.value = written
     vaultPath.value = payload.path
     await saveVaultPath(payload.path)
+    await saveKeyFilePath(payload.keyFilePath)
     refresh()
     selectedGroupId.value = snapshot.value.rootUuid
     selectedEntryId.value = null
@@ -1163,13 +1336,23 @@ watch(filtered, (list) => {
 async function savePrefsAndClose(next: Prefs): Promise<void> {
   prefs.value = await savePrefs(next)
   dialog.value = null
-  touchIdle()
+  armIdleTimer()
   toast.ok('偏好已保存')
+}
+
+function updateGeneratorPrefs(next: GeneratorPrefs): void {
+  generatorPrefs.value = next
+  void saveGeneratorPrefs(next)
 }
 
 /* ------------------------------------------------------------- 键盘 */
 
 function onKeydown(event: KeyboardEvent): void {
+  if (matchKey(event, 'Mod+Shift+g')) {
+    event.preventDefault()
+    if (!dialog.value) dialog.value = 'generator'
+    return
+  }
   if (phase.value !== 'unlocked') return
   const typing = isTypingTarget(event.target)
 
@@ -1195,7 +1378,10 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (matchKey(event, 'Mod+f')) {
     event.preventDefault()
-    void nextTick(() => searchEl.value?.focus())
+    void nextTick(() => {
+      searchEl.value?.focus()
+      searchEl.value?.select()
+    })
     return
   }
   if (typing) return
@@ -1208,6 +1394,11 @@ function onKeydown(event: KeyboardEvent): void {
   if (matchKey(event, 'Mod+u')) {
     event.preventDefault()
     copySelectedUsername()
+    return
+  }
+  if (matchKey(event, 'Mod+Backspace') && selectedEntry.value) {
+    event.preventDefault()
+    askDeleteEntry(selectedEntry.value)
     return
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -1244,6 +1435,42 @@ const TRIGGERS = ['密码库', '密码', 'keepass', 'kdbx', 'vault', 'password',
 
 let mediaQuery: MediaQueryList | null = null
 let mediaListener: (() => void) | null = null
+let disposeVisibility: (() => void) | null = null
+
+function onAnyActivity(): void {
+  // 免密窗口从解锁起计，操作不再顺延；保留占位以免改动监听结构
+}
+
+function onDocumentVisibilityChange(): void {
+  if (document.visibilityState === 'visible') {
+    now.value = Date.now()
+    checkIdleLock()
+  }
+}
+
+function onWindowFocus(): void {
+  now.value = Date.now()
+  checkIdleLock()
+}
+
+function handleViewVisibility(visible: boolean): void {
+  viewVisible = visible
+  if (!visible) return
+  now.value = Date.now()
+  const lockedNow = checkIdleLock()
+  if (lockedNow || autoLockedWhileHidden) {
+    autoLockedWhileHidden = false
+    toast.info('免密时间已到，已自动锁定')
+    void nextTick(() => unlockScreenRef.value?.focusPassword())
+    return
+  }
+  if (phase.value === 'unlocked') {
+    // 唤出窗口不算操作：免密倒计时从上次操作起连续计算（前台 + 后台总时长）
+    armIdleTimer()
+  } else {
+    void nextTick(() => unlockScreenRef.value?.focusPassword())
+  }
+}
 
 function looksLikeTrigger(text: string): boolean {
   return TRIGGERS.includes(text.trim().toLowerCase())
@@ -1251,7 +1478,11 @@ function looksLikeTrigger(text: string): boolean {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
-  window.addEventListener('pointerdown', touchIdle, true)
+  window.addEventListener('keydown', onAnyActivity, true)
+  window.addEventListener('pointerdown', onAnyActivity, true)
+  window.addEventListener('focus', onWindowFocus)
+  document.addEventListener('visibilitychange', onDocumentVisibilityChange)
+  disposeVisibility = onViewVisibility(handleViewVisibility)
   // <700：三栏放不下，树与表共用左栏（工具栏切换）
   mediaQuery = window.matchMedia('(min-width: 700px)')
   mediaListener = () => {
@@ -1263,9 +1494,11 @@ onMounted(async () => {
   mediaQuery.addEventListener('change', mediaListener)
   clock = window.setInterval(() => {
     now.value = Date.now()
+    checkIdleLock()
   }, 1000)
 
   prefs.value = await loadPrefs()
+  generatorPrefs.value = await loadGeneratorPrefs()
   vaultPath.value = await loadVaultPath()
   keyFilePath.value = await loadKeyFilePath()
   try {
@@ -1278,7 +1511,12 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('pointerdown', touchIdle, true)
+  window.removeEventListener('keydown', onAnyActivity, true)
+  window.removeEventListener('pointerdown', onAnyActivity, true)
+  window.removeEventListener('focus', onWindowFocus)
+  document.removeEventListener('visibilitychange', onDocumentVisibilityChange)
+  disposeVisibility?.()
+  disposeVisibility = null
   if (mediaQuery && mediaListener) mediaQuery.removeEventListener('change', mediaListener)
   window.clearInterval(clock)
   window.clearTimeout(idleTimer)
@@ -1290,37 +1528,91 @@ onUnmounted(() => {
 <template>
   <AppShell>
     <PageHeader>
+      <button
+        v-if="phase === 'unlocked' && isNarrow"
+        type="button"
+        class="kdbx-icon-btn"
+        :class="narrowPane === 'tree' ? 'is-active' : ''"
+        :title="narrowPane === 'tree' ? '切换到条目列表' : '切换到分组列表'"
+        @click="narrowPane = narrowPane === 'tree' ? 'table' : 'tree'"
+      >
+        <UiIcon :name="narrowPane === 'tree' ? 'list' : 'folder'" :size="14" />
+      </button>
+
       <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line bg-panel2 text-accentink">
         <UiIcon name="key" :size="15" />
       </span>
-      <span class="text-body font-semibold">密码库</span>
-      <span v-if="phase === 'unlocked'" class="launcher-chip max-w-45 truncate">{{ fileNameOf(vaultPath) }}</span>
+      <span class="text-body font-semibold whitespace-nowrap">密码库</span>
+      <span v-if="phase === 'unlocked'" class="launcher-chip max-w-44 truncate">{{ fileNameOf(vaultPath) }}</span>
       <span v-else class="launcher-chip">KDBX 3.1 / 4.x</span>
-      <div class="ml-auto flex items-center gap-2">
-        <template v-if="phase === 'unlocked'">
-          <div class="relative">
-            <UiIcon
-              name="search"
-              :size="13"
-              class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-faint"
-            />
-            <input
-              ref="searchEl"
-              v-model="query"
-              class="launcher-input h-7 w-45 pl-7"
-              placeholder="搜索条目"
-              spellcheck="false"
-              title="语法：title: user: url: tag: group: notes: field: re:，引号支持空格"
-            />
-          </div>
-          <span class="launcher-chip">{{ entryCount }} 条</span>
-          <button class="launcher-btn ghost" title="偏好设置" @click="dialog = 'prefs'">
-            <UiIcon name="sliders" :size="13" />
+
+      <template v-if="phase === 'unlocked'">
+        <label class="kdbx-search mx-auto">
+          <UiIcon name="search" :size="13" class="shrink-0 text-faint" />
+          <input
+            ref="searchEl"
+            v-model="query"
+            class="kdbx-search-input"
+            placeholder="搜索条目、用户名或网址 (⌘F)"
+            spellcheck="false"
+            title="语法：title: user: url: tag: group: notes: field: re:，引号支持空格"
+          />
+          <button
+            v-if="query"
+            type="button"
+            class="kdbx-icon-btn kdbx-icon-btn-sm"
+            title="清除搜索"
+            aria-label="清除搜索"
+            @click="query = ''"
+          >
+            <UiIcon name="x" :size="11" />
           </button>
-          <button class="launcher-btn ghost" title="锁定（⌘L）" @click="lock()">
-            <UiIcon name="lock" :size="13" />
+        </label>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button type="button" class="launcher-btn primary" title="新建条目 (⌘N)" @click="openNewEntry">
+            <UiIcon name="plus" :size="13" />
+            <span>新建条目</span>
           </button>
-        </template>
+          <button
+            type="button"
+            class="kdbx-icon-btn"
+            title="随机密码生成器 (⌘⇧G)"
+            aria-label="随机密码生成器"
+            @click="dialog = 'generator'"
+          >
+            <UiIcon name="wand" :size="14" />
+          </button>
+          <ToolsMenu label="工具" :items="toolItems" @pick="onToolPick" />
+          <button
+            type="button"
+            class="kdbx-icon-btn"
+            :title="detailOpen ? '收起详情' : '展开详情'"
+            :aria-label="detailOpen ? '收起详情' : '展开详情'"
+            @click="detailOpen = !detailOpen"
+          >
+            <UiIcon :name="detailOpen ? 'chevron-right' : 'chevron-left'" :size="14" />
+          </button>
+          <button type="button" class="kdbx-icon-btn" title="锁定密码库 (⌘L)" aria-label="锁定密码库" @click="lock()">
+            <UiIcon name="lock" :size="14" />
+          </button>
+        </div>
+      </template>
+
+      <div v-else class="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          class="launcher-btn ghost"
+          title="随机密码生成器 (⌘⇧G)"
+          @click="dialog = 'generator'"
+        >
+          <UiIcon name="wand" :size="13" />
+          <span class="hidden min-[700px]:inline">密码生成器</span>
+        </button>
+        <button type="button" class="launcher-btn" @click="dialog = 'new-db'">
+          <UiIcon name="plus" :size="13" />
+          <span>新建密码库</span>
+        </button>
       </div>
     </PageHeader>
 
@@ -1330,6 +1622,7 @@ onUnmounted(() => {
 
     <UnlockScreen
       v-if="phase === 'locked'"
+      ref="unlockScreenRef"
       :path="vaultPath"
       :key-file-path="keyFilePath"
       :error="unlockError"
@@ -1340,188 +1633,169 @@ onUnmounted(() => {
       @pick="pickVaultPath"
       @pick-key="pickKeyFile"
       @clear-key="clearKeyFile"
+      @new-db="dialog = 'new-db'"
+      @open-generator="dialog = 'generator'"
     />
 
-    <template v-else>
-      <div class="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-        <button class="launcher-btn ghost" title="新建条目（⌘N）" @click="openNewEntry">
-          <UiIcon name="plus" :size="13" />
-        </button>
-        <button class="launcher-btn ghost" title="新建分组（⌘⇧N）" @click="openNewGroup">
-          <UiIcon name="folder" :size="13" />
-        </button>
-        <span class="launcher-vsep" />
-        <template v-if="scopeRecycle">
-          <button
-            class="launcher-btn ghost"
-            :disabled="!selectedEntry"
-            title="恢复到原分组"
-            @click="selectedEntry && restoreEntry(selectedEntry)"
-          >
-            <UiIcon name="refresh" :size="13" />
-          </button>
-          <button
-            class="launcher-btn ghost"
-            :disabled="!selectedEntry"
-            title="永久删除"
-            @click="selectedEntry && askDeletePermanent(selectedEntry)"
-          >
-            <UiIcon name="trash" :size="13" />
-          </button>
-          <span class="launcher-vsep" />
-          <button
-            class="launcher-btn ghost"
-            :disabled="!snapshot.recycle?.total"
-            title="清空回收站"
-            @click="askEmptyRecycle"
-          >
-            <UiIcon name="x" :size="13" />
-          </button>
-        </template>
-        <template v-else>
-          <button class="launcher-btn ghost" :disabled="!selectedEntry" title="编辑（⌘E）" @click="openEditEntry">
-            <UiIcon name="pencil" :size="13" />
-          </button>
-          <button
-            class="launcher-btn ghost"
-            :disabled="!selectedEntry"
-            title="删除（移入回收站）"
-            @click="selectedEntry && askDeleteEntry(selectedEntry)"
-          >
-            <UiIcon name="trash" :size="13" />
-          </button>
-        </template>
-        <span class="launcher-vsep" />
-        <button
-          class="launcher-btn ghost"
-          :disabled="!selectedEntry?.password"
-          title="复制密码（⌘C）"
-          @click="copySelectedPassword"
-        >
-          <UiIcon name="copy" :size="13" />
-        </button>
-        <button
-          class="launcher-btn ghost"
-          :disabled="!selectedEntry?.username"
-          title="复制用户名（⌘U）"
-          @click="copySelectedUsername"
-        >
-          <UiIcon name="key" :size="13" />
-        </button>
-        <button
-          class="launcher-btn ghost"
-          :disabled="!selectedEntry?.url"
-          title="打开网址"
-          @click="selectedEntry && openUrl(selectedEntry.url)"
-        >
-          <UiIcon name="external" :size="13" />
-        </button>
-        <div class="ml-auto flex items-center gap-1">
-          <ToolsMenu label="文件" :items="toolItems" @pick="onToolPick" />
-          <span class="launcher-vsep" />
-          <template v-if="isNarrow">
-            <button
-              class="launcher-btn ghost"
-              :class="narrowPane === 'tree' ? 'bg-active text-fg' : ''"
-              title="分组"
-              @click="narrowPane = 'tree'"
-            >
-              <UiIcon name="folder" :size="13" />
-            </button>
-            <button
-              class="launcher-btn ghost"
-              :class="narrowPane === 'table' ? 'bg-active text-fg' : ''"
-              title="条目"
-              @click="narrowPane = 'table'"
-            >
-              <UiIcon name="list" :size="13" />
-            </button>
-            <span class="launcher-vsep" />
-          </template>
-          <button
-            class="launcher-btn ghost"
-            :title="detailOpen ? '收起详情' : '展开详情'"
-            @click="detailOpen = !detailOpen"
-          >
-            <UiIcon :name="detailOpen ? 'chevron-right' : 'chevron-left'" :size="13" />
-          </button>
-        </div>
-      </div>
+    <div v-else class="flex min-h-0 flex-1">
+      <GroupTree
+        v-if="!isNarrow || narrowPane === 'tree'"
+        :groups="snapshot.groups"
+        :recycle="snapshot.recycle"
+        :collapsed="collapsed"
+        :selected-id="selectedGroupId"
+        :root-uuid="snapshot.rootUuid"
+        :root-total="entryCount"
+        :totp-count="totpEntries.length"
+        :expired-count="expiredEntries.length"
+        :query-active="!!query.trim()"
+        :class="isNarrow ? 'w-full' : ''"
+        @select="selectGroup"
+        @toggle="toggleCollapse"
+        @drop-entry="moveEntryToGroup"
+        @new-group="openNewGroup"
+        @rename-group="openRenameGroup"
+        @delete-group="askDeleteGroup"
+      />
 
-      <div class="flex min-h-0 flex-1">
-        <GroupTree
-          v-if="!isNarrow || narrowPane === 'tree'"
-          :groups="snapshot.groups"
-          :recycle="snapshot.recycle"
-          :collapsed="collapsed"
-          :selected-id="selectedGroupId"
-          :root-uuid="snapshot.rootUuid"
-          :root-total="entryCount"
-          :query-active="!!query.trim()"
-          :class="isNarrow ? 'w-full' : 'w-38 shrink-0 min-[1024px]:w-44'"
-          @select="selectGroup"
-          @toggle="toggleCollapse"
-          @drop-entry="moveEntryToGroup"
-        />
+      <EntryTable
+        v-if="!isNarrow || narrowPane === 'table'"
+        :entries="tableEntries"
+        :selected-id="selectedEntryId"
+        :query-active="!!query.trim()"
+        :filters="queryFilters"
+        :scope-label="scopeLabel"
+        :is-recycle="!!scopeRecycle"
+        :sort-key="sortKey"
+        :sort-dir="sortDir"
+        :now="now"
+        @select="selectEntry"
+        @edit="openEditEntry"
+        @sort="sortBy"
+        @clear-query="query = ''"
+        @remove-filter="removeQueryFilter"
+        @new-entry="openNewEntry"
+        @empty-recycle="askEmptyRecycle"
+        @copy-user="copyValue($event.username, '用户名', false)"
+        @copy-pass="copyValue($event.password, '密码', true)"
+      />
 
-        <EntryTable
-          v-if="!isNarrow || narrowPane === 'table'"
-          :entries="tableEntries"
-          :selected-id="selectedEntryId"
-          :query-active="!!query.trim()"
-          :filters="queryFilters"
-          :scope-label="scopeLabel"
-          :sort-key="sortKey"
-          :sort-dir="sortDir"
-          @select="selectEntry"
-          @sort="sortBy"
-          @clear-query="query = ''"
-        />
-
-        <DetailPane
-          v-if="detailOpen"
-          :entry="selectedEntry"
-          :group="scopeGroup"
-          :group-title="groupTitle"
-          :is-root-group="isRootScope"
-          :readonly-group="!!scopeRecycle"
-          :totp="totpView"
-          :now="now"
-          class="w-56 shrink-0 min-[700px]:w-66 min-[1024px]:w-84"
-          @copy="copyValue"
-          @edit="openEditEntry"
-          @remove="selectedEntry && askDeleteEntry(selectedEntry)"
-          @open="openUrl"
-          @new-entry="openNewEntry"
-          @rename-group="openRenameGroup"
-          @delete-group="askDeleteGroup"
-          @history="selectedEntry && openHistory(selectedEntry)"
-          @export-attachment="selectedEntry && exportAttachment(selectedEntry, $event)"
-          @filter-tag="query = 'tag:' + $event"
-        />
-      </div>
-    </template>
+      <DetailPane
+        v-if="detailOpen"
+        :entry="selectedEntry"
+        :group="scopeGroup"
+        :group-title="groupTitle"
+        :is-root-group="isRootScope"
+        :is-smart-scope="isSmartScope"
+        :readonly-group="!!scopeRecycle"
+        :is-recycle="!!scopeRecycle"
+        :duplicate-count="selectedDuplicateCount"
+        :totp="totpView"
+        :now="now"
+        @copy="copyValue"
+        @edit="openEditEntry()"
+        @remove="selectedEntry && askDeleteEntry(selectedEntry)"
+        @restore="selectedEntry && restoreEntry(selectedEntry)"
+        @remove-permanent="selectedEntry && askDeletePermanent(selectedEntry)"
+        @open="openUrl"
+        @new-entry="openNewEntry"
+        @rename-group="openRenameGroup()"
+        @delete-group="askDeleteGroup()"
+        @history="selectedEntry && openHistory(selectedEntry)"
+        @export-attachment="selectedEntry && exportAttachment(selectedEntry, $event)"
+        @filter-tag="query = 'tag:' + $event"
+      />
+    </div>
 
     <PageFooter>
       <template v-if="phase === 'unlocked'">
         <span><span class="launcher-kbd">{{ modLabel }}N</span> 新建</span>
-        <span><span class="launcher-kbd">{{ modLabel }}E</span> 编辑</span>
         <span><span class="launcher-kbd">Enter</span> 复制密码</span>
-        <span><span class="launcher-kbd">{{ modLabel }}L</span> 锁定</span>
-        <span class="ml-auto" :class="saveError ? 'text-danger' : ''">{{ saveLabel }}</span>
+        <span class="hidden min-[760px]:inline"><span class="launcher-kbd">{{ modLabel }}⇧G</span> 随机密码</span>
+        <span class="hidden min-[860px]:inline"><span class="launcher-kbd">{{ modLabel }}L</span> 锁定</span>
+        <span class="ml-auto truncate tabular-nums" :class="saveError ? 'text-danger' : ''">{{ saveLabel }}</span>
+        <div
+          class="kdbx-lock-box"
+          :class="lockTone === 'danger' ? 'is-danger' : lockTone === 'warn' ? 'is-warn' : ''"
+        >
+          <button
+            type="button"
+            class="kdbx-lock-main"
+            :title="
+              remainingLockSeconds !== null
+                ? '解锁后 ' + Math.round(prefs.autoLockSeconds / 60) + ' 分钟内（含窗口收起的时间）再次打开都免密，点击调整时长'
+                : '自动锁定已关闭，点击调整'
+            "
+            @click="dialog = 'prefs'"
+          >
+            <svg v-if="remainingLockSeconds !== null" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <circle cx="7" cy="7" r="5" fill="none" stroke="var(--launcher-line-strong)" stroke-width="1.6" />
+              <circle
+                cx="7"
+                cy="7"
+                r="5"
+                fill="none"
+                class="kdbx-lock-ring-arc"
+                :stroke="
+                  lockTone === 'danger'
+                    ? 'var(--launcher-danger)'
+                    : lockTone === 'warn'
+                      ? 'var(--launcher-warn)'
+                      : 'var(--launcher-accent)'
+                "
+                stroke-width="1.6"
+                stroke-linecap="round"
+                :stroke-dasharray="LOCK_RING_CIRCUMFERENCE"
+                :stroke-dashoffset="lockRingOffset"
+                transform="rotate(-90 7 7)"
+              />
+            </svg>
+            <UiIcon v-else name="unlock" :size="11" class="text-muted" />
+            <span class="text-muted">{{ remainingLockSeconds !== null ? '免密' : '不自动锁' }}</span>
+            <span
+              v-if="remainingLockSeconds !== null"
+              class="font-mono font-semibold tabular-nums"
+              :class="lockTone === 'danger' ? 'text-danger' : lockTone === 'warn' ? 'text-warn' : 'text-fg'"
+            >
+              {{ lockCountdownText }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="kdbx-lock-now"
+            title="立即锁定密码库 (⌘L)"
+            aria-label="立即锁定密码库"
+            @click.stop="lock()"
+          >
+            <UiIcon name="lock" :size="11" />
+          </button>
+        </div>
       </template>
       <template v-else>
         <span><span class="launcher-kbd">Enter</span> 解锁</span>
+        <span><span class="launcher-kbd">{{ modLabel }}⇧G</span> 随机密码</span>
         <span class="ml-auto">主密码只在本机内存里使用，不落盘</span>
       </template>
     </PageFooter>
 
-    <EntryDialog
-      v-if="dialog === 'entry'"
-      :entry="editing"
-      :groups="groupChoices"
-      :default-group-id="newEntryGroupId"
-      @save="saveDraft"
+    <Transition name="kdbx-drawer" :duration="{ enter: 220, leave: 140 }">
+      <EntryDialog
+        v-if="dialog === 'entry'"
+        :entry="editing"
+        :groups="groupChoices"
+        :default-group-id="newEntryGroupId"
+        :generator-prefs="generatorPrefs"
+        @update:generator-prefs="updateGeneratorPrefs"
+        @copy="copyValue"
+        @save="saveDraft"
+        @close="dialog = null"
+      />
+    </Transition>
+    <PasswordGeneratorDialog
+      v-if="dialog === 'generator'"
+      :model-value="generatorPrefs"
+      @update:model-value="updateGeneratorPrefs"
+      @copy="copyValue($event, '随机密码', true)"
       @close="dialog = null"
     />
     <PromptDialog
@@ -1558,6 +1832,7 @@ onUnmounted(() => {
       :items="historyItems"
       :now="now"
       @restore="applyHistory"
+      @copy="copyValue"
       @close="dialog = null"
     />
 
@@ -1569,12 +1844,19 @@ onUnmounted(() => {
       @close="dialog = null"
     />
 
-    <NewDatabaseDialog v-if="dialog === 'new-db'" @create="createDatabase" @close="dialog = null" />
+    <NewDatabaseDialog
+      v-if="dialog === 'new-db'"
+      :generator-prefs="generatorPrefs"
+      @update:generator-prefs="updateGeneratorPrefs"
+      @copy="copyValue"
+      @create="createDatabase"
+      @close="dialog = null"
+    />
 
     <ImportCsvDialog
       v-if="dialog === 'import-csv'"
       :groups="groupChoices"
-      :default-group-id="selectedGroupId || snapshot.rootUuid"
+      :default-group-id="selectedGroupId && !isSmartScope ? selectedGroupId : snapshot.rootUuid"
       @apply="importCsvDrafts"
       @close="dialog = null"
     />
@@ -1586,9 +1868,9 @@ onUnmounted(() => {
         打开之后，磁盘上的密码库被其它程序（或另一台设备同步）改过了。为了不覆盖那些改动，本次保存已经停下。
       </p>
       <template #footer>
-        <button class="launcher-btn ghost" @click="stale = false">稍后再说</button>
-        <button class="launcher-btn ml-auto" @click="overwriteDisk">仍然覆盖</button>
-        <button class="launcher-btn primary" @click="reloadFromDisk">重新读取</button>
+        <button type="button" class="launcher-btn ghost" @click="stale = false">稍后再说</button>
+        <button type="button" class="launcher-btn ml-auto" @click="overwriteDisk">仍然覆盖</button>
+        <button type="button" class="launcher-btn primary" @click="reloadFromDisk">重新读取</button>
       </template>
     </UiDialog>
   </AppShell>

@@ -10,6 +10,7 @@ const emit = defineEmits<{ (e: 'save', prefs: Prefs): void; (e: 'close'): void }
 const AUTO_LOCK_OPTIONS = [
   { value: '0', label: '关闭' },
   { value: '60', label: '1 分钟' },
+  { value: '120', label: '2 分钟' },
   { value: '300', label: '5 分钟' },
   { value: '900', label: '15 分钟' },
   { value: '1800', label: '30 分钟' },
@@ -39,8 +40,8 @@ function submit(): void {
     <div class="flex flex-col gap-3">
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          <div class="text-ui">闲置自动锁定</div>
-          <div class="text-caption text-muted">多久没操作就清空内存里的明文</div>
+          <div class="text-ui">免密时长</div>
+          <div class="text-caption text-muted">解锁后这段时间内重新打开都免密（前台后台合计），到点自动锁定</div>
         </div>
         <UiSelect v-model="autoLock" :options="AUTO_LOCK_OPTIONS" class="w-28 shrink-0" />
       </div>

@@ -52,47 +52,62 @@ function ageText(entry: EntryView): string {
 
 <template>
   <UiDialog title="安全报告" size="wide" subtitle="只在本机内存里统计，不会写盘" @close="emit('close')">
-    <div class="flex flex-wrap items-center gap-1">
+    <div class="launcher-tabbar -mx-5 -mt-4 mb-3">
       <button
         v-for="item in tabs"
         :key="item.id"
-        class="launcher-btn ghost"
-        :class="tab === item.id ? 'bg-active text-fg' : ''"
+        type="button"
+        class="launcher-tab"
+        :class="tab === item.id ? 'is-active' : ''"
         @click="tab = item.id"
       >
-        {{ item.label }}
-        <span class="ml-1 text-caption text-muted">{{ item.count }}</span>
+        <span>{{ item.label }}</span>
+        <span class="launcher-tab-n">{{ item.count }}</span>
       </button>
     </div>
 
-    <div v-if="tab === 'overview'" class="mt-3 grid grid-cols-2 gap-2">
-      <div class="rounded-lg border border-line bg-panel2 px-3 py-2">
+    <div v-if="tab === 'overview'" class="grid grid-cols-2 gap-2">
+      <div class="rounded-lg border border-line bg-panel2 px-3 py-2.5">
         <div class="text-caption text-muted">条目总数</div>
         <div class="text-hero font-semibold tabular-nums">{{ report.total }}</div>
       </div>
-      <div class="rounded-lg border border-line bg-panel2 px-3 py-2">
+      <button
+        type="button"
+        class="rounded-lg border border-line bg-panel2 px-3 py-2.5 text-left hover:bg-hover"
+        @click="tab = 'weak'"
+      >
         <div class="text-caption text-muted">弱口令</div>
-        <div class="text-hero font-semibold tabular-nums" :class="report.weak.length ? 'text-danger' : ''">
+        <div class="text-hero font-semibold tabular-nums" :class="report.weak.length ? 'text-danger' : 'text-success'">
           {{ report.weak.length }}
         </div>
-      </div>
-      <div class="rounded-lg border border-line bg-panel2 px-3 py-2">
+      </button>
+      <button
+        type="button"
+        class="rounded-lg border border-line bg-panel2 px-3 py-2.5 text-left hover:bg-hover"
+        @click="tab = 'duplicates'"
+      >
         <div class="text-caption text-muted">重复密码（共用同一密码的组数）</div>
-        <div class="text-hero font-semibold tabular-nums">{{ report.duplicates.length }}</div>
-      </div>
-      <div class="rounded-lg border border-line bg-panel2 px-3 py-2">
+        <div class="text-hero font-semibold tabular-nums" :class="report.duplicates.length ? 'text-warn' : ''">
+          {{ report.duplicates.length }}
+        </div>
+      </button>
+      <button
+        type="button"
+        class="rounded-lg border border-line bg-panel2 px-3 py-2.5 text-left hover:bg-hover"
+        @click="tab = report.expired.length ? 'expired' : 'stale'"
+      >
         <div class="text-caption text-muted">已过期 / 长期未改</div>
         <div class="text-hero font-semibold tabular-nums">
           {{ report.expired.length }} / {{ report.stale.length }}
         </div>
-      </div>
-      <div class="col-span-2 flex items-center gap-2 rounded-lg border border-line bg-panel2 px-3 py-2 text-caption text-muted">
+      </button>
+      <div class="col-span-2 flex items-center gap-2 rounded-lg border border-line bg-panel2 px-3 py-2.5 text-caption text-muted">
         <UiIcon name="shield-check" :size="14" class="shrink-0 text-accentink" />
-        建议先处理「弱口令」和「重复密码」：同一个密码在多个站点复用，一处泄露会连带丢号。
+        建议优先处理「弱口令」和「重复密码」：同一密码在多个站点复用，一处泄露会连带丢号。
       </div>
     </div>
 
-    <div v-else-if="tab === 'duplicates'" class="mt-2">
+    <div v-else-if="tab === 'duplicates'">
       <div v-if="!duplicates.length" class="py-6 text-center text-ui text-muted">没有重复密码</div>
       <div v-for="(group, index) in duplicates" :key="index" class="mt-2 rounded-lg border border-line">
         <div class="flex items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
@@ -102,6 +117,7 @@ function ageText(entry: EntryView): string {
         <button
           v-for="entry in group.entries"
           :key="entry.uuid"
+          type="button"
           class="flex w-full items-center gap-2 border-b border-line/60 px-3 py-2 text-left last:border-b-0 hover:bg-hover"
           @click="emit('select', entry.uuid)"
         >
@@ -111,25 +127,26 @@ function ageText(entry: EntryView): string {
       </div>
     </div>
 
-    <div v-else class="mt-2">
+    <div v-else>
       <div v-if="!listFor(tab).length" class="py-6 text-center text-ui text-muted">这个分类没有条目</div>
       <div v-else class="border-t border-line">
         <button
           v-for="entry in listFor(tab)"
           :key="entry.uuid"
+          type="button"
           class="flex w-full items-center gap-2 border-b border-line/60 px-3 py-2 text-left hover:bg-hover"
           @click="emit('select', entry.uuid)"
         >
           <span class="min-w-0 flex-1 truncate text-ui">{{ entry.title }}</span>
           <span class="shrink-0 text-caption text-muted">{{ entry.groupPath }}</span>
-          <span class="shrink-0 text-caption text-faint">{{ ageText(entry) }}</span>
+          <span class="shrink-0 text-caption tabular-nums text-faint">{{ ageText(entry) }}</span>
         </button>
       </div>
     </div>
 
     <template #footer>
-      <span class="text-caption text-muted">点击条目可跳回密码库</span>
-      <button class="launcher-btn ghost ml-auto" @click="emit('close')">关闭</button>
+      <span class="text-caption text-muted">点击卡片或条目可跳转处理</span>
+      <button type="button" class="launcher-btn ghost ml-auto" @click="emit('close')">关闭</button>
     </template>
   </UiDialog>
 </template>

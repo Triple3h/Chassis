@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { base64ToBytes, bytesToBase64, concatBytes } from '../src/core/bytes'
 import {
   collectEntries,
+  displayHost,
   fileNameOf,
   formatRelative,
+  formatShortDate,
   groupAncestors,
   groupOptions,
   groupParent,
@@ -23,8 +25,10 @@ import { iconNameById } from '../src/core/icons'
 import { DEFAULT_PASSPHRASE_OPTIONS, generatePassphrase } from '../src/core/passphrase'
 import { buildReport, isWeakPassword } from '../src/core/report'
 import { parseQuery, searchEntries as searchBySyntax } from '../src/core/search'
-import { generatePassword } from '../src/core/password'
+import { evaluatePasswordStrength, generatePassword, tokenizePassword } from '../src/core/password'
 import { decodeBase32, parseOtp, totpCode, totpSecondsLeft } from '../src/core/totp'
+import { formatCountdown, idleRemainingSeconds, isIdleExpired } from '../src/core/idle'
+import { DEFAULT_PREFS } from '../src/core/prefs'
 
 let passed = 0
 async function test(name: string, fn: () => void | Promise<void>): Promise<void> {
@@ -132,7 +136,7 @@ await test('generatePassword：长度与字符集约束', () => {
   })
   assert.equal(none, '')
 
-  for (let index = 0; index < 20; index++) {
+  for (let index = 0; index < 40; index++) {
     const safe = generatePassword({
       length: 32,
       uppercase: true,
@@ -141,8 +145,57 @@ await test('generatePassword：长度与字符集约束', () => {
       symbols: true,
       avoidAmbiguous: true,
     })
+    assert.equal(safe.length, 32)
+    assert.match(safe, /[A-Z]/)
+    assert.match(safe, /[a-z]/)
+    assert.match(safe, /[0-9]/)
+    assert.match(safe, /[!@#$%^&*()\-_=+[\]{};:,.?]/)
     assert.doesNotMatch(safe, /[Il1O0o]/, '排除易混字符')
   }
+})
+
+await test('evaluatePasswordStrength 与 tokenizePassword', () => {
+  const empty = evaluatePasswordStrength('')
+  assert.equal(empty.score, 0)
+  assert.equal(empty.tone, 'muted')
+
+  const weak = evaluatePasswordStrength('123456')
+  assert.equal(weak.score, 1)
+  assert.equal(weak.tone, 'danger')
+
+  const fair = evaluatePasswordStrength('ax9m2qzrtb')
+  assert.equal(fair.score, 2)
+  assert.equal(fair.tone, 'warn')
+
+  const good = evaluatePasswordStrength('Kx9mP2qzRt')
+  assert.equal(good.score, 3)
+  assert.equal(good.tone, 'success')
+
+  const strong = evaluatePasswordStrength('K9#vP2$mQ8@zL4!wR7&x')
+  assert.equal(strong.score, 4)
+  assert.equal(strong.tone, 'success')
+  assert.ok(strong.entropyBits >= 80)
+
+  const tokens = tokenizePassword('abc123!@#XY')
+  assert.deepEqual(tokens, [
+    { text: 'abc', kind: 'letter' },
+    { text: '123', kind: 'digit' },
+    { text: '!@#', kind: 'symbol' },
+    { text: 'XY', kind: 'letter' },
+  ])
+})
+
+await test('displayHost 与 formatShortDate', () => {
+  assert.equal(displayHost('https://www.github.com/user/repo/'), 'github.com/user/repo')
+  assert.equal(displayHost('http://localhost:3000/'), 'localhost:3000')
+  assert.equal(displayHost('  '), '')
+
+  const now = new Date('2026-12-16T10:00:00Z').getTime()
+  const sameYear = new Date('2026-03-05T10:00:00Z').getTime()
+  const prevYear = new Date('2024-11-20T10:00:00Z').getTime()
+  assert.equal(formatShortDate(0, now), '—')
+  assert.equal(formatShortDate(sameYear, now), '03-05')
+  assert.equal(formatShortDate(prevYear, now), '2024-11')
 })
 
 /* --------------------------------------------------------------- 字节工具 */
@@ -334,6 +387,29 @@ await test('条目图标映射：已知 id 有图标，未知回落', () => {
   assert.equal(iconNameById(0), 'key')
   assert.equal(iconNameById(1), 'globe')
   assert.equal(iconNameById(999), null)
+})
+
+await test('闲置锁定：默认 2 分钟、剩余秒数计算与倒计时格式化', () => {
+  assert.equal(DEFAULT_PREFS.autoLockSeconds, 120)
+  const base = 1_000_000
+  assert.equal(isIdleExpired(base, base + 300_000, 0), false, '关闭自动锁定时不超时')
+  assert.equal(isIdleExpired(0, base + 300_000, 120), false, '无有效活跃时间时不超时')
+  assert.equal(isIdleExpired(base, base + 119_999, 120), false, '未满 2 分钟不应锁定')
+  assert.equal(isIdleExpired(base, base + 120_000, 120), true, '满 2 分钟应锁定')
+  assert.equal(isIdleExpired(base, base + 200_000, 120), true, '超过 2 分钟应锁定')
+  assert.equal(isIdleExpired(base, base - 1_000, 120), false, '系统时间回拨不应误判超时')
+
+  assert.equal(idleRemainingSeconds(base, base, 0), null, '关闭自动锁定无倒计时')
+  assert.equal(idleRemainingSeconds(0, base, 120), null, '未解锁时无倒计时')
+  assert.equal(idleRemainingSeconds(base, base, 120), 120)
+  assert.equal(idleRemainingSeconds(base, base + 55_001, 120), 65)
+  assert.equal(idleRemainingSeconds(base, base + 125_000, 120), 0)
+  assert.equal(idleRemainingSeconds(base, base - 2_000, 120), 120, '时钟回拨时夹紧到上限')
+
+  assert.equal(formatCountdown(120), '02:00')
+  assert.equal(formatCountdown(65), '01:05')
+  assert.equal(formatCountdown(9), '00:09')
+  assert.equal(formatCountdown(-3), '00:00')
 })
 
 console.log('\n' + passed + ' 个用例通过')
