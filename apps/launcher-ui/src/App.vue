@@ -9,7 +9,7 @@ import ResultGrid from './components/ResultGrid.vue'
 import SearchBox from './components/SearchBox.vue'
 import SystemStats from './components/SystemStats.vue'
 import WindowResizeHandles from './components/WindowResizeHandles.vue'
-import { api, subscribeEvents } from './lib/api'
+import { api, subscribeEvents, type SurfaceRegion } from './lib/api'
 import {
   COLLAPSED_HEIGHT,
   FOOTER_HEIGHT,
@@ -18,6 +18,12 @@ import {
   MIN_WINDOW_HEIGHT,
   PANEL_PADDING,
   SEARCH_BAR_HEIGHT,
+  SEARCH_CAPSULE_HEIGHT,
+  SEARCH_ROW_PADDING_X,
+  SEARCH_ROW_TOP,
+  SHORTCUT_BTN_GAP,
+  SHORTCUT_BTN_SIZE,
+  SHORTCUT_CLUSTER_GAP,
   buildGridRows,
   buildSections,
   columnsFor,
@@ -51,11 +57,11 @@ const containerWidth = ref(720)
 let disposeEvents: (() => void) | null = null
 
 /**
- * 空闲揭示（DESIGN §16.8）：唤醒默认只有搜索胶囊，空闲 800ms 才把
- * 固定插件圆钮 + 设置圆钮一起浮出；任意按键 / 点击都会取消本次揭示并重新计时。
+ * 空闲揭示（DESIGN §16.8）：唤醒先落入干净的搜索胶囊，短顿 180ms 后让
+ * 固定快捷圆钮 + 设置圆钮优雅滑出；任意按键 / 点击都会取消本次揭示并重新计时。
  */
 const revealed = ref(false)
-const REVEAL_DELAY_MS = 800
+const REVEAL_DELAY_MS = 180
 let revealTimer = 0
 /**
  * 唤出后补焦（对标 Spotlight：热键一按就能打字）。
@@ -235,6 +241,7 @@ function setWindowVisible(visible: boolean): void {
     }
     hiddenAtMs = performance.now()
     hiddenWallMs = Date.now()
+    syncNativeSurface(140)
     armExitAck(token)
     return
   }
@@ -249,6 +256,7 @@ function setWindowVisible(visible: boolean): void {
   // 再走一遍「等窗口能画」的流程反而会让用户看到「闪一下又回来」。
   if (performance.now() - hiddenAtMs < REVEAL_FAST_MS) {
     windowHidden.value = false
+    syncNativeSurface(200)
     if (ui.pluginView?.keepAlive) {
       getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: true })
       focusActivePluginView()
@@ -276,7 +284,7 @@ function setWindowVisible(visible: boolean): void {
       // 托盘「设置… / 插件管理… / 检查更新…」或 2 分钟内恢复保活页：按插件尺寸恢复（保存值优先），别套用宿主折叠高度。
       if (ui.inPluginView && ui.pluginView) {
         void api.setWindowBounds(effectivePluginSize.value).catch(() => undefined)
-        syncWindowChrome()
+        syncWindowChrome(240)
         scheduleReveal()
         if (ui.pluginView.keepAlive) {
           getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: true })
@@ -296,7 +304,7 @@ function setWindowVisible(visible: boolean): void {
       } else {
         setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
       }
-      syncWindowChrome()
+      syncWindowChrome(240)
       scheduleReveal()
       // 从插件页复位回来时 SearchBox 刚重新挂载，DOM 焦点跟着旧 iframe 一起没了；
       // 等窗口真的能画之后再拿焦点，否则打不进字；壳的激活还可能晚一步，所以要补几次。
@@ -519,11 +527,93 @@ function noteActivity(): void {
   scheduleReveal()
 }
 
-/** 窗口装饰只属于展开态（折叠态是透明无壳、固定 64px） */
-function syncWindowChrome(): void {
+/** 计算当前形态下壳层原生玻璃的逻辑区域（折叠态 = 胶囊 + 独立圆钮；展开态 / 插件页 = 整窗） */
+function computeSurfaceRegions(): SurfaceRegion[] {
+  const alpha = windowHidden.value ? 0 : 1
+  const winW = window.innerWidth || 720
+  const winH = window.innerHeight || COLLAPSED_HEIGHT
+
+  if (ui.inPluginView || ui.expanded) {
+    return [
+      {
+        x: 0,
+        y: 0,
+        width: winW,
+        height: winH,
+        radius: 24,
+        alpha,
+        style: 'regular',
+        fillWindow: true,
+      },
+    ]
+  }
+
+  const innerW = Math.max(300, winW - SEARCH_ROW_PADDING_X * 2)
+  const btnCount = revealed.value ? shortcuts.value.length + 1 : 0
+  const clusterTotal =
+    btnCount > 0
+      ? SHORTCUT_CLUSTER_GAP + btnCount * SHORTCUT_BTN_SIZE + (btnCount - 1) * SHORTCUT_BTN_GAP
+      : 0
+  const capsuleW = Math.max(300, innerW - clusterTotal)
+
+  const regions: SurfaceRegion[] = [
+    {
+      x: SEARCH_ROW_PADDING_X,
+      y: SEARCH_ROW_TOP,
+      width: capsuleW,
+      height: SEARCH_CAPSULE_HEIGHT,
+      radius: SEARCH_CAPSULE_HEIGHT / 2,
+      alpha,
+      style: 'regular',
+      interactive: false,
+    },
+  ]
+
+  if (btnCount > 0) {
+    const btnY = SEARCH_ROW_TOP + (SEARCH_CAPSULE_HEIGHT - SHORTCUT_BTN_SIZE) / 2
+    const step = SHORTCUT_BTN_SIZE + SHORTCUT_BTN_GAP
+    const startX = SEARCH_ROW_PADDING_X + capsuleW + SHORTCUT_CLUSTER_GAP
+    for (let i = 0; i < btnCount; i += 1) {
+      regions.push({
+        x: startX + i * step,
+        y: btnY,
+        width: SHORTCUT_BTN_SIZE,
+        height: SHORTCUT_BTN_SIZE,
+        radius: SHORTCUT_BTN_SIZE / 2,
+        alpha,
+        style: 'regular',
+        interactive: true,
+      })
+    }
+  }
+  return regions
+}
+
+/** 同步原生液态玻璃 / Vibrancy 表面与主题外观；非 macOS 或开发态静默回落 CSS */
+function syncNativeSurface(durationMs = 0): void {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  void api
+    .setWindowSurface({
+      regions: computeSurfaceRegions(),
+      theme,
+      spacing: isCollapsed.value ? 8 : 0,
+      durationMs: reduced ? 0 : durationMs,
+    })
+    .then((res) => {
+      if (res?.mode) {
+        document.documentElement.dataset.nativeSurface = res.mode
+      }
+    })
+    .catch(() => undefined)
+}
+
+/** 窗口装饰只属于展开态（折叠态是透明无壳 + 独立原生玻璃体） */
+function syncWindowChrome(surfaceDurationMs = 180): void {
   void api.setWindowShadow(!isCollapsed.value).catch(() => undefined)
   // 宿主搜索态固定（720 宽 + 内容高度），只有插件页开放原生缩放
   void api.setWindowResizable(ui.inPluginView).catch(() => undefined)
+  syncNativeSurface(surfaceDurationMs)
 }
 
 /**
@@ -535,14 +625,14 @@ function setExpanded(value: boolean): void {
   if (!value) {
     ui.setExpanded(false)
     scopeHint.value = ''
-    syncWindowChrome()
-    setWindowHeight(COLLAPSED_HEIGHT, { force: true, durationMs: 220, animateLarge: true })
+    syncWindowChrome(0)
+    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
     // 收起后只剩搜索框：焦点交还输入，接着就能直接打字
     searchBox.value?.focus()
     return
   }
   ui.setExpanded(true)
-  syncWindowChrome()
+  syncWindowChrome(0)
   setWindowHeight(desiredHeight.value, { durationMs: 220, animateLarge: true })
 }
 
@@ -587,9 +677,13 @@ async function openShortcut(shortcut: ShortcutView): Promise<void> {
 }
 
 /** 失焦 / 点击窗口任意处：动作事件（圆钮内部已 stopPropagation，不会走到这里） */
-function onWindowPointerDown(): void {
+function onWindowPointerDown(event: PointerEvent): void {
   keyboardNav.value = false
   cancelFocusRetries()
+  const target = event.target as HTMLElement | null
+  // 折叠态点击搜索胶囊即将展开面板：不在 pointerdown 提前触发揭示退场动画，
+  // 避免先播一遍折叠态胶囊拉宽 + 隐藏设置钮，几十毫秒后松手又切展开态造成双重抖动
+  if (isCollapsed.value && target?.closest('.search') && !target.closest('button')) return
   noteActivity()
 }
 
@@ -625,7 +719,10 @@ onMounted(async () => {
   void api
     .windowVisible()
     .then((res) => {
-      if (!sawVisibilityEvent && res.visible === false) windowHidden.value = true
+      if (!sawVisibilityEvent && res.visible === false) {
+        windowHidden.value = true
+        syncNativeSurface(0)
+      }
     })
     .catch(() => undefined)
 })
@@ -657,9 +754,10 @@ function measure(): void {
   )
 }
 
-/** 窗口尺寸变了：重算可视区（插件页尺寸由用户自己拖，不落盘） */
+/** 窗口尺寸变了：重算可视区（折叠态宽度变化时同步原生玻璃区域） */
 function onWindowResize(): void {
   measure()
+  if (isCollapsed.value) syncNativeSurface(0)
 }
 
 /** 内容高度 → 窗口高度；折叠态永远 64px。插件页尺寸由清单声明 / 用户缩放决定，不跟内容走 */
@@ -757,6 +855,7 @@ function onPanelPointerMove(event: PointerEvent): void {
   // 移动超过阈值就不是点击了（文本选择 / 误触），松开不再展开
   if (Math.abs(event.clientX - press.x) >= CLICK_SLOP || Math.abs(event.clientY - press.y) >= CLICK_SLOP) {
     capsulePress = null
+    if (isCollapsed.value) noteActivity()
   }
 }
 
@@ -817,6 +916,20 @@ watch(
   },
 )
 
+/** 折叠态圆钮揭示 / 收起 / 数量变化时同步原生液态玻璃区域 */
+watch(revealed, (isRevealed) => {
+  if (!isCollapsed.value || windowHidden.value) return
+  syncNativeSurface(isRevealed ? 240 : 140)
+})
+
+watch(
+  () => shortcuts.value.length,
+  () => {
+    if (!isCollapsed.value || !revealed.value || windowHidden.value) return
+    syncNativeSurface(180)
+  },
+)
+
 /** 菜单 / 详情 / 插件页打开时不揭示；关掉后重新开始 800ms 计时 */
 watch(
   () => [ui.actionsOpen, ui.detailOpen, ui.inPluginView] as const,
@@ -824,7 +937,7 @@ watch(
     if (inView) {
       cancelReveal()
       revealed.value = false
-      syncWindowChrome()
+      syncWindowChrome(0)
       return
     }
     if (!canReveal()) {
@@ -851,6 +964,7 @@ function applyTheme(): void {
   document.documentElement.dataset.density = data.config?.density ?? 'comfortable'
   if (data.config?.accent) document.documentElement.style.setProperty('--color-accent', data.config.accent)
   void api.reportTheme(theme).catch(() => undefined)
+  syncNativeSurface(0)
   for (const frame of allPluginRefs()) {
     frame.postEvent('theme/changed', { theme, accent: data.config?.accent ?? '' })
   }
@@ -1471,7 +1585,12 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
 <template>
   <div
     class="shell"
-    :class="{ 'is-window-hidden': windowHidden, 'is-collapsed': isCollapsed, 'is-launching': launching }"
+    :class="{
+      'is-window-hidden': windowHidden,
+      'is-collapsed': isCollapsed,
+      'is-launching': launching,
+      'is-plugin-view': ui.inPluginView,
+    }"
     @mousedown="onPanelMouseDown"
   >
     <!-- 顶缘拖拽热区：插件页按住搬窗口（宿主搜索态固定在屏幕中间，不参与） -->

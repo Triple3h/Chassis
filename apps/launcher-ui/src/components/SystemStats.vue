@@ -223,7 +223,8 @@ function formatBytes(bytes: number): string {
   align-items: center;
   gap: 6px;
   height: 24px;
-  padding: 0 9px;
+  padding: 0 8px;
+  margin-right: -8px;
   border-radius: 999px;
   border: 0;
   color: var(--cx-text-tertiary);

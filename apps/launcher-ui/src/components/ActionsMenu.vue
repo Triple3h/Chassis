@@ -103,7 +103,7 @@ const items = computed(() => {
     class="menu fixed z-50 min-w-60 max-w-80 max-h-80 overflow-y-auto p-2"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px`, '--motion-origin': origin }"
   >
-    <div class="px-2 pb-1 pt-2 text-micro font-semibold text-faint">
+    <div class="menu-heading px-2 pb-1 pt-2">
       {{ pluginTitle }}
     </div>
     <button
@@ -135,6 +135,12 @@ const items = computed(() => {
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
   color: var(--cx-text-primary);
+}
+
+.menu-heading {
+  font-size: var(--cx-text-micro);
+  font-weight: 600;
+  color: var(--cx-text-tertiary);
 }
 
 .menu-icon {

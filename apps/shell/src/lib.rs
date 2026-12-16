@@ -189,6 +189,11 @@ pub fn run() {
                 WindowEvent::Focused(true) => {
                     primitives::window::mark_focused();
                 }
+                WindowEvent::Resized(_) => {
+                    if let Some(webview) = window.app_handle().get_webview_window("main") {
+                        primitives::surface::sync_bounds(&webview);
+                    }
+                }
                 // 失焦隐藏：延迟 120ms 再问内核（避免点击自身子窗口时误隐）
                 WindowEvent::Focused(false) => {
                     let handle = window.app_handle().clone();

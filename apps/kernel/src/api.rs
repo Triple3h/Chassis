@@ -74,6 +74,7 @@ pub fn builtin_routes() -> Vec<(&'static str, MethodRouter<Arc<Kernel>>)> {
         ("/api/window/closeDetached", post(window_close_detached)),
         ("/api/window/setHeight", post(window_set_height)),
         ("/api/window/shadow", post(window_set_shadow)),
+        ("/api/window/surface", post(window_set_surface)),
         ("/api/window/resizable", post(window_set_resizable)),
         ("/api/window/startDrag", post(window_start_drag)),
         ("/api/window/startResize", post(window_start_resize)),
@@ -467,6 +468,17 @@ async fn window_set_shadow(State(kernel): State<Arc<Kernel>>, body: Option<Json<
         return error_json(err);
     }
     ok_json(json!({ "ok": true, "enabled": enabled }))
+}
+
+/// 窗口原生玻璃表面原语转发（macOS Liquid Glass / Vibrancy；无壳或不支持平台静默回落）。
+async fn window_set_surface(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
+    let body = body_of(body);
+    let result = kernel.primitives.set_surface(body).await;
+    ok_json(json!({
+        "ok": true,
+        "supported": result.get("supported").and_then(Value::as_bool).unwrap_or(false),
+        "mode": result.get("mode").and_then(Value::as_str).unwrap_or("none"),
+    }))
 }
 
 /// 原生缩放开关（折叠态固定 64px：关掉，边缘不再出现「调整大小」光标）。

@@ -81,7 +81,7 @@ const boxStyle = computed(() => ({
 }))
 
 const nameStyle = computed(() => {
-  const lineHeight = Math.round(props.metrics.name * 1.32)
+  const lineHeight = Math.round(props.metrics.name * 1.25)
   return {
     fontSize: `${props.metrics.name}px`,
     lineHeight: `${lineHeight}px`,
@@ -130,10 +130,10 @@ const nameStyle = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   width: 100%;
-  padding: 8px 4px;
+  padding: 8px 3px 4px;
   border-radius: var(--cx-radius-control);
   cursor: default;
   user-select: none;
@@ -199,10 +199,10 @@ const nameStyle = computed(() => {
   color: var(--cx-warn);
 }
 
-/* 名字固定两行高：一格一行的图标才对齐，长名字也不会把行高撑乱 */
+/* 最多两行，保持图标水平齐平，绝不把第二行裁掉 */
 .grid-name {
+  flex-shrink: 0;
   width: 100%;
-  height: 2.5em;
   font-weight: 400;
   color: var(--cx-text-primary);
   text-align: center;

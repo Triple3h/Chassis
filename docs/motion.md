@@ -69,12 +69,13 @@
 - 窗口高度逐帧 `setHeight`（220ms，与面板内容同一条减速曲线），顺序发送、不并发 —— 并发会让到达顺序不确定，窗口来回抖。
 - 任何新的隐藏入口都必须走 `hideWindowAnimated()`（内核侧）或 `window::toggle()`（壳侧），否则回执链路会断。
 
-## 4. 窗口材质：中性表面
+## 4. 窗口材质：原生液态玻璃与跨平台降级
 
-> 2026-11-11 起，启动台与插件页统一采用 **中性表面** 语言：一块接近实色的中性面板 + 一条 1px 发丝边，
-> 深度只由表面层级和阴影表达。镜面高光、斜向 specular、彩色光斑与边缘折射全部移除。
-> 不依赖 WKWebView 私有材质，也不引入 macOS 26 `NSGlassEffectView` 分支 —— 项目兼容 macOS 11+ 与
-> Windows 便携版，必须一套 CSS 全平台成立。
+> 启动台采用 **macOS 原生液态玻璃（Liquid Glass）优先、全平台优雅降级** 策略：
+> - **macOS 26+**：壳层通过 `window.setSurface` 在透明 `WKWebView` 下方挂载原生 `NSGlassEffectContainerView` 与 `NSGlassEffectView`（折叠态为搜索胶囊与每个快捷圆钮分别提供独立玻璃体，展开态合并为 24px 圆角大面板），实时折射并柔和模糊桌面壁纸与背后窗口，并随 Chassis 主题同步 `NSAppearance`。
+> - **macOS 11–15**：运行时未检测到 `NSGlassEffectView` 时，自动回落为原生 `NSVisualEffectView`（`BehindWindow` 原生毛玻璃）。
+> - **Windows / 浏览器开发态**：`window.setSurface` 返回 `supported: false`，UI 自动启用多层 CSS 玻璃高光与中性表面降级，确保跨平台可用且文字对比度 ≥ 4.5:1。
+> - 插件页内容区仍保持中性实心面板 + 1px 发丝边，避免繁杂信息在玻璃上可读性下降。
 
 ### 4.1 三层结构
 
@@ -129,11 +130,11 @@
 全局只有一条减速曲线（`cubic-bezier(0.2, 0, 0, 1)`），窗口也不过冲。
 `prefers-reduced-motion` 仍然只重定义令牌（缩放归 1、弹出曲线归 linear）。
 
-窗口填色是 `--cx-window`（亮色 0.97 / 暗色 0.96），画在 `.shell::after`；
-`blur(40px) saturate(180%)` 单独画在 `.shell::before`。两层必须分开：色罩和
-`backdrop-filter` 写在同一个元素上时，Chromium 不会按 alpha 盖住背后，壁纸会透进正文。
-透明度也高于「背后有系统模糊」时的基准值。macOS 的系统投影仍由壳负责；
-Windows 透明无边框窗口不开系统阴影（会描 1px 白边），面板靠这条发丝边定形。
+窗口在原生表面模式（`data-native-surface="liquid-glass" | "vibrancy"`）下，由壳层原生视图承接桌面模糊与折射，
+WebView 侧仅在 `.shell::after` 铺一层轻平衡色罩（保证文字可读性，同时保留通透玻璃感）。
+在无原生表面的平台（Windows / 浏览器开发态），窗口填色退回高不透明度的 `--cx-window`（亮色 0.97 / 暗色 0.96）画在 `.shell::after`，
+`blur(40px) saturate(180%)` 单独画在 `.shell::before`（两层分开，避免 Chromium 混合异常）。
+macOS 的系统投影仍由壳负责；Windows 透明无边框窗口不开系统阴影（会描 1px 白边），面板靠发丝边与组件投影定形。
 
 ### 4.5 文字三档与强调色
 

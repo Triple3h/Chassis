@@ -354,6 +354,7 @@ pub fn set_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> {
             window
                 .set_size(Size::Logical(LogicalSize::new(width, height)))
                 .map_err(|err| err.to_string())?;
+            crate::primitives::surface::sync_bounds(&window);
         }
     }
     log(&format!("[window] set_bounds {params}（用户记忆几何）"));
@@ -405,6 +406,7 @@ pub fn set_height(app: &AppHandle, params: &Value) -> Result<Value, String> {
     window
         .set_size(Size::Logical(LogicalSize::new(DEFAULT_WIDTH, height)))
         .map_err(|err| err.to_string())?;
+    crate::primitives::surface::sync_bounds(&window);
     // 诊断（临时）：窗口尺寸 vs 页面自报的视口（UI 把它写在窗口标题里）
     log(&format!(
         "[window] set_height 请求 {height:.0}，页面自报：{}",

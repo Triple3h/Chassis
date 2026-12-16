@@ -306,6 +306,17 @@ impl Primitives {
         Ok(())
     }
 
+    /// 窗口原生玻璃表面（macOS Liquid Glass / Vibrancy；无壳或非 macOS 返回 `supported: false`）。
+    pub async fn set_surface(&self, payload: Value) -> Value {
+        if !self.link.is_connected() {
+            return json!({ "supported": false, "mode": "none" });
+        }
+        match self.link.request("window.setSurface", Some(payload)).await {
+            Ok(value) => value,
+            Err(_) => json!({ "supported": false, "mode": "none" }),
+        }
+    }
+
     /// 折叠态固定 64px：关掉原生缩放（边缘不再出现「调整大小」光标）；展开态 / 插件页恢复。
     pub async fn set_resizable(&self, enabled: bool) -> Result<()> {
         self.link.request("window.setResizable", Some(json!({ "enabled": enabled }))).await?;

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import GridItem from './GridItem.vue'
 import SectionHeader from './SectionHeader.vue'
-import { GRID_HEADER_HEIGHT, displayRowIndex, type GridMetrics, type GridRow } from '../lib/grid'
+import { GRID_HEADER_HEIGHT, GRID_PADDING_Y, displayRowIndex, type GridMetrics, type GridRow } from '../lib/grid'
 import { useVirtualRows } from '../lib/virtual'
 import type { RankedResult } from '../lib/types'
 
@@ -199,7 +199,7 @@ onUnmounted(() => hideIntro())
       :style="{
         '--grid-cols': String(columns),
         padding: '8px 12px',
-        ...(enabled ? { height: `${totalHeight}px`, position: 'relative' } : {}),
+        ...(enabled ? { height: `${totalHeight + GRID_PADDING_Y * 2}px`, position: 'relative' } : {}),
       }"
     >
       <div :style="enabled ? { transform: `translateY(${offsetTop}px)` } : undefined">

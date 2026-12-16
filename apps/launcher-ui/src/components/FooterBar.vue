@@ -39,9 +39,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="footer-bar flex flex-nowrap items-center gap-2 px-3 h-8 text-micro text-faint" :class="{ 'is-plugin': back }">
+  <div class="footer-bar flex flex-nowrap items-center gap-2" :class="{ 'is-plugin': back }">
     <!-- 退出入口：与插件自己的按钮之间留一道竖线，别让「返回」混进主要动作里被误点 -->
-    <div v-if="back" class="footer-group flex shrink-0 items-center gap-1.5">
+    <div v-if="back" class="footer-group flex shrink-0 items-center gap-2">
       <button type="button" class="footer-back" title="返回启动台" @click="emit('back')">
         <IconGlyph name="chevron-left" :size="13" />
         <span>返回</span>
@@ -56,7 +56,7 @@ const emit = defineEmits<{
 
     <!-- 插件按钮区：窄窗口时横向滚动（不换行）；键位提示在空间不足时先隐藏 -->
     <div class="footer-actions flex min-w-0 flex-1 items-center gap-3">
-      <div v-for="button in buttons" :key="button.id" class="flex shrink-0 items-center gap-1.5">
+      <div v-for="button in buttons" :key="button.id" class="flex shrink-0 items-center gap-2">
         <button type="button" class="footer-btn" @click="emit('action', button)">
           <IconGlyph v-if="button.icon" :name="button.icon" :size="12" />
           <span>{{ button.label }}</span>
@@ -81,10 +81,15 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* 底栏是面板的下边缘：一条发丝线，不铺底 */
+/* 底栏是面板的下边缘：一条发丝线，不铺底（DESIGN §7.6） */
 .footer-bar {
   flex: none;
+  height: var(--cx-footer-height, 32px);
+  padding: 0 var(--cx-space-4, 16px);
   border-top: 1px solid var(--cx-border-soft);
+  font-size: var(--cx-text-section, 11px);
+  font-weight: 500;
+  color: var(--cx-text-tertiary);
   white-space: nowrap;
   /* 容器查询：窄窗口先收插件按钮的键位提示，保证永远是单行 */
   container-type: inline-size;

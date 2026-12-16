@@ -16,8 +16,8 @@ export interface GridMetrics {
 }
 
 export const GRID_METRICS: Record<'comfortable' | 'compact', GridMetrics> = {
-  comfortable: { icon: 48, name: 12, itemHeight: 88 },
-  compact: { icon: 40, name: 11, itemHeight: 80 },
+  comfortable: { icon: 48, name: 12, itemHeight: 96 },
+  compact: { icon: 40, name: 11, itemHeight: 88 },
 }
 
 export const GRID_HEADER_HEIGHT = 28
@@ -28,20 +28,27 @@ export const GRID_PADDING_Y = 8
 /** 每格最小宽度：列数由容器宽度除以它得出 */
 export const GRID_MIN_CELL = 90
 export const GRID_MAX_COLUMNS = 7
-/** 搜索行：顶部 12px + 56px 胶囊 + 底部 4px（展开态面板从这一行之后开始） */
-export const SEARCH_BAR_HEIGHT = 72
+/** 搜索行几何常量（与 SearchBox.vue 样式及原生玻璃表面坐标共用唯一真源） */
+export const SEARCH_ROW_PADDING_X = 16
+export const SEARCH_ROW_TOP = 16
+export const SEARCH_CAPSULE_HEIGHT = 56
+export const SHORTCUT_BTN_SIZE = 52
+export const SHORTCUT_BTN_GAP = 8
+export const SHORTCUT_CLUSTER_GAP = 10
+/** 搜索行：顶部 16px + 56px 胶囊 + 底部 8px（展开态面板从这一行之后开始） */
+export const SEARCH_BAR_HEIGHT = 80
 export const FOOTER_HEIGHT = 32
 /**
- * 折叠态窗口高度（与展开态共用同一条顶边）。
+ * 折叠态窗口高度（与展开态共用同一条顶边：搜索胶囊顶边固定在 y = 16px）。
  *
- * 搜索行 72 + 底部 2px 透明余量：焦点环是 outline（offset 2 + 环宽 2），外沿比胶囊再外扩 4px；
- * 顶部 12px 让环离窗口/卡片顶边 8px（不贴边、不被圆角裁），底部留 2px 以免环贴住窗口边界。
+ * 顶部 16px + 胶囊 56px + 底部 24px 透明安全区 = 96px：
+ * 为原生 Liquid Glass 边缘折射光晕、降级投影及 2px 焦点环留足呼吸空间，绝不被窗口边界裁切。
  */
-export const COLLAPSED_HEIGHT = 74
+export const COLLAPSED_HEIGHT = 96
 export const MIN_WINDOW_HEIGHT = 220
 export const MAX_WINDOW_HEIGHT = 560
-/** 面板内容与窗口边缘之间的呼吸空间（展开态额外高度） */
-export const PANEL_PADDING = 12
+/** 面板内容与窗口边缘之间的呼吸空间（与 ResultGrid 上下 padding 8px×2 对齐） */
+export const PANEL_PADDING = 16
 
 /** 折叠时保留的行数；0 = 不折叠 */
 const COLLAPSE_ROWS: Record<ResultGroup, number> = { pinned: 1, best: 3, recent: 2, plugins: 2 }

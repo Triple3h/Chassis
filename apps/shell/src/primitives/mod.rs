@@ -8,6 +8,7 @@ pub mod notify;
 pub mod opener;
 pub mod screenshot;
 pub mod selection;
+pub mod surface;
 pub mod tray;
 pub mod usage;
 pub mod window;
@@ -35,6 +36,7 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
         "window.closeDetached" => Outcome::Now(window::close_detached(app, params)),
         "window.setHeight" => Outcome::Now(window::set_height(app, params)),
         "window.setShadow" => Outcome::Now(window::set_shadow(app, params)),
+        "window.setSurface" => Outcome::Now(surface::set_surface(app, params)),
         "window.setResizable" => Outcome::Now(window::set_resizable(app, params)),
         "window.startDragging" => Outcome::Now(window::start_dragging(app)),
         "window.startResizeDragging" => Outcome::Now(window::start_resize_dragging(app, params)),

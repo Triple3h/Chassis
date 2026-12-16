@@ -336,8 +336,9 @@ Chassis/
 | `window.setBounds` | `{ x?, y?, width?, height? }` | `{ x, y, width, height }` | 应用窗口几何（x/y 成对、width/height 成对，至少给一对；尺寸钳制 480–2000 / 64–1400，位置夹在 ±50000）：进入插件页时应用清单声明的初始尺寸、「恢复默认大小」与宿主位置还原；宿主 / 插件页的内容自适应仍走 `window.setHeight` |
 | `window.detach` | `{ sid, url, title, width, height }` | `{ label }` | 建**原生**独立插件窗口（`decorations: true`、可缩放、最小 480×240、居中于鼠标所在屏）；同一 sid 重复调用只聚焦已有窗口。URL 由内核拼（`detached=1&sid=…&view=…`），壳不认识 UI 路由 |
 | `window.closeDetached` | `{ sid }` | `void` | 关掉该会话的独立窗口（不存在 = 幂等成功） |
-| `window.setHeight` | `{ height: number }` | `void` | 启动台自适应高度，钳制 64–640（折叠态 74 = 顶部 12 + 胶囊 56 + 底部 4 + 2px 焦点环余量；宽度一并回到 720） |
+| `window.setHeight` | `{ height: number }` | `void` | 启动台自适应高度，钳制 64–640（折叠态 96 = 顶部 16 + 胶囊 56 + 底部 24 透明阴影与折射安全区；宽度一并回到 720） |
 | `window.setShadow` | `{ enabled: boolean }` | `{ enabled: boolean }` | 系统窗口投影开关：折叠态无壳必须关闭（透明窗口的矩形投影会形成双重黑边），展开态 / 插件页恢复 |
+| `window.setSurface` | `{ regions: SurfaceRegion[], theme?: 'light'\|'dark', spacing?: number, durationMs?: number }` | `{ supported: boolean, mode: 'liquid-glass'\|'vibrancy'\|'none' }` | 原生窗口玻璃表面原语：macOS 26+ 在 WebView 下方管理 `NSGlassEffectContainerView` + 多个 `NSGlassEffectView`（折叠态分别托起胶囊与圆钮，展开态托起整窗面板）；macOS 11–15 自动回落 `NSVisualEffectView`；非 macOS 返回 `supported: false` 由 CSS 降级 |
 | `window.setResizable` | `{ enabled: boolean }` | `{ enabled: boolean }` | 原生缩放开关：**宿主搜索态（折叠与展开）必须关闭**（否则边缘出现「调整大小」光标、还能把窗口拉高），插件页打开；程序化 `setSize` 不受影响 |
 | `window.startDragging` | — | `void` | 无边框窗口：**插件页**在拖拽区按下时调用，之后的移动交给系统（宿主固定，不调用） |
 | `window.startResizeDragging` | `{ direction: 'north'\|'south'\|'east'\|'west'\|'northEast'\|'northWest'\|'southEast'\|'southWest' }` | `void` | 插件页的四边 / 四角缩放 |

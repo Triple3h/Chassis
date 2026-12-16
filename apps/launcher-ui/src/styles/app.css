@@ -40,6 +40,7 @@
   --cx-font-mono: 'SF Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, Consolas, monospace;
 
   --cx-text-display: 22px;
+  --cx-text-search: 19px;
   --cx-text-title: 17px;
   --cx-text-subhead: 15px;
   --cx-text-body: 13px;
@@ -71,16 +72,17 @@
 
   --cx-dur-fast: 140ms;
   --cx-dur-base: 180ms;
-  --cx-dur-slow: 220ms;
-  --cx-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --cx-dur-slow: 240ms;
+  --cx-ease-emphasized: cubic-bezier(0.22, 1, 0.36, 1);
   --cx-ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --cx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* 亮色。规范基准是 0.80，那是「背后有桌面模糊」的透明度。
-     CSS backdrop-filter 采不到桌面（Windows 尤其如此），0.80 会把壁纸直接透进来，
-     正文对比掉到 4.5:1 以下。这里提到 0.97：两端都是一块接近实色的面板，
-     模糊层只在宿主真能采样时轻轻起霜。 */
-  --cx-window: rgba(246, 246, 248, 0.97);
+  /* 亮色。无原生玻璃表面时（Windows / 浏览器开发态）使用高不透明度面板保证对比度；
+     macOS 原生 Liquid Glass / Vibrancy 激活时改走 --cx-window-native 轻通透平衡层。 */
+  --cx-window: rgba(246, 246, 249, 0.94);
+  --cx-window-native: rgba(255, 255, 255, 0.36);
+  --cx-window-native-plugin: rgba(248, 248, 251, 0.86);
+  --cx-shell-edge-hi: rgba(255, 255, 255, 0.65);
   --cx-window-tint: rgba(255, 255, 255, 0.5);
   --cx-panel: #ffffff;
   --cx-panel-raised: #f5f5f7;
@@ -111,8 +113,11 @@
 }
 
 [data-theme='dark'] {
-  /* 暗色。同样高于规范基准 0.72，理由见亮色 --cx-window。 */
-  --cx-window: rgba(28, 28, 30, 0.96);
+  /* 暗色：非原生表面高不透明兜底；原生液态玻璃下走轻平衡层，让桌面色彩柔和透出。 */
+  --cx-window: rgba(28, 28, 32, 0.93);
+  --cx-window-native: rgba(22, 22, 26, 0.34);
+  --cx-window-native-plugin: rgba(24, 24, 28, 0.84);
+  --cx-shell-edge-hi: rgba(255, 255, 255, 0.16);
   --cx-window-tint: rgba(255, 255, 255, 0.05);
   --cx-panel: #1c1c1e;
   --cx-panel-raised: #2c2c2e;
@@ -225,20 +230,18 @@
      时长只留四档、曲线只留四条 —— 想加第五档之前先问「现有的哪一档不够用」。 */
   --motion-instant: 140ms; /* 按压、hover、选中 */
   --motion-fast: 140ms; /* 离场 */
-  --motion-base: 220ms; /* 窗口 / 面板进场 */
+  --motion-base: 240ms; /* 窗口 / 面板进场 */
   --motion-slow: 320ms; /* 大块内容（骨架淡出） */
 
-  --motion-ease-enter: cubic-bezier(0.2, 0, 0, 1); /* 进场：强减速，不过冲 */
+  --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1); /* 进场：苹果阻尼感，丝滑落位 */
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1); /* 离场：加速离开 */
-  --motion-ease-move: cubic-bezier(0.2, 0, 0, 1); /* 位移 / 颜色变化 */
-  --motion-ease-spring: cubic-bezier(0.2, 0, 0, 1); /* 旧名保留，不再过冲 */
-  /* 与 --cx-ease-emphasized 同源。窗口进出场不再使用带回弹的曲线。 */
-  --motion-ease-pop: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-move: cubic-bezier(0.22, 1, 0.36, 1); /* 位移 / 颜色变化 */
+  --motion-ease-spring: cubic-bezier(0.22, 1, 0.36, 1); /* 阻尼弹性落位 */
+  --motion-ease-pop: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* 窗口显隐的起点（DESIGN §9.2）：进场从 0.96 / 上移 8px 落到 1；
-     离场走同一段的反向，140ms，不再缩到 0.82。 */
-  --motion-pop-scale: 0.96;
-  --motion-pop-shift: -8px;
+  /* 窗口显隐的起点（DESIGN §9.2）：进场从 0.965 / 上移 6px 顺滑落位 */
+  --motion-pop-scale: 0.965;
+  --motion-pop-shift: -6px;
   /* 启动交棒：轻微放大后溶解（与普通收起的 0.96 缩小相反） */
   --motion-launch-scale: 1.04;
 }
@@ -359,6 +362,34 @@ body {
 .shell::after {
   z-index: -1;
   background: var(--cx-window);
+  box-shadow: inset 0 1px 0 var(--cx-shell-edge-hi);
+}
+
+/* 原生液态玻璃 / Vibrancy 模式（macOS 壳层已在 WebView 下方绘制实时桌面折射）：
+   关掉无效的 CSS backdrop-filter，只铺轻通透平衡层与顶部光学发丝高光。 */
+:root[data-native-surface='liquid-glass'] .shell::before,
+:root[data-native-surface='vibrancy'] .shell::before {
+  display: none;
+}
+
+:root[data-native-surface='liquid-glass'] .shell:not(.is-collapsed) {
+  /* macOS 原生 NSGlassEffectView 自带连续曲率高光描边，避免再叠一层 CSS 圆弧灰线 */
+  border-color: transparent;
+}
+
+:root[data-native-surface='liquid-glass'] .shell::after {
+  background: var(--cx-window-native);
+  box-shadow: none;
+}
+
+:root[data-native-surface='vibrancy'] .shell::after {
+  background: var(--cx-window-native);
+}
+
+/* 插件页承载高密度列表 / 编辑器：在原生玻璃上提高底色浓度，保住 4.5:1+ 舒适阅读 */
+:root[data-native-surface='liquid-glass'] .shell.is-plugin-view::after,
+:root[data-native-surface='vibrancy'] .shell.is-plugin-view::after {
+  background: var(--cx-window-native-plugin);
 }
 
 /* ── 折叠态无壳（DESIGN §16.9）────────────────────────────────

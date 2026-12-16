@@ -92,6 +92,27 @@ export type ResizeDirection =
   | 'southEast'
   | 'southWest'
 
+export type NativeSurfaceMode = 'liquid-glass' | 'vibrancy' | 'none'
+
+export interface SurfaceRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+  radius: number
+  alpha?: number
+  style?: 'regular' | 'clear'
+  interactive?: boolean
+  fillWindow?: boolean
+}
+
+export interface SurfacePayload {
+  regions: SurfaceRegion[]
+  theme?: 'light' | 'dark'
+  spacing?: number
+  durationMs?: number
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${kernelBase()}${path}`, {
     ...init,
@@ -148,6 +169,12 @@ export const api = {
   /** 系统窗口投影：折叠态无壳要关掉（透明窗口的矩形投影会形成双重黑边） */
   setWindowShadow: (enabled: boolean) =>
     request<{ ok: boolean; enabled: boolean }>('/api/window/shadow', { method: 'POST', body: JSON.stringify({ enabled }) }),
+  /** 原生窗口玻璃表面（macOS 26+ Liquid Glass / macOS 11-15 Vibrancy；非 macOS 返回 supported: false） */
+  setWindowSurface: (payload: SurfacePayload) =>
+    request<{ ok: boolean; supported: boolean; mode: NativeSurfaceMode }>('/api/window/surface', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   /** 原生缩放：折叠态固定 64px 要关掉（边缘不再出现「调整大小」光标），展开态 / 插件页恢复 */
   setWindowResizable: (enabled: boolean) =>
     request<{ ok: boolean; enabled: boolean }>('/api/window/resizable', { method: 'POST', body: JSON.stringify({ enabled }) }),
