@@ -35,9 +35,8 @@
 | 共享代码 | 无（各自独立） | `@launcher/ui`（工作区包，`packages/ui/`）：UI 积木 + 前端工具（构建期打进各自产物） |
 | 构建驱动 | 根 `scripts/build-all.mjs` 按 `package.json` 的 `build:view` / `build:scripts` 驱动 | 同左 |
 
-> Vue 插件（`totp` / `host-manager` / `text-diff` / `json-tools` / `snips` / `calc-pad` /
-> `markdown-notes` / `todo` / `screen-recorder` / `translate` / `keepass`）与内置插件同出厂流程，
-> 但保留自己的 Vite + Vue 工具链，view 侧直连 `@launcher/api`，逻辑层走 Rust SDK `launcher-plugin-sdk`。
+> 上表 14 个 Vue 插件与内置插件走同一套出厂流程，
+> 保留各自 Vite + Vue 工具链，view 侧直连 `@launcher/api`，逻辑层走 Rust SDK `launcher-plugin-sdk`。
 > 插件 id 简化为 `totp` / `text-diff` / `json-tools`；hosts 后来改名为 `host-manager`。
 > 旧数据目录与历史 / 固定项由内核首次加载时接手，**改名链**（`sofast-hosts` → `hosts` → `host-manager`）
 > 见 `apps/kernel/src/legacy.rs` 的改名链（`LEGACY_PLUGIN_IDS` / `LEGACY_ID_TO_CURRENT`）。
@@ -64,6 +63,7 @@ Vue 插件共用的东西**不在本目录**，而是工作区包与根脚本：
 pnpm build            # kernel + ui + 全部插件（= node scripts/build-all.mjs）
 pnpm build:plugins    # 只构建插件
 pnpm spec-check       # 规范自检（清单 / N1 / N2 / N3 / 产物 / 远程资源）
+pnpm design:check     # 设计令牌与样式静态检查（allowlist 0 条）
 pnpm pack:plugins     # 打 zip 到 plugins/release/
 pnpm typecheck        # 全部工作区包（Vue 工程自动改用各自的 vue-tsc）
 pnpm test             # 单元 / 契约 / 验收 + 各插件的 core/script 用例
@@ -157,7 +157,7 @@ CSP 或老 WebView 下 Worker 可能创建失败，降级分支不是可选项�
 - `vite.config.ts` 必须 `base: './'`，**不要开 `manualChunks`**。
 - `@launcher/ui` 是工作区包，走标准解析 —— **不需要**再配 Vite alias / TS paths。`vite.config.ts` 里
   `pluginAliases(root)` 只为 `vue` 去重（保证 SFC 与插件代码共用一个运行时），`devFsAllow(root)` 让 dev server 能读 `packages/ui`。
-- Tailwind v4 不会跨界扫描：每个插件的 `src/styles/app.css` 要用 `@source` 显式声明插件 `src` 与 `../../packages/ui` 两个范围。
+- Tailwind v4 不会跨界扫描：每个插件的 `src/styles/app.css` 要用 `@source` 显式声明插件 `src` 与 `../../../../packages/ui` 两个范围（设计规则与验收清单见 [`docs/design.md`](../docs/design.md)）。
 - 可能超 200 行的列表用虚拟滚动（`@launcher/ui/virtual`）；敏感数据（密钥、验证码）默认不落明文。
 - 危险操作（写系统文件 / 提权）**不接受调用方传入的目标路径**（参考 `host-manager/src/lib.rs`）。
 

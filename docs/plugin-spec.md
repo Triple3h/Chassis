@@ -1,6 +1,6 @@
 # 启动台插件接入规范 v2
 
-> 状态：v2（2026-09-17 起：逻辑层产物 = 可执行文件、宿主 spawn 子进程 + NDJSON；视图层规范与 v1 相同）｜ 日期：2026-09-14，最后更新：2026-11-10 ｜ 配套：`docs/launcher-requirements.md`（底座需求）
+> 状态：v2（2026-09-17 起：逻辑层产物 = 可执行文件、宿主 spawn 子进程 + NDJSON；视图层规范与 v1 相同）｜ 日期：2026-09-14，最后更新：2026-12-16 ｜ 配套：`docs/launcher-requirements.md`（底座需求）
 > 读者：插件作者（含我们自己）、内核实现者、评审者
 > 本文是**对外契约**。内核实现必须能逐条对应到 §14 的校验矩阵；本文没写的字段与行为，插件不得依赖。
 
@@ -242,6 +242,17 @@ interface SettingDecl {
      暂停段会留在产物里）、Windows = 挂起 ffmpeg 的线程（暂停段不进视频）；两端**计时口径一致**
      （托盘与面板显示的都是 `activeMs` = 有效录制时长），差异在界面上如实说明。
 
+**执行时机与不匹配时的处理**（两处，语义不同）：
+
+| 时机 | 判定 | 行为 |
+|---|---|---|
+| **扫描期**（`PluginManager::scan()`，加载前过滤） | 声明**合法**且明确不含当前环境 | **跳过**；内核日志 `info`：「跳过插件 X：platforms 声明 [windows]，当前是 macos」。出厂基础插件（`essential`）被过滤是异常 ⇒ 提到 `warn` |
+| 扫描期 | 声明**非法**（`platforms: "windows"` / `[]` / `["win"]`） | **不跳过** —— 留给 `load()` 的 `validate_manifest()` 报 `MANIFEST_INVALID`，插件以 `error` 状态出现在设置页。**宁可让用户看见"清单写错了"，也不让插件无声消失** |
+| **安装期**（`installDir` / `installZip`） | 清单校验通过后仍不匹配 | 直接失败：`PLATFORM_MISMATCH`（安装是显式动作，必须给回执，不能"装了却什么都没有"） |
+
+运行时**不做**二次判定：`scan()` 是唯一闸门（目录变化重载、手动 enable/reload 都先过它），
+所以不匹配插件在任何路径下都不会被拉起。
+
 ### 3.6 `session`（进行中会话 → 托盘控制区）
 
 有些插件会**跑一段有时效的事**（录屏、导出、转码……）。这类事最该出现在用户点开托盘的第一眼：
@@ -282,20 +293,7 @@ interface SettingDecl {
 2. 会话区**不需要任何新能力**：内核能做的只有「拉起插件自己声明的命令」与「写托盘菜单」；
 3. 会话**结束由插件负责说清**（`active: false`）—— 到点自动收尾、被系统收走，都走这条；
    插件不说，托盘就会一直显示「进行中」；
-4. 插件页可以**移到独立窗口**（requirements §3.1）：宿主只是把 iframe 交出去，会话不重建；
-   独立窗口关闭 / 插件停用 / 卸载 / 重载时会话结束 —— 插件不需要感知窗口形态；
 4. 降级：命令拉不起来 / 状态查询失败 ⇒ 会话区消失（只记日志，不打断用户，也不影响托盘的其它项）。
-
-**执行时机与不匹配时的处理**（两处，语义不同）：
-
-| 时机 | 判定 | 行为 |
-|---|---|---|
-| **扫描期**（`PluginManager::scan()`，加载前过滤） | 声明**合法**且明确不含当前环境 | **跳过**；内核日志 `info`：「跳过插件 X：platforms 声明 [windows]，当前是 macos」。出厂基础插件（`essential`）被过滤是异常 ⇒ 提到 `warn` |
-| 扫描期 | 声明**非法**（`platforms: "windows"` / `[]` / `["win"]`） | **不跳过** —— 留给 `load()` 的 `validate_manifest()` 报 `MANIFEST_INVALID`，插件以 `error` 状态出现在设置页。**宁可让用户看见"清单写错了"，也不让插件无声消失** |
-| **安装期**（`installDir` / `installZip`） | 清单校验通过后仍不匹配 | 直接失败：`PLATFORM_MISMATCH`（安装是显式动作，必须给回执，不能"装了却什么都没有"） |
-
-运行时**不做**二次判定：`scan()` 是唯一闸门（目录变化重载、手动 enable/reload 都先过它），
-所以不匹配插件在任何路径下都不会被拉起。
 
 ### 3.7 `windowSize`（插件页初始尺寸）
 
@@ -309,8 +307,8 @@ interface SettingDecl {
 - 只决定**初始**尺寸（默认值）：用户仍可在四边 / 四角缩放，但拖动**不跨会话记忆**；
   用户点 footer「保存当前大小」会在 `config.windowSizes` 里留下按插件的覆盖值（优先于本声明），
   「恢复默认大小」删除覆盖、回到这里（requirements §3.1）。
-- 独立窗口（footer「独立窗口」）打开时用同一份尺寸，之后由系统窗口自行管理；
-  插件不需要感知自己在宿主 iframe 还是独立窗口里。
+- 独立窗口（footer「独立窗口」）打开时用同一份尺寸，宿主只移交 iframe、会话沿用不重建；之后由系统窗口自行管理，
+  独立窗口关闭或插件停用 / 卸载 / 重载时会话结束。插件不需要感知自己在宿主 iframe 还是独立窗口里。
 
 ---
 
@@ -587,7 +585,7 @@ active → crashed（页面崩溃 / 脚本连续失败）→ 可重试
 
 **资产保留策略（三条固定 tag 通道共同）**：发布收尾只保留索引指向的最新资产（`scripts/prune-release-assets.mjs`）——
 zip 文件名带版本号，不清理会积累孤儿；单 Release 上限 1000 个资产，攒满后发布会中断。
-客户端下载 URL 全部来自索引，删掉旧包不影响已安装客户端。完整规则见 [`release-channels.md`](release-channels.md) §4。
+客户端下载 URL 全部来自索引，删掉旧包不影响已安装客户端。完整规则见 [`release-channels.md`](release-channels.md) §5。
 
 ---
 
@@ -660,11 +658,11 @@ const content = await hostUi.getSearchContent()
 
 ### 7.4 降级要求（必须）
 
-插件**必须**在非宿主环境（`npm run dev` 的浏览器、或宿主版本过旧）下可用或明确提示：
+插件**必须**在非宿主环境（`pnpm --filter <name> dev` 的浏览器、或宿主版本过旧）下可用或明确提示：
 
 - 用 `host.isLauncher()` 判断，而不是"等超时"
 - 宿主能力缺失时：要么用本地实现兜底，要么在 UI 上给出可操作的提示（**不得**白屏、不得静默失败）
-- 参考实现：`import { host } from '@launcher/api'` 后用 `host.isLauncher()` 判断（4 个 Vue 插件都这么做）
+- 参考实现：`import { host } from '@launcher/api'` 后用 `host.isLauncher()` 判断（出厂 Vue 插件均采用此方式）
 
 ---
 
@@ -737,7 +735,7 @@ const content = await hostUi.getSearchContent()
 |---|---|---|
 | 结果里出现什么 | **命令本身**（如"JSON 格式化"） | **插件返回的结果项**（如"打开 /Users/x/a.json"） |
 | 用户输入怎么给插件 | 命中命令后，用 `hostUi.watchSearchContent` / `getSearchContent` 读 | 每次输入触发 `onQuery`（§9.2） |
-| 适用 | 工具类插件（我们的 4 个插件都是这类） | 索引类插件（应用启动器、文件搜索、历史搜索） |
+| 适用 | 工具类插件（大多数工具类出厂插件均为此类） | 索引类插件（应用启动器、文件搜索、历史搜索） |
 | placeholder | 显示在搜索框 | 忽略 |
 
 **入口型插件的输入必须用 `hostUi.getSearchContent()` 取初始值**：v1 底座在 view 会话打开后不显示搜索框
@@ -795,7 +793,7 @@ type ActionDecl =
 
 - **应当**引 `@launcher/ui`（工作区包 `packages/ui`：设计令牌 `theme.css` + `AppShell` / `UiIcon` / `UiDialog` + `virtual` / `clipboard` / `keys` / `theme` / `toast`），保证与启动台一致
 - 深浅色**必须**都可用；不要在白色背景上写死深色文本
-- 字号：只有五档 **11 / 11.5 / 12.5 / 13 / 19**（与 `theme.css` 一致）；圆角与间距用令牌变量
+- 字号：六档 **11 / 11.5 / 12.5 / 13 / 14 / 19**（对应 `micro / caption / ui / body / title / hero`，与 `theme.css` 一致，同屏正文建议 ≤3 档）；圆角与间距用令牌变量（详见 [`design.md`](design.md)）
 - 主从视图的选中态：中性表面（`bg-active`）+ 2px 强调色竖条（`inset` 阴影），不整行染色
 - 过渡时长与缓动**应当**用 `--launcher-motion-*` / `--launcher-ease-*` 令牌（取值与规则见 [`motion.md`](motion.md)），不要写死数值；离场时长**应当**短于进场
 - 滚动条**不要**自己写样式：引了 `theme.css` 就已经是「轨道隐形 + 6px 药丸滑块、轨道颜色只由前景色推导」的统一款式（宿主与全部插件页同一套）。
@@ -824,7 +822,7 @@ hostUi.setFooter([
 
 ### 10.4 图标
 
-图标分三类资产，**同一套 Liquid Glass 图标语言**（squircle 容器、分层玻璃、镜面高光、明暗双版本、
+图标分三类资产，**同一套自绘图标语言**（squircle 容器、中性表面与克制层次、明暗双版本、
 小尺寸仍可辨）；不允许用现成图标库拼凑。
 
 | 类别 | 真源 | 产物 | 约定 |
@@ -1057,5 +1055,5 @@ fn main() {
   npm 源在 `is_allowed_host` 白名单里（`registry.npmmirror.com` / `cdn.npmmirror.com`，tarball 会 302 到 CDN）。
 - **索引永远整份发布**：单独发某个插件时必须合并上一版索引（`gen-plugin-registry.mjs --merge-registry`，`plugins-release.yml` 自动做）——
   没打包的插件整条沿用上一版。少了这一步，其余插件对客户端等于「不存在」，静默不再提示更新。
-  守卫：`tests/unit/plugin-registry-merge.test.ts`；规则见 [`release-channels.md`](release-channels.md) §4。
+  守卫：`tests/unit/plugin-registry-merge.test.ts`；规则见 [`release-channels.md`](release-channels.md) §5。
 - essential 出厂插件（app-launcher / file-search / internal-settings）**不在索引里**：它们随 App 包发布。

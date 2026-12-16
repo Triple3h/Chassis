@@ -1,7 +1,7 @@
 # 插件开发手册（view 层 Vue / 逻辑层 Rust）
 
 > 面向本仓库 `plugins/` 下的出厂插件。**平台模型（命令形态、产物契约、脚本协议、踩坑）适用于任何底座插件。**
-> 状态：现行（与 `plugins/` 同步维护）｜ 最后更新：2026-11-02
+> 状态：现行（与 `plugins/` 同步维护）｜ 最后更新：2026-12-16
 
 > **现行口径（M5 起，2026-09-17）**：逻辑层全部是 Rust —— 插件目录根的 `Cargo.toml` + `src/`，
 > 产物 `dist/<name>`（可执行文件），清单 `apiVersion: "2"`，与宿主用子进程 + NDJSON 通信；
@@ -93,7 +93,7 @@ pnpm pack:plugins               # 打 zip 到 plugins/release/
   需要时读 `new URLSearchParams(location.search)`。
 - **主题**：宿主可能透传 `?theme=` 或在文档上设 `data-theme`；否则跟随 `prefers-color-scheme`。建议三级探测（见 `@launcher/ui/theme`）。
 - **本地存储**：插件私有的键值存储，落盘在 `<dataRoot>/plugins/<id>/storage.json`（P7：数据与代码分离），**明文 JSON**，只支持可序列化值。
-- **网络**：插件是本地静态页，可以联网，但把密钥类数据发出去等于自曝 —— 本仓库八个插件都不联网（totp 的扫码识别用随包 wasm，不请求 CDN）。
+- **网络**：插件是本地静态页，可以联网，但把密钥类数据发出去等于自曝 —— 绝大多数出厂插件不联网（仅 `translate` / `internal-store` 等明确需联网的插件出网；密钥类插件绝不外传，totp 的扫码识别用随包 wasm，不请求 CDN）。
 
 ---
 
@@ -201,7 +201,7 @@ echo '{"type":"query","token":1,"query":"dee"}' | ./dist/xxx --mode search --lau
 - ✅ 通过 `ctx.data_path` / `ctx().dataPath` 读写自己的数据目录（`pluginPath` 是只读安装目录）
 - ❌ 不能弹 UI、不能长期驻留（一次性执行，`ctx.done` / `done()` 后结束）
 - ⚠️ 能力越强越要自己收紧：本项目 `read-image` 只做「扫描白名单目录 + 扩展名白名单 + 文件头魔数校验 + 单文件 20MB 上限」
-- ⚠️ 需要改系统文件（如 hosts）时：**目标路径绝不能来自调用方入参**，只认平台默认路径 —— 否则「能提权写文件」的脚本就成了任意文件写入的跳板；提权一律走系统自带对话框（macOS `osascript … with administrator privileges`、Windows `-Verb RunAs`、Linux `pkexec`），并且**写前备份、写后回读逐字节校验**，提权不可用时回落到「把待生效内容落盘 + 给用户一条可复制的命令」。完整范例见 `plugins/host-manager/src/lib.rs`（v1 为 `src/no-view/_hosts-file.ts`；它更进一步：调用方给的是**托管区文本**，写的一刻才读盘、只换标记之间那一段，区外那些行一个字节都不动）
+- ⚠️ 需要改系统文件（如 hosts）时：**目标路径绝不能来自调用方入参**，只认平台默认路径 —— 否则「能提权写文件」的脚本就成了任意文件写入的跳板；提权一律走系统自带对话框（macOS `osascript … with administrator privileges`、Windows `-Verb RunAs`、Linux `pkexec`），并且**写前备份、写后回读逐字节校验**，提权不可用时回落到「把待生效内容落盘 + 给用户一条可复制的命令」。完整范例见 `plugins/host-manager/src/lib.rs`（调用方给的是**托管区文本**，写的一刻才读盘、只换标记之间那一段，区外那些行一个字节都不动）
 
 ---
 
@@ -282,7 +282,7 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 ### 4.4 主题与设计令牌
 
 `packages/ui/styles/theme.css`：一套 CSS 变量 → `@theme inline` 桥接成 Tailwind 工具类（`bg-panel` / `text-muted` / `border-line` …）。
-视觉基调对齐宿主：8px 圆角、低饱和描边、`padding: 10px` 的行高、14px 正文。
+视觉基调对齐宿主：中性表面、4px 间距网格、`text-body` 13px / `text-ui` 12.5px / `text-caption` 11.5px、`rounded-md` / `rounded-lg` 圆角（刻度与反例见 [`design.md`](design.md)）。
 
 **主题由宿主裁决**：插件页内不提供切换、也不把主题写进 `localStorage`（`useTheme()` 只跟随）。
 判定顺序 `?theme=` → `data-theme` → `prefers-color-scheme`；已打开的插件页不跟随切换，**重开会话才生效**。
@@ -310,7 +310,7 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 | `--launcher-ease-enter` | 进场（强减速） |
 | `--launcher-ease-exit` | 离场（加速，**一律比进场短**） |
 | `--launcher-ease-move` | 位移与颜色 |
-| `--launcher-ease-spring` | 与进场曲线同源，不再过冲 |
+| `--launcher-ease-spring` | 与进场曲线同源，不再过冲（见 [`motion.md`](motion.md) §1） |
 | `--launcher-scroll-thumb` / `-hover` / `-active` | 滚动条滑块三态（几何写死在 `theme.css` 末尾的 `::-webkit-scrollbar` 块：10px 轨道、6px 滑块） |
 
 `prefers-reduced-motion` 已在这套令牌里统一降级，插件侧不需要再写媒体查询。
@@ -323,10 +323,15 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 | `@launcher/ui/virtual` | 定高虚拟滚动（diff 行 / JSON 树 / 账户列表共用） |
 | `@launcher/ui/clipboard` | 复制三级兜底、剪贴板读图、文件选择、拖拽取文件、下载 |
 | `@launcher/ui/keys` | `Mod` 跨平台判断、`isTypingTarget` |
-| `@launcher/ui/theme` | 主题三级探测 + 切换 |
+| `@launcher/ui/theme` | 主题三级探测（跟随宿主） |
 | `@launcher/ui/toast` | 轻提示（L1 反馈） |
 | `@launcher/ui/UiIcon.vue` | 自绘图标集（零依赖，避免为 20 个图标引入整个图标库） |
 | `@launcher/ui/UiDialog.vue` | 弹窗骨架（Esc 关闭、尺寸档位） |
+| `@launcher/ui/UiSelect.vue` | 自绘下拉选择控件 |
+| `@launcher/ui/PageHeader.vue` | 统一顶栏（`min-h-10`、底部发丝线） |
+| `@launcher/ui/PageFooter.vue` | 统一页脚提示条 |
+| `@launcher/ui/EmptyState.vue` | 统一空态（「说明 + 主操作」） |
+| `@launcher/ui/ChangelogNotes.vue` | 变更日志渲染组件 |
 | `@launcher/ui/AppShell.vue` | 页面骨架 + 轻提示 + 主题应用 |
 
 宿主调用不在这张表里：**view 直连 `@launcher/api`、逻辑层直连 `launcher-plugin-sdk`**，没有中间适配层。
@@ -357,8 +362,8 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 
 ### 5.4 逻辑层命令产物不生成 / 命令面板搜不到
 
-- **原因（v2，现行）**：① 命令名与产物文件名不一致（大小写、连字符）；② `dist/<name>` 还是旧二进制（改了 Rust 没重跑 `npm run build:scripts`）；③ 根 `Cargo.toml` members 漏登记 `plugins/<id>`（`cargo build -p` 找不到包）；④ 清单 `apiVersion` 不是 `"2"`。
-- **对策**：产物名 = 命令名；`npm run build:scripts`（或根 `pnpm build`）后跑 `pnpm spec-check`（会校验可执行位 + 二进制魔数）。
+- **原因（v2，现行）**：① 命令名与产物文件名不一致（大小写、连字符）；② `dist/<name>` 还是旧二进制（改了 Rust 没重跑 `pnpm --filter <id> run build:scripts`）；③ 根 `Cargo.toml` members 漏登记 `plugins/<id>`（`cargo build -p` 找不到包）；④ 清单 `apiVersion` 不是 `"2"`。
+- **对策**：产物名 = 命令名；`pnpm --filter <id> run build:scripts`（或根 `pnpm build`）后跑 `pnpm spec-check`（会校验可执行位 + 二进制魔数）。
 
 ### 5.5 从 `packages/ui` import 报模块找不到
 
@@ -411,7 +416,7 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 ### 5.14 主题跟随宿主失败
 
 - **原因**：iframe 与宿主可能跨源，宿主改不了 iframe 的 DOM。
-- **对策**：`?theme=` → `document.documentElement.dataset.theme` → `prefers-color-scheme` 三级探测，用户手动切换后存本地。
+- **对策**：`?theme=` → `document.documentElement.dataset.theme` → `prefers-color-scheme` 三级探测；主题由宿主通过 `?theme=` 裁决，插件页不自建切换。
 
 ### 5.15 用户在宿主搜索框里粘的内容读不到 / 用不上
 
@@ -461,10 +466,10 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 [ ] vite.config.ts：base './'，outDir dist，构建后写清单
 [ ] 有 no-view/script 命令时：插件根 `Cargo.toml` + 同目录 `src/*.rs` + 根 `Cargo.toml` members 登记；`apiVersion: "2"`；`build:scripts`（cargo build + `--copy-scripts`）与 `test:scripts`（cargo test），产物名 = 命令名（§7）
 [ ] tsconfig.json：extends `../../tsconfig.vue-plugin.json`（走工作区包标准解析，不需要额外 paths）
-[ ] src/styles/app.css：@import tailwindcss + theme.css，@source 覆盖 src 与 `../../packages/ui`
+[ ] src/styles/app.css：@import tailwindcss + theme.css，@source 覆盖 src 与 `../../../../packages/ui`
 [ ] 宿主调用直接走 SDK：view 用 `@launcher/api`，逻辑层用 `launcher-plugin-sdk`（Rust）；view 侧先用 `host.isLauncher()` 分流、调用点兜失败
 [ ] 大计算进 Worker、长列表虚拟滚动
-[ ] pnpm build:plugins && pnpm spec-check 全绿：dist 里 index.html + assets + package.json + 可执行产物
+[ ] pnpm build:plugins && pnpm spec-check && pnpm design:check 全绿：dist 里 index.html + assets + package.json + 可执行产物
 [ ] 起静态服务器实机点一遍（不只是 dev server，prod 的资源路径不同）
 [ ] 敏感数据：默认不落明文，或提供口令加密
 ```
@@ -537,7 +542,7 @@ fn main() {
 
 ## 8. 参考
 
-- 规范与架构：`docs/plugin-spec.md`（对外契约）、`docs/architecture.md`（内核实现）、`plugins/README.md`（目录与构建）
+- 规范与架构：`docs/plugin-spec.md`（对外契约）、`docs/architecture.md`（内核实现）、`docs/design.md`（设计规则与 `design:check`）、`docs/design/chassis-spotlight/DESIGN.md`（`--cx-*` 令牌与参考稿）、`plugins/README.md`（目录与构建）
 - API 权威定义：`packages/plugin-api/src/index.ts`（UI 侧）、`packages/plugin-sdk-rs/src/`（逻辑层）
 - 现有范例：
   - `plugins/totp` —— view + script + 对话框 + 口令加密（`src/core/vault.ts`）

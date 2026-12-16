@@ -1,7 +1,7 @@
 # 内核实现细节与差异记录
 
 > 读者：实现者、评审者 ｜ 需求源：`docs/launcher-requirements.md`（本文件不复制需求，只写"怎么实现"与"哪里不一样"）
-> 最后更新：2026-11-10｜内核语言与协议见 §1，Windows 更新边界见 §11
+> 最后更新：2026-12-16｜内核语言与协议见 §1，Windows 更新边界见 §11
 > 约定：**遇到需求没写的行为，先补本文件再写代码。**
 
 ---
@@ -13,15 +13,17 @@
 │ main.rs → lib.rs：窗口 · 单实例 · 托盘 · 热键 · 失焦通知│
 │ ipc.rs：stdio + newline JSON-RPC 2.0                    │
 │ sidecar.rs：拉起/监督/重启/回收内核二进制               │
+│ update.rs · kernel_swap.rs：壳自更新 / Windows 换核     │
 │ primitives/{window,hotkey,tray,notify,clipboard,opener,  │
-│             dialog}：原生文件选择                        │
+│             dialog,screenshot,selection,usage}          │
 └───────▲────────────────────────────────────┬────────────┘
         │ JSON-RPC（内核→壳：原语；壳→内核：通知）  │ spawn launcher-kernel
         │                                        ▼
 ┌──────────── 内核（Rust，apps/kernel）────────────────────┐
 │ kernel.rs 装配 → api.rs 路由 → http/server.rs(UiServer)  │
 │ registry · pipeline · plugin/* · search · history · audit│
-│ services/{storage,bridge,host_ui,shell,quicklink,        │
+│ bridge.rs · exec.rs · overrides.rs · plugin_settings.rs │
+│ services/{storage,host_ui,primitives,quicklink,         │
 │           settings,system_stats} + http/plugin_servers.rs│
 └───▲────────────────▲───────────────────────┬─────────────┘
     │ HTTP + SSE      │ postMessage（经 UI 转发）│ 子进程 + NDJSON
@@ -55,13 +57,13 @@
 | `audit.ts` | `audit.rs` | 环形缓冲 500 + jsonl 滚动 7 天 + 敏感字段打码 |
 | `history.ts` | `history.rs` + `legacy.rs` | 历史 + 固定（原子写）；插件改名的条目迁移 |
 | `search.ts` | `search.rs` + `pinyin.rs` | 广播 / 合并 / 去重 / 稳定排序；拼音多读音变体（R1 校准） |
-| `services/*` | `services/*.rs` | `storage` / `bridge` / `host_ui` / `quicklink` / `settings` / `system_stats` + `primitives.rs`（壳原语） |
+| `services/*` | `bridge.rs` + `services/{storage,host_ui,primitives,quicklink,settings,system_stats}.rs` | `bridge.rs` 负责插件桥与审计封装；`notify` / `screenshot` / `dialog` / `clipboard` / `open` 均收口在 `services/primitives.rs` 转发壳原语 |
 | `http/server.ts` | `http/server.rs` + `http/plugin_servers.rs` | UI 宿主服务（含 SSE）与插件 listener 池分开 |
 | `jsonrpc.ts` | `link.rs` | `ShellLink`（协议语义逐条对齐 v1） |
-| 会话 / 显隐 | `session.rs` / `window_visibility.rs` | 会话状态机；显隐广播 + 隐藏回执（`HIDE_AT_MS`、兜底与撤销） |
+| 覆盖与设置 | `overrides.rs` + `plugin_settings.rs` | 别名覆盖与插件设置持久化 |
+| 会话 / 显隐 | `session.rs` + `window_visibility.rs` | 会话状态机；显隐广播 + 隐藏回执（`HIDE_AT_MS`、兜底与撤销） |
 
-> 需求 §5 的 `services/` 是功能清单，本实现按文件合并落位：`bridge` / `hostUi` / `shell` / `clipboard` / `exec` / `storage` / `quicklink` / `settings` 各一个文件；
-> `notify` 与 `screenshot` 合入 `shell.ts`（底层走 `primitives.ts` 与壳原语）；另有 `audited.ts`（审计包装）与 `kernel.ts`（内核服务）。
+> 需求 §5 的 `services/` 是功能清单，Rust 内核按职责落位：`bridge.rs`（桥转发与校验）、`exec.rs`（子进程运行）、`services/storage.rs` / `host_ui.rs` / `quicklink.rs` / `settings.rs` / `system_stats.rs`（各自服务），以及 `services/primitives.rs`（统一转发壳原语）；`kernel.rs` 负责内核级服务装配。
 
 ---
 
@@ -263,7 +265,7 @@ active → degraded（脚本连续失败 3 次）
 | D20 | §6.1「壳只提供系统原语，零业务逻辑」 | **应用（壳）自更新归壳**（2026-09-19）：检查 / 下载 / 解压由内核侧编排（复用 `internal-store` 的 `check-app` / `download-app`，同一套代理降级 + 白名单 + sha256），**候选包自检 / 台账 / 替换 / 重启在壳**（`apps/shell/src/update.rs` + 脱离壳进程树的 helper） | 壳就是应用本体，「换自己」只能是它的职责：它要在内核起不来时也能更新自己，而替换动作必须发生在壳**完全退出之后**（内核随后被停掉，整个应用一起重启）。这不是业务逻辑而是自身运维，与「零能力」不冲突；触发时机由内核守护掌握（`spawn_app_update_check` 只检查并提示：托盘常驻「检查更新…」点击打开更新页，「关于」页更新卡片；`config.autoUpdateCheck` 可关；**下载 / 替换 / 重启由用户确认后触发**），机制细节见 `docs/shell-hot-update.md` |
 | D21 | §3.1「窗口几何记忆」（2026-09-17 新增「尺寸记忆」；2026-09-20 扩展为位置 + 尺寸；2026-12-02 收敛为只记插件页；**2026-12-03 移除**） | **自动记忆移除，改为显式保存。** 插件页初始尺寸默认来自清单 `windowSize`（plugin-spec §3.7，缺省 720×560），进入时 UI 调 `window.setBounds` 应用；拖动本身**不记忆**，用户点 footer「保存当前大小」才把当前尺寸写进 `config.windowSizes`（按插件 id，宽 480–2000 / 高 240–1400），下次打开（含独立窗口）沿用；「恢复默认大小」删除覆盖、回到声明值。宿主仍固定居中；从插件页返回时用会话内的 `window.bounds` 值还原位置。想要「一直开着、随意拖大小」的场景改走**独立窗口**：footer「独立窗口」→ 内核 `/api/window/detach` → 壳 `window.detach` 建原生窗口（label `plugin-<sid>`，原生标题栏 / 缩放），会话沿用；窗口销毁时壳通知 `window/detachedClosed` ⇒ 会话结束。旧配置里的 `windowBounds` 字段不再解析 | 记尺寸只解决了「下次还是这个大小」，却把误存的折叠高度 / 拖歪状态永久化（本仓库就踩过 720×74 的记忆）；用户要的是「这个页面持续保留、自由缩放」 ⇒ 独立窗口才是正确形态，尺寸交给系统管。移除后内核少一份状态、UI 少一套 flush/restore 时序 |
 | D22 | §3.1「状态显示」（2026-09-17 新增） | 状态条显示的是**启动台自身**的占用：内核报自己（`sysinfo` 读本进程 RSS + 累计 CPU），壳用新原语 `app.usage` 报另一半（`task_info(MACH_TASK_BASIC_INFO)` 的 resident_size + user/system time），内核合并并差分出"占整机百分比"；UI 每 3s 拉 `/api/system/stats`；**不进插件 API**（底座自用，与 `app.info` 同级） | 用户要判断的是"这个启动台轻不轻"，所以要的是两个进程之和，不是整机负载 —— 整机数字（`sysinfo`）只留作 tooltip 里的对照。跨进程的"另一半"只有壳给得了（内核自己的 `os` 看不到壳的 RSS） |
-| D23 | §3.1 未规定窗口材质 | **Liquid Glass 全平台 CSS 近似**（2026-11-10）：`backdrop-filter: blur() saturate()` 打底 + 内联 SVG `feTurbulence` / `feDisplacementMap` 做边缘折射 + 1px 内高光 / 半透明描边 / 镜面渐变；玻璃层只放在伪元素里，用 `clip-path` 在圆角内裁剪 | 不采用 macOS 26 `NSGlassEffectView` 与 WKWebView 私有材质：项目承诺 macOS 11+ 与 Windows 便携版，壳层不引入平台材质分支；`.shell` 上直接加 `backdrop-filter` / `box-shadow` 的实测退化见 [`motion.md`](motion.md) §4。材质令牌与动效同源（`app.css` / `theme.css`），插件页只消费令牌 |
+| D23 | §3.1 未规定窗口材质 | **中性表面语言**（2026-11-10 曾实验 Liquid Glass CSS 近似；**2026-11-11 起收敛为中性表面**：接近实色的中性面板 + 1px 发丝边，移除边缘折射、镜面高光与彩色光斑），玻璃层只放在伪元素并用 `clip-path` 在圆角内裁剪 | 不采用 macOS 26 `NSGlassEffectView` 与 WKWebView 私有材质：项目承诺 macOS 11+ 与 Windows 便携版，壳层不引入平台材质分支；`.shell` 上直接加 `backdrop-filter` / `box-shadow` 的实测退化见 [`motion.md`](motion.md) §4。材质令牌与动效同源（`app.css` / `theme.css`），插件页只消费令牌 |
 
 ---
 
@@ -287,6 +289,7 @@ pnpm typecheck           # 全部工作区包（含 packages/ui 与各插件，v
 pnpm test                # TS 侧全部测试：契约 / 验收 + 各插件视图层 core 用例
 pnpm build               # kernel + ui + 全部出厂插件
 pnpm spec-check          # 出厂插件规范自检（清单 / N1 / N2 / N3 / 产物 / 远程资源）
+pnpm design:check        # UI / 样式令牌与刻度校验（allowlist 0 条）
 pnpm app:local           # 本地打包自用 .app（公证未做；自更新走 app-release.yml）
 ```
 

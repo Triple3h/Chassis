@@ -131,11 +131,11 @@ curl -X POST http://127.0.0.1:<kernelPort>/api/hot/rollback -d '{}' -H 'Content-
 
 ## 7. 内核 Release 通道（kernel-latest）与更新器
 
-内核与插件**各自独立**监控自己的 Release 通道（2026-09-18 拍板）：App 用 `v*`、插件用 `plugins-latest`、
-内核用 **`kernel-latest`** —— 三个 tag 互不干扰，客户端走 `releases/download/<tag>/...` 直链（无需 GitHub API、无 token）。
+内核与插件**各自独立**监控自己的 Release 通道（2026-09-18 拍板）：App 换包用 `v*`、App 自更新用 `app-latest`、插件用 `plugins-latest`、
+内核用 **`kernel-latest`** —— 四条 tag 互不干扰，客户端走 `releases/download/<tag>/...` 直链（无需 GitHub API、无 token）。
 
 > 发布收尾的资产清理规则（只保留索引指向的资产）见 [`release-channels.md`](release-channels.md) §5。
-> `internal-store` 下一版起会优先读 npm 的签名索引（npmmirror），失败再回落 `kernel-latest` 直链，见 §7。
+> `internal-store` 优先读 npm 的签名索引（npmmirror），失败再回落 `kernel-latest` 直链，见 [`release-channels.md`](release-channels.md) §7。
 
 ```
 kernel-release.yml ──macOS + Windows 原生构建──▶ 固定 tag kernel-latest
@@ -162,14 +162,15 @@ internal-store「内核更新」区
 **单独发内核（不动 App、不动插件）**：
 
 ```bash
-# 版本改根 version.json 的 kernel 键（pnpm version:set kernel 0.2.0，自动同步 apps/kernel/Cargo.toml；
+pnpm ship kernel                                            # 日常发版：bump → verify → commit → tag → 推送
+# 手动改版本用根 version.json 的 kernel 键（pnpm version:set kernel 0.2.0，自动同步 apps/kernel/Cargo.toml；
 # 唯一维护点见 scripts/version.mjs）。只有机制变了才动 HOT_UPDATE_VERSION：spec 必须声明同值
 gh workflow run kernel-release.yml --ref main -f notes="修复…" -f min_hot_version=0.1.0
 # 或推一次性 tag（名字必须新：同名 tag 不能重复推）
 git tag kernel/0.2.0 && git push origin kernel/0.2.0
 ```
 
-- 触发口径、可见性与门槛（`workflow_dispatch` / 默认分支 / `minHotVersion` / 无灰度）见 [`release-channels.md`](release-channels.md) §1–§3。
+- 触发口径、可见性与门槛（`workflow_dispatch` / 默认分支 / `minHotVersion` / 无灰度）见 [`release-channels.md`](release-channels.md) §1–§4。
 - 内核通道只有一份产物 ⇒ 没有插件侧那个「索引要合并」的问题（插件侧的坑见 `docs/plugin-spec.md` 附录 C）。
 - App 升级会把外置内核重投成包内版本（台账 `sourceAppVersion`）：内核热更新是「两次 App 发版之间的领先」，不是替代。
 
@@ -211,7 +212,7 @@ node scripts/run-ts.mjs tests/contract/kernel-hot-restart.test.ts  # 1 条（优
 node scripts/pack-kernel.mjs && node scripts/gen-kernel-registry.mjs   # 本地出包 + 索引（kernel/release/）
 ```
 
-真实路径手工验证（已跑通并记录在日报）：apply → 替换 → 重启 → 就绪确认（pending 清）；
+真实路径手工验证已跑通：apply → 替换 → 重启 → 就绪确认（pending 清）；
 构造 `attempts:1` 的 pending → 启动即自动回滚（备份恢复 + 日志留痕）。
 
 ## 11. 明确不做（v1）

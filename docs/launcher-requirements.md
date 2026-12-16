@@ -1,9 +1,9 @@
 # 启动台底座 · 需求与实现文档
 
-> 版本：v1.0 ｜ 状态：已实施（进度见 `README.md` 的「当前状态」）｜ 日期：2026-09-14，最后更新：2026-11-02
+> 版本：v1.0 ｜ 状态：已实施（实现现状与差异见 `docs/architecture.md`）｜ 日期：2026-09-14，最后更新：2026-12-16
 > 读者：实现者 / 评审者 / 后续参与的人
 > 用法：本文件是**唯一的需求源**。开工时按 §13 的里程碑推进；遇到本文件没写的行为，先补文档再写代码。
-> 说明：§5 的目录树是**规划口径**（模块视角）；**实际落地的结构以 `README.md` 的「目录结构」为准**。
+> 说明：§5 的目录树是**规划口径**（模块视角）；**实际落地的结构以 `README.md` 的「仓库结构」为准**。
 
 ---
 
@@ -11,7 +11,7 @@
 
 ### 1.1 一句话
 
-一个**插件化的 macOS 启动台**：全局热键唤出、输入即搜、结果支持**最近使用**与**已固定**。底座**零能力**，所有能力（包括「启动应用」本身）都以插件形式一点点集成进来。
+一个**插件化的跨平台启动台（macOS 11+ / Windows 10+）**：全局热键唤出、输入即搜、结果支持**最近使用**与**已固定**。底座**零能力**，所有能力（包括「启动应用」本身）都以插件形式一点点集成进来。
 
 ### 1.2 核心原则
 
@@ -31,7 +31,7 @@
 
 ### 1.4 明确不做（第一版）
 
-打包体积外的**一切具体能力**、插件市场、云同步、多账户、超级面板（中键唤出）、自动化/CDP、AI、移动端、Windows（M0–M3 只做 macOS）。
+打包体积外的**一切具体能力**、插件市场、云同步、多账户、超级面板（中键唤出）、自动化/CDP、AI、移动端、Windows（M0–M3 只做 macOS；已于 M6 落地）。
 
 ---
 
@@ -62,7 +62,7 @@
 | 空闲揭示 | 唤醒时只显示搜索胶囊；处于折叠态（结果面板未展开）、查询为空、不在插件页、无浮层，且最近 800ms 内没有按键 / 点击时，固定快捷圆钮 + 设置圆钮一起浮现（240ms），搜索胶囊同步缩短；输入或点击后 120ms 退场并展开结果；清空输入后再空闲 800ms 可再次揭示。鼠标移动 / 悬停不重置计时 |
 | 固定快捷入口 | 搜索胶囊右侧显示面板「常用」分区里的已固定结果项圆钮（前 4 个，按固定顺序）+ 设置圆钮，全部 40px 等大、间距 8px、无分隔线；点击直接执行该固定项（应用 / 文件 / 网址 / 插件页），与网格点击同一条路径；插件不可用 / 命令失效时圆钮置灰加斜杠、点击只提示原因。结果面板展开时固定圆钮退场，**只保留右上角设置圆钮**。还没有任何固定项时回退为 `config.pinnedShortcuts` 的插件入口（0–4 个），点击打开该插件第一个可搜索的 view 命令（搜索型插件把焦点带回搜索框） |
 | 拖动 | 宿主搜索态固定，不响应拖动（胶囊按下只认点击：展开 / 聚焦）。插件页仍可移动窗口：按住顶缘 8px 热区或页首自绘标题栏（`data-window-drag`）。**独立窗口**由系统标题栏拖动 |
-| 缩放 | 宿主搜索态固定：宽 720px、高随折叠 / 展开与内容自适应，不开放缩放。插件页初始尺寸 = 清单 `windowSize` 声明（缺省 720×560，见 plugin-spec §3.7），四边 + 四角可拖拽缩放（最小 480×240，上限为屏幕工作区）。**尺寸不跨会话记忆**：每次打开都回到声明尺寸；从插件页返回时位置退回进入前的那一处 |
+| 缩放 | 宿主搜索态固定：宽 720px、高随折叠 / 展开与内容自适应，不开放缩放。插件页初始尺寸 = 清单 `windowSize` 声明（缺省 720×560，见 plugin-spec §3.7），四边 + 四角可拖拽缩放（最小 480×240，上限为屏幕工作区）。拖动**不自动跨会话记忆**：仅用户显式点击「保存」时才把当前宽高写进 `config.windowSizes` 覆盖声明值（见下「保存 / 恢复」）；从插件页返回时位置退回进入前的那一处 |
 | 独立窗口 | 插件页 footer 提供「独立窗口」：把当前页面移到单独的原生窗口（系统标题栏，拖动 / 缩放由系统管理），会话沿用不重建；启动台隐藏 / 唤出不影响它。关闭窗口 = 结束该会话；插件重载 / 停用 / 卸载时窗口一并关闭。独立窗口不做尺寸记忆（系统在本会话内自行保持） |
 | 保存 / 恢复 | 插件页 footer 右下角**常驻**「保存」「恢复」两个宿主按钮（宿主搜索态不出现）：**保存**把当前窗口尺寸写进 `config.windowSizes`（按插件 id），显式覆盖清单声明的初始尺寸，下次打开（含独立窗口）沿用 —— **只记宽高，不记位置**（位置仅在本会话内、从插件页返回时还原）；**恢复**删掉保存的覆盖、退回清单声明的初始尺寸。拖动本身不记忆 —— 不点保存就不落盘。尺寸与当前生效值一致时「保存」置灰；没有覆盖且已是默认尺寸时「恢复」置灰 |
 | 选中文本 | 唤出时若前台 App 里选中了文本，且搜索框当前为空 ⇒ 这段文本作为初始查询带入（macOS 需"辅助功能"权限，未授权时静默跳过） |
@@ -107,14 +107,14 @@
 | `⌘↓` / `⌘↑` | 展开 / 收起面板（插件页不生效） |
 | `Tab` / `⇧Tab` | 展开态在结果网格里逐格前后移动；搜索行内按原生焦点顺序走（输入框 → 固定快捷圆钮 → 设置圆钮） |
 | 任意可打印字符 | 焦点不在输入框时（如网格导航 / 点击后）自动回到搜索框，并输入该字符 |
-| `Enter` | 执行选中项的默认动作 |
+| `Enter` | 执行选中项的默认动作；输入后最新一轮搜索结果还没回来时先挂起，落地后再执行（不会打开上一轮的选中项） |
 | `⌘Enter` / `⇧Enter` | 执行第二动作（若声明） |
 | `⌘I` | 展开 / 收起二级面板（该项有 `detail` 时） |
 | `⌘K` | 打开动作面板（等同右键菜单） |
 | `⌘,` | 打开设置 |
 | `Esc` | 分步退出：关详情 → 清空输入 → 收起面板 → 隐藏窗口 |
 
-**鼠标**：单击执行；右键 = 动作菜单；拖拽固定项 = 重排（仅空输入且该分区已展开）；点空白处或搜索胶囊任意位置回到搜索框。
+**鼠标**：单击执行；右键 = 动作菜单；拖拽固定项 = 重排（仅空输入且该分区已展开）；点空白处或搜索胶囊任意位置回到搜索框。悬停只在指针**真的移动**时改变选中项 —— 结果在静止指针下重排（浏览器会补发 `mouseenter`）不抢选中。
 
 **性能红线**：输入到首屏结果 ≤ 100ms（可用旧结果 + 高亮，不闪空白）；结果 > 200 条必须虚拟滚动。
 
@@ -309,11 +309,17 @@ Chassis/
     ├── plugin-spec.md                # 第三方插件开发文档（面向插件作者）
     ├── architecture.md               # 内核实现细节
     ├── plugin-dev-guide.md           # 插件开发手册（Vue 工程实操）
+    ├── permissions.md                # 代码签名与系统权限（TCC / quarantine / Windows）
+    ├── design.md                     # 插件页与启动台 UI 设计规则与验收清单
+    ├── design/chassis-spotlight/DESIGN.md  # Spotlight --cx-* 令牌与静态参考稿
+    ├── shell-hot-update.md           # 应用（壳）自更新机制
+    ├── kernel-hot-update.md          # 内核热更新机制
     ├── release-channels.md           # 发布通道、版本策略与发布收尾
-    └── motion.md                     # 动效令牌与窗口显隐协作
+    ├── motion.md                     # 动效令牌与窗口显隐协作
+    └── THIRD-PARTY.md                # 第三方组件衍生声明与许可证
 ```
 
-> 这棵树是 §5 的**规划口径**；实际落地的目录（含 `packages/ui` 与构建脚本分布）见 `README.md` 的「目录结构」。
+> 这棵树是 §5 的**规划口径**；实际落地的目录（含 `packages/ui` 与构建脚本分布）见 `README.md` 的「仓库结构」。
 
 ---
 
@@ -375,7 +381,7 @@ Chassis/
   边缘不会出现「调整大小」光标。插件页（设置、密码库等）仍由 UI 画把手并调
   `window.startDragging` / `window.startResizeDragging`（系统接管后续的移动）；
   初始尺寸由清单 `windowSize` 声明（缺省 720×560），进入时用 `window.setBounds` 应用，
-  **尺寸不落盘**（每次打开回到声明尺寸，「恢复默认大小」也是回到它）；返回宿主时用
+  拖动**不自动落盘**（未显式保存时每次打开回到声明尺寸；仅点 footer「保存」才写入 `config.windowSizes`，「恢复」则回到声明尺寸）；返回宿主时用
   `window.bounds` 记下的位置还原（只活在本会话）
 - **独立窗口**：插件页 footer 的「独立窗口」经内核 `/api/window/detach` → 壳 `window.detach` 建一个
   **原生窗口**（有标题栏、可最大化、可自由缩放；不置顶、不进主窗口的失焦隐藏逻辑）。
@@ -398,7 +404,7 @@ Chassis/
 ### 6.3 打包
 
 - Tauri 2；内核作为 sidecar 打进 app bundle（`Contents/Resources/kernel/`）。**M5 起为 Rust 二进制 `launcher-kernel`（无 Node 运行时，见 architecture §1）**；M0–M4 过渡期是 Node sidecar + 系统 Node
-- macOS：签名 + 公证（**需第 1 周启动 Apple Developer 流程**）；更新走 `tauri-plugin-updater` + minisign
+- macOS：签名 + 公证（**需第 1 周启动 Apple Developer 流程**）；更新走 `tauri-plugin-updater` + minisign（后续由 M9 自研自更新通道取代，见 `docs/shell-hot-update.md`）
 - Windows（M6）：**绿色版 zip**（`pnpm app:win` → `dist-app/Chassis-<version>-win-<arch>.zip`，解压双击即用；
   资源布局 `resources/{kernel,ui,builtin-plugins}` 与壳的查找顺序对齐）+ NSIS 安装包
   （`cargo tauri build --bundles nsis`；`webviewInstallMode: downloadBootstrapper` 安装时自取 WebView2，Win11 已自带）；
@@ -583,7 +589,7 @@ interface AuditRecord {
 | 版本 | 机制版本 `hotVersion` = **0.1.0**：spec 必须声明同值；`hot/status` 与每条日志都带该版本；spec schema = 1（未知 schema 拒绝） |
 | 日志 | `<dataRoot>/hot/hot-update.log`（JSONL）：每行含时间 / `hotVersion` / 类型 / 变更模块 / 结果（`applied` / `rejected` / `rolled-back`） |
 | HTTP | `GET /api/hot/status`、`GET /api/hot/log`、`POST /api/hot/{stage,apply,rollback,binary,binary/rollback,restart}`；`/api/hot/*` 豁免维护模式、不计入在途 |
-| 二进制热更新 | stage（`--hot-probe` 自检）→ 备份 → 原子替换（rename + copy，失败即回滚）→ `kernel/restarting` 通知壳 → 壳 `supervise` 拉起新二进制；`.app` 内二进制默认拒绝替换（会破坏代码签名，`LAUNCHER_HOT_ALLOW_BUNDLE_SWAP=1` 可强制）；Windows 上运行中的 exe 无法替换（明确报错） |
+| 二进制热更新 | stage（`--hot-probe` 自检）→ 备份 → 原子替换（rename + copy，失败即回滚）→ `kernel/restarting` 通知壳 → 壳 `supervise` 拉起新二进制；`.app` 内二进制默认拒绝替换（会破坏代码签名，`LAUNCHER_HOT_ALLOW_BUNDLE_SWAP=1` 可强制）；Windows 上由内核写台账（`swapOwner: "shell"`），壳在重启间隙完成替换与回滚（`apps/shell/src/kernel_swap.rs`，见 `docs/kernel-hot-update.md` §6 与 `docs/architecture.md` §11） |
 | 壳配合 | 收到 `kernel/restarting` = **计划内重启**（不计崩溃重启预算）；重启就绪后重新 `navigate` 窗口到新端口（端口每次启动都变） |
 | 零能力 | 内核不联网：spec / 二进制由外部投递到本地路径（或请求体内联），内核只做校验与应用 |
 | 外置内核（打包版） | 壳把包内内核复制到数据目录（`<dataRoot>/kernel/launcher-kernel`）后启动；热更新只动数据目录，**不触碰 `.app` 签名与系统授权**。台账记「投放时的 App 版本」：版本变化（App 升级）⇒ 重投包内版本（热更新成果作废）。UI 同源外置（`<dataRoot>/kernel/ui/`），与内核一起投放 |
@@ -596,7 +602,7 @@ interface AuditRecord {
 
 | 面 | 规格 |
 |---|---|
-| 通道 | 固定 tag **`app-latest`**：`app-registry.json`（schema 1，含 sha256 与 `minShellHotVersion`）+ `Chassis-<版本>-macos-<架构>.zip`（整包 `.app`）。与 `v*`（给人下载的换包通道）/ `plugins-latest` / `kernel-latest` 三方独立 |
+| 通道 | 固定 tag **`app-latest`**：`app-registry.json`（schema 1，含 sha256 与 `minShellHotVersion`）+ `Chassis-<版本>-<平台>-<架构>.zip`（macOS `.app` / Windows 绿色版 zip）。与 `v*`（给人下载的换包通道）/ `plugins-latest` / `kernel-latest` 三方独立 |
 | 角色分工 | 检查 / 下载 / 解压 = 内核侧编排 `internal-store` 命令（`check-app` / `download-app`，复用代理降级 + 域名白名单 + sha256）；**候选包自检 / 台账 / 替换 / 重启 = 壳**（`shell.applyUpdate` 原语 + 脱离壳进程树的 helper） |
 | 检查与提示 | 内核守护：启动 90s 后检查一次，之后每 6h —— **只检查**；托盘菜单第一项**常驻**（无新版「检查更新…」/ 有新版带版本号），点击**打开更新页**（托盘自己不执行更新）；「关于」页另有更新卡片。下载 / 替换 / 重启由用户在更新页或「关于」页确认后触发。`config.autoUpdateCheck`（默认 true，≤0.1.3 旧键 `autoUpdateApp` 兼容）可关；关掉后仍可在「关于」页 / 更新页手动检查 |
 | 候选包自检 | 壳跑 `--hot-probe`：结构（macOS `Contents/MacOS/launcher-shell` + `Info.plist` / Windows `Chassis.exe`）→ **版本与平台自洽**（macOS 校验 plist 版本与二进制自报一致；Windows 校验自检报告的平台同源）→ 自检能跑通。三道全过才写台账 |
@@ -648,7 +654,7 @@ interface AuditRecord {
 | `name` | ✅ | 插件 id；也用于数据目录名 |
 | `title` | ✅ | 展示名 |
 | `version` | ✅ | semver |
-| `apiVersion` | ✅ | M1 固定 `"1"` |
+| `apiVersion` | ✅ | 当前新插件为 `"2"`（逻辑层可执行产物；`"1"` 仅兼容纯 view 插件，见 plugin-spec §3.1 / §11） |
 | `capabilities` | ✅ | 可为空数组（= 纯前端插件，只能用自己的 UI + `ctx.commands`） |
 | `commands[]` | ✅ | 至少 1 条 |
 | `icon` | ❌ | 相对路径 |
@@ -722,6 +728,8 @@ window.parent.postMessage({ __launcher: 1, token, id, method, params }, '*')
 | `ctx.exec.run` | `exec.spawn` | `{ command, args?, timeoutMs? }` | `unknown`（= 脚本 `done(x)` 的 x） |
 | `ctx.notify.show` | `notify.show` | `{ title, body }` | `boolean` |
 | `ctx.screenshot.start` | `screenshot` | — | `boolean` |
+| `ctx.dialog.pickFile` | `dialog.pick` | `{ title?, extensions?, directory? }` | `string \| null` |
+| `ctx.dialog.saveFile` | `dialog.save` | `{ title?, fileName?, extensions?, directory? }` | `string \| null` |
 | `ctx.quicklink.all/add/edit/remove` | `quicklink` | 见 §8.8 | — |
 | `ctx.host.info` | — | — | `{ version, platform, dataRoot, pluginId, command, sid }` |
 | `ctx.log` | — | `{ level, message, data? }` | `void` |
@@ -820,11 +828,11 @@ pnpm build:plugins && pnpm pack:plugins    # 构建全部出厂插件 + 打 zip 
 | 单元 | `history` 排序/淘汰、`search` 去重与合并、清单校验、拼音、token 校验、路径穿越防护 | `scripts/run-ts.mjs`（esbuild → node），无框架 |
 | 契约 | `tests/fixtures/echo-plugin` 覆盖 §8.6 全表 API（含错误码与未授权路径） | node + 真 HTTP listener |
 | 集成 | 装一个真插件（`json-tools`）→ 搜索 → 执行 → 历史落盘 | node 驱动内核（不起壳） |
-| 出厂插件 | `plugins/` 下全部插件加载、命令可见、核心动作可用 | `npm run smoke:first-batch` |
+| 出厂插件 | `plugins/` 下全部插件加载、命令可见、核心动作可用 | `pnpm smoke:first-batch` |
 | 冒烟 | 壳 + 内核真实启动：唤出 → 输入 → 选中 → 执行 → 隐藏 | 手动清单 + 截图存证 |
 | E2E | 插件页行为用 Playwright 直连 `http://127.0.0.1:<port>`（绕过壳，稳定） | Playwright |
 
-**每个里程碑结束必须跑**：`npm run typecheck && npm run test && npm run build`，然后起真实 `.app` 手动点一遍（生产构建的资源路径与 dev 不同，只测 dev 会漏白屏）。
+**每个里程碑结束必须跑**：`cargo test --workspace && pnpm typecheck && pnpm test && pnpm build && pnpm spec-check`（UI 改动附 `pnpm design:check`），然后起真实 `.app` 手动点一遍（生产构建的资源路径与 dev 不同，只测 dev 会漏白屏）。
 
 ---
 
@@ -844,7 +852,7 @@ pnpm build:plugins && pnpm pack:plugins    # 构建全部出厂插件 + 打 zip 
 
 ## 13. 里程碑与验收
 
-> 进度快照见 `README.md` 的「当前状态」。本节保留**计划口径**（交付物与验收标准），不随实现改动。
+> 实现现状与差异见 `docs/architecture.md`。本节保留**计划口径**（交付物与验收标准），不随实现改动。
 > M0–M4 的交付物按当时的实现口径书写（TypeScript 内核）；**M5 起为 Rust 实现**（见 architecture §1）。
 
 ### M0 — 壳 + 启动台 UI（1–1.5 周）

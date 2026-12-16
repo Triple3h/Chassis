@@ -18,11 +18,11 @@ GitHub Action 发版后**自动检查并提示新版本**（托盘常驻「检�
 | App 换包（给人） | `v*` | `Chassis-macos-arm64.zip` | 新机器安装 / 手动换包 |
 | 插件 | `plugins-latest` | `registry.json` + 插件 zip | 「更新」页 → 插件 |
 | 内核 | `kernel-latest` | `kernel-registry.json` + 内核 zip | 「更新」页 → 内核 |
-| **应用（壳）** | **`app-latest`** | **`app-registry.json` + `Chassis-<版本>-macos-<架构>.zip`** | **自动检查 → 托盘「检查更新…」/「关于」页提示 → 「更新」页 → 应用** |
+| **应用（壳）** | **`app-latest`** | **`app-registry.json` + `Chassis-<版本>-<平台>-<架构>.zip`** | **自动检查 → 托盘「检查更新…」/「关于」页提示 → 「更新」页 → 应用** |
 
 > 三条固定 tag 通道（`app-latest` / `kernel-latest` / `plugins-latest`）发布时只保留索引指向的资产，
 > 规则见 [`release-channels.md`](release-channels.md) §5。
-> `internal-store` 下一版起会优先读 npm 的签名索引（npmmirror），失败再回落固定 tag 直链，见 §7。
+> `internal-store` 优先读 npm 的签名索引（npmmirror），失败再回落固定 tag 直链，见 `release-channels.md` §7。
 
 索引（schema 1）与内核那份同形：
 
@@ -61,16 +61,16 @@ Windows 还多一层：**壳退出了 ≠ 目录能动了** —— 壳留下的�
 不是「试一次就判死」：一次失败就回滚 = 更新永远装不上（2026-09-22 真机：数据目录在 C:、安装目录在 D:，
 `swap.log` 里连续两次「无法移动项，因为 D:\Chassis-0.1.9-win-x64 正在被另一进程使用」）。
 
-## 2. 全自动链路
+## 2. 端到端链路
 
 ```
 app-release.yml（CI 双平台：macos = build-all → pack-local-app（**签名**）→ pack-app；windows = pack-win → pack-app --platform windows → 发 app-latest）
         ▼
 内核守护（启动 90s 后 + 每 6h）：问壳版本 → exec.run('internal-store', update, check-app)
         ▼ 有新版
-   download-app（下载 → sha256 → 解压 → 结构校验）
-        ▼ 等窗口收起（最多 120s，给「正在输入」让路）
-   applyShellUpdate → shell.applyUpdate（原语）
+托盘「检查更新…」/「关于」页提示（只检查，不自动下载）
+        ▼ 用户确认后触发
+   download-app（下载 → sha256 → 解压 → 结构校验）→ applyShellUpdate → shell.applyUpdate（原语）
         ▼
 壳：候选包自检（--hot-probe）→ 写台账 pending.json → 生成 helper → 退出（连带停掉内核）
         ▼
@@ -140,8 +140,9 @@ Windows `<安装目录>.chassis-backup`（与安装目录同卷 ⇒ rename 即�
 规则见 [`release-channels.md`](release-channels.md) §2。
 
 ```bash
-pnpm version:set app 0.1.5      # 改版本（自动同步三处位点；内核同号时再 version:set kernel 0.1.5）
-gh workflow run app-release.yml --ref main -f notes="…"     # 或推 app/* tag
+pnpm ship app                   # 日常发版：bump → verify → commit → tag → 推送（自动写 CHANGELOG）
+pnpm version:set app 0.1.5      # 手动改版本（自动同步三处位点；内核同号时再 version:set kernel 0.1.5）
+gh workflow run app-release.yml --ref main -f notes="…"     # 需传自定义 notes / min_shell_hot_version 时走 dispatch，或推 app/* tag
 ```
 
 客户端会在下一次守护轮次（启动 90s 后 / 每 6h）**检查**，新版本在托盘菜单（「检查更新…」→

@@ -26,7 +26,7 @@
 | 系统设置里的名字 | 谁在用 | 不给会怎样 |
 |---|---|---|
 | **辅助功能** | 壳 `primitives/selection.rs`：唤出时读前台选中的文本 | 唤出不带选区，其余照常（可随时在系统设置里补授权） |
-| **屏幕录制** | 内核 `services/primitives.rs` 调 `screencapture`：`screenshot` 能力（TOTP 扫码的前置） | 截图只有壁纸、扫不出码 |
+| **屏幕录制** | 壳 `apps/shell/src/primitives/screenshot.rs` 调 `screencapture`（内核只做能力校验、审计与转发）：`screenshot` 能力（TOTP 扫码的前置） | 截图只有壁纸、扫不出码 |
 | **自动化 / Apple 事件**（弹窗文案：「想控制此 Mac 并访问你的数据」） | `host-manager` 的提权写入：`osascript -e 'do shell script … with administrator privileges'` 把托管区写进 hosts | **只有**「写入托管区」这一个动作失败；读、预览与其它插件都不受影响 |
 | 通知 | `notify` 能力（操作完成提示） | 少提示，不影响功能 |
 | 文件与文件夹（桌面 / 图片等） | TOTP 扫截图目录、文件搜索命中受保护目录 | 对应范围搜不到 |

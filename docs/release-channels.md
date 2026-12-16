@@ -101,7 +101,7 @@ gh workflow run plugins-release.yml --ref main -f plugins="totp" -f min_kernel=0
 
 ## 7. npm / npmmirror 读取路径
 
-三条自更新通道的产物会**额外**发布到 npm，客户端（`internal-store` 下一版起）优先读 npmmirror，
+三条自更新通道的产物会**额外**发布到 npm，客户端（`internal-store`）优先读 npmmirror，
 拿不到再回落自有通道：索引走 GitHub，附件依次试加速代理 → GitHub。GitHub 通道本身不变。
 
 **包布局**（scope = `@triple3h`，token 只授权这个 scope）：

@@ -1,92 +1,54 @@
-# Repository Guidelines
+# Chassis
 
-Chassis is a plugin-based launcher: a Tauri 2 Rust **shell** (system primitives only), a Rust **kernel** (`apps/kernel`, bin `launcher-kernel`, see `docs/architecture.md` §1), and a Vue 3 **launcher UI**. It ships for macOS 11+ and as a Windows portable build.
+跨平台插件化启动台：Tauri 2 Rust 壳（`apps/shell`）+ Rust 内核（`apps/kernel`，bin `launcher-kernel`）+ Vue 3 启动台 UI（`apps/launcher-ui`）+ 出厂插件（`plugins/`），支持 macOS 11+ 与 Windows 10+，运行时零 Node 依赖。
 
-**Three invariants — never merge a change that breaks one:**
+## 核心红线
 
-1. **The kernel has zero capabilities.** Scanning apps, reading files, opening URLs, network — all belong to plugins. A kernel diff must never contain capability words.
-2. **Built-in ≠ embedded.** Factory plugins use the same manifest/capability mechanism as third-party ones and can be disabled or uninstalled (only the `internal-*` management surface is exempt).
-3. **Undeclared capabilities do not exist at runtime.** They are pruned at assembly time, so the plugin-side method is absent rather than rejected.
+- **底座零能力**：内核（`apps/kernel`）diff 中严禁出现任何具体能力词（扫描应用、读写文件、打开网址、连网等全部归属插件）。
+- **出厂自带 ≠ 内核内嵌**：出厂插件走同一套清单与能力机制，可禁用、可卸载（仅 `internal-*` 管理面与 `essential` 基础插件按规范例外）。
+- **能力即权限**：未在清单声明的 `capability` 在装配期直接裁剪（插件侧表现为方法不存在，而非运行时报错）。
+- **运行时零 Node**：内核与所有 `no-view` / `script` 逻辑层命令均编译为独立 Rust 可执行文件。
+- **规范先行（Docs-first）**：实现未规定的行为前，先补对应真源文档再写代码；字段、槽位或 schema 变更时同步刷新文档。
 
-The app has **no Node dependency at runtime**: the kernel and every logical-layer plugin command are Rust executables.
+## 文档路由
 
-## Where things live
-
-| Path | Contents |
+| 改动面 | 必读真源 |
 |---|---|
-| `apps/shell/src/` | Tauri shell: `main.rs` / `lib.rs`, `ipc.rs` (JSON-RPC over stdio), `sidecar.rs`, `update.rs` (self-update), `kernel_swap.rs`, `primitives/*` (window / hotkey / tray / notify / clipboard / opener / dialog) |
-| `apps/kernel/src/` | Kernel: `kernel.rs` (assembly), `api.rs`, `registry.rs`, `pipeline.rs`, `plugin/*`, `search.rs` + `pinyin.rs`, `http/*`, `hot/*`, `services/*`, `link.rs` |
-| `apps/launcher-ui/src/` | Vue UI: `App.vue`, `components/*`, `lib/grid.ts`, `stores/*` |
-| `packages/` | `plugin-manifest` (types + validation), `plugin-api` (view-side SDK), `plugin-sdk-rs` (logical-layer Rust SDK), `plugin-cli` (scaffolding), `ui` (`@launcher/ui` shared kit) |
-| `plugins/*` | 18 built-in plugins; each `dist/` ships `index.html`, `assets/`, `package.json`, plus one executable per `no-view` / `script` command; Rust logic lives in each plugin's crate (`plugins/<id>/Cargo.toml`, sources in the same `src/`) |
-| `tests/{unit,contract,smoke}` | Test suites plus fixtures: `tests/fixtures/echo-plugin` (SDK echo binary) and `tests/fixtures/update-builtin` (fake factory plugins for update tests) |
-| `docs/` | Source of truth — see the index below |
+| 行为规格 / 交互边界 / 里程碑 | [`docs/launcher-requirements.md`](docs/launcher-requirements.md) |
+| 壳 / 内核拓扑 / 协议 / 数据目录 / Windows 更新 | [`docs/architecture.md`](docs/architecture.md)（偏离需求先记 §8） |
+| 插件清单 / 能力表 / 命令形态 / 远程更新契约 | [`docs/plugin-spec.md`](docs/plugin-spec.md) |
+| 写或改插件工程 / 踩坑清单 / 18 个出厂插件 | [`docs/plugin-dev-guide.md`](docs/plugin-dev-guide.md)、[`plugins/README.md`](plugins/README.md) |
+| UI 刻度 / 组件规范 / 动效 / 中性表面 | [`docs/design.md`](docs/design.md)、[`docs/motion.md`](docs/motion.md)（`--cx-*` 令牌见 [`docs/design/chassis-spotlight/DESIGN.md`](docs/design/chassis-spotlight/DESIGN.md)） |
+| 发版 / CI / 版本号 / 自更新 / 签名与 TCC | [`docs/release-channels.md`](docs/release-channels.md)、[`docs/shell-hot-update.md`](docs/shell-hot-update.md)、[`docs/kernel-hot-update.md`](docs/kernel-hot-update.md)、[`docs/permissions.md`](docs/permissions.md) |
 
-**Docs are authoritative; spec-first.** Before implementing unspecified behavior, record the decision in the matching doc (requirements for behavior, plugin-spec for contract, architecture §8 for kernel deviations) and then write the code. Refresh docs whenever slots, fields, or schema change.
+## 构建与验证
 
-- `docs/launcher-requirements.md` — the only requirements source (P1–P7, §13 milestones).
-- `docs/architecture.md` — process topology, module map, HTTP/bridge checks, data layout, Windows update boundaries (§11).
-- `docs/plugin-spec.md` / `docs/plugin-dev-guide.md` — plugin contract / hands-on guide.
-- `docs/permissions.md` — capability model.
-- `docs/shell-hot-update.md` / `docs/kernel-hot-update.md` / `docs/plugin-spec.md` §6.4 — the three update mechanisms; `docs/release-channels.md` — tags, versions, CI and release hygiene.
-- `docs/motion.md` — motion tokens and window show/hide choreography.
-- `docs/design.md` — plugin-page design rules: type/radius/spacing scale, state signals, acceptance checklist (`pnpm design:check`).
+交付前必跑：
 
-## Commands
+```bash
+cargo test --workspace && pnpm typecheck && pnpm test && pnpm build && pnpm spec-check
+```
 
-**Verify before handing off:** `cargo test --workspace && pnpm typecheck && pnpm test && pnpm build && pnpm spec-check`, then launch the packaged `.app` — production resource paths differ from dev.
+按改动面追加：
+- **改 `apps/shell/`**：单独运行 `cargo test --manifest-path apps/shell/Cargo.toml`（`apps/shell` 被根 `Cargo.toml` exclude，`cargo test --workspace` 不会覆盖壳）。
+- **改 UI / 样式**：先读 `docs/design.md` 与 `docs/motion.md`，改动后跑 `pnpm design:check`（[`design/allowlist.json`](design/allowlist.json) 必须保持 0 条）；需要双主题真实截图走查时用 `pnpm design:shots`。
+- **改版本号**：运行 `pnpm version:check`。
+- **局部快速测试**：`pnpm test:unit` / `pnpm test:contract` / `pnpm smoke` / `pnpm smoke:real` / `pnpm smoke:first-batch`（TS harness 会自动构建并拉起真实 `launcher-kernel`）。
+- **联调与真机核验**：`pnpm dev`（数据落 `.dev-data/`）、`pnpm shell:dev`、`pnpm app:local`（大改或发版前须起打包产物 `.app` 实测，生产资源路径不同于 dev server）。
 
-- `pnpm install` — install the workspace.
-- `cargo test --workspace` — kernel + SDK + plugin-logic tests.
-- `pnpm typecheck` — `tsc --noEmit` for every package (Vue packages via `vue-tsc`).
-- `pnpm test` — every `*.test.ts`; scope with `pnpm test:unit` / `test:contract` / `test:smoke`. The harness spawns the real kernel binary and auto-runs `cargo build -p launcher-kernel`.
-- `pnpm build` — release kernel + launcher UI + all 18 built-in plugins (view assets and `target/release/<bin>` copies).
-- `pnpm spec-check` — manifest self-audit (`docs/plugin-spec.md` §13: G1 / N1–N3, artifacts, remote resources).
-- `pnpm ship <kernel|app|plugin <id>>` — one-command release (bump → verify → commit → tag → SSH push); it also writes that channel's `CHANGELOG`, which the publisher turns into update-page notes (`--notes` overrides). Details: `docs/release-channels.md` §1 / §3.
-- `pnpm index:key` — generate the ed25519 index-signing keypair (private key → `INDEX_SIGNING_KEY` secret, public key → internal-store).
-- `pnpm npm:publish -- --channel <app|kernel|plugins> --dir <dir>` — publish that channel to npm (CI runs it after the GitHub Release; `--dry-run` / `--configure-trust` for local checks).
-- `pnpm dev` / `pnpm dev:kernel` / `pnpm dev:ui` — kernel + UI in a browser without the shell; kernel data goes to `.dev-data/`.
-- `npm run shell:dev` — run the real macOS app; `npm run app:local` — package it.
-- `pnpm app:win` (Windows only) — Windows portable zip at `dist-app/Chassis-<version>-win-<arch>.zip`.
-- Windows cross-check from macOS: `cargo check --workspace --exclude launcher-plugin-translate --exclude launcher-plugin-internal-store --target x86_64-pc-windows-msvc`（被排除的两个 crate 依赖 `ring`，其 C 代码在 macOS 主机上交叉不到 MSVC；真 Windows 上无此问题）。The shell also needs a resource compiler for `tauri-build`: point `RC` at a stub whose probe output starts with `OVERVIEW: LLVM Resource Converter` and exits 0. Real Windows builds run in `.github/workflows/build-windows.yml`.
-- Windows binaries are **statically linked against the MSVC runtime** (`.cargo/config.toml` sets `+crt-static` for both msvc targets): the portable zip ships no VC++ redistributable, so a dynamic build fails on a clean machine with「找不到 VCRUNTIME140_1.dll」. `pack-win.mjs` scans the packed `.exe`s and fails the build if the flag stops taking effect — CI machines have the runtime installed, so they cannot catch it.
+## 关键约束
 
-## Release Channels
+- **版本唯一真源**：App 与内核版本只能通过 `pnpm version:set <app|kernel> <version>` 修改根目录 `version.json`，**严禁手改** `tauri.conf.json`、`Cargo.toml`、`Cargo.lock` 中的衍生版本号（漂移会让客户端静默错过更新）。
+- **产物与沙箱**：`no-view` / `script` 命令名必须与 `dist/<name>`（Windows 为 `<name>.exe`）逐字相同；插件只可写宿主注入的 `dataPath`，安装目录只读；严禁明文落盘密钥或口令。
+- **协议通道**：内核 `stdout` 独占 stdio JSON-RPC 2.0，所有运行日志一律输出到 `stderr`。
+- **Windows 编译约束**：`.cargo/config.toml` 的 `+crt-static` 不可移除（`scripts/pack-win.mjs` 会扫描 `.exe` 并拦阻动态链接）。在 macOS 上交叉检查需排除依赖 `ring` 的两个 crate：
+  `cargo check --workspace --exclude launcher-plugin-translate --exclude launcher-plugin-internal-store --target x86_64-pc-windows-msvc`
+  检查壳层时需将环境变量 `RC` 指向一个探针输出以 `OVERVIEW: LLVM Resource Converter` 开头且退出码为 0 的 stub。
+- **发布边界**：CI 忽略 `main` 推送，发版永远是显式动作（日常用 `pnpm ship <kernel|app|plugin <id>>`，详见 [`docs/release-channels.md`](docs/release-channels.md)）。
 
-Four independent tag channels; clients read plain `releases/download/<tag>/...` URLs (no GitHub API, no token). **CI never runs on `main` pushes** (`verify.yml` ignores `main`); dispatch releases build `main`, tag releases build the tag's commit — land the code first, then trigger explicitly.
+## 编码与提交
 
-| Channel | Trigger | Tag |
-|---|---|---|
-| App, manual | tag `v*` → `release.yml` | `v*` (installed by hand) |
-| App, self-update | `gh workflow run app-release.yml --ref main` (or `app/*`) | `app-latest` |
-| Kernel | `gh workflow run kernel-release.yml --ref main` (or `kernel/*`) | `kernel-latest` |
-| Plugins | `gh workflow run plugins-release.yml --ref main [-f plugins="<id>"]` (or `plugins/*`) | `plugins-latest` |
-
-- **Versions** live in the root `version.json` only; `pnpm version:set` / `version:check` keep it in sync. **Never hand-edit the generated fields** — drift makes clients silently miss updates. Plugin versions stay in each plugin's `package.json`; mechanism versions (`SHELL_HOT_VERSION`, `HOT_UPDATE_VERSION`) are separate.
-- Kernel/plugin updates hot-swap without restarting the App; an App release restarts everything and re-deploys the bundled kernel. Publishing is instantly visible to all clients — the only gates are `minHotVersion` / `minShellHotVersion` / `minKernel`.
-- **npm/npmmirror read path**: the three self-update channels also publish to npm (`@triple3h/chassis-*`). Clients read the signed index from `registry.npmmirror.com` first and fall back to the tag channels. Secrets: `NPM_TOKEN` (bootstrap; later replaced by trusted publishing/OIDC) and `INDEX_SIGNING_KEY`. The first npm release of a channel must be a full one (plugins: `plugins/all`). Details: [docs/release-channels.md](docs/release-channels.md) §7.
-- Release hygiene — asset pruning, registry merge on partial plugin releases, App signing: [docs/release-channels.md](docs/release-channels.md).
-
-## Coding Style
-
-**UI changes start by reading `docs/design.md` and `docs/motion.md`; styling changes must keep `pnpm design:check` green for the touched page.**
-
-TypeScript (view layer, UI, tooling): two-space indentation, single quotes, no semicolons, `strict` with `verbatimModuleSyntax` (type-only imports need `import type`). Rust (kernel + plugin logic): `rustfmt` defaults, 4-space indent. No linter or formatter is configured for TS — match the surrounding code and rely on `pnpm typecheck`.
-
-- kebab-case plugin ids (`app-launcher`, `text-diff`); PascalCase Vue components (`ResultGrid.vue`); camelCase modules.
-- `no-view` / `script` command names equal the artifact filename (`dist/<name>`).
-- A kernel diff must never contain capability words — those belong in plugins.
-
-## Testing
-
-Rust tests live beside their modules, plus `apps/kernel/tests/`. TS tests use a dependency-free harness (`tests/helpers/assert.ts`: `test` / `assert` / `assertEqual` / `run`); `tests/helpers/harness.ts` spawns the real kernel (HTTP/SSE + stdio fake shell). Name files `*.test.ts`, write Chinese test titles describing behavior, and place suites in `tests/unit`, `tests/contract` or `tests/smoke` (plugin-internal cases live beside their `core` code). No coverage gate — the gate is the Verify command above.
-
-## Commits & Pull Requests
-
-Commits follow Conventional Commits with a Chinese subject plus an explanatory body: `feat: 启动台结果改为图标网格（分区折叠 / 键盘导航 / 拖拽重排）`, `fix(shell): Windows 应用热更新改轮询重试（目录被占用不再一次判死）`, `chore: 版本升到 0.1.11（app）`.
-
-PRs state the behavior change and rationale, list the commands run (`typecheck` / `test` / `build` / `spec-check`), and attach a screenshot for UI changes.
-
-## Security & Configuration
-
-Runtime data lives in `~/Library/Application Support/Chassis` (macOS) / `%APPDATA%\Chassis` (Windows), overridable with `LAUNCHER_DATA_ROOT`. The pre-rename `Launcher/` directory is adopted once by the shell (macOS only — Windows had no prior release). Plugins may only write under their injected `dataPath`. Kernel protocol output stays on stdout; all logs go to stderr. Never persist secrets in plaintext.
+- **代码风格**：TypeScript 使用 2 空格缩进、单引号、无分号、`strict` + `verbatimModuleSyntax`（纯类型必须写 `import type`），无独立 linter，保持周边风格并用 `pnpm typecheck` 把关；Rust 遵循 `rustfmt`（4 空格）。
+- **命名约定**：插件 id 使用 `kebab-case`，Vue 组件使用 `PascalCase`，TS/JS 模块使用 `camelCase`。
+- **测试组织**：Rust 测试放在模块同文件与 `apps/kernel/tests/`；TS 使用无框架 harness（[`tests/helpers/assert.ts`](tests/helpers/assert.ts)、[`tests/helpers/harness.ts`](tests/helpers/harness.ts)），测试文件命名 `*.test.ts`，使用**中文测试标题**描述行为，按层放入 `tests/{unit,contract,smoke}` 与各插件 `test/` 下。
+- **提交与 PR**：采用 Conventional Commits + 中文主题与说明正文（如 `feat: ...`、`fix(shell): ...`、`chore: 版本升到 app 0.1.24`）；PR 写明行为变更与原因、列出跑过的验证命令，UI 改动附前后截图。
