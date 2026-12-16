@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.16] - 2026-12-16
+
+### Changed
+
+- 插件页保活（keepAlive）：仅 view 命令可声明，离开或隐藏后保留 iframe 与会话，窗口隐藏 2 分钟内再次唤出直接恢复；同步新增 SDK onViewVisibility 与宿主主题同步事件。
+
 ## [0.1.15] - 2026-12-03
 
 ### Changed
