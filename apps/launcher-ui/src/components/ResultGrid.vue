@@ -19,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'hover', index: number): void
+  (e: 'hover', index: number, event: MouseEvent): void
   (e: 'activate', index: number): void
   (e: 'context', index: number, event: MouseEvent): void
   (e: 'toggle', group: string): void
@@ -228,7 +228,7 @@ onUnmounted(() => hideIntro())
               :drop-target="drag?.over?.itemKey === result.itemKey"
               :intro-title="introTitleOf(result, item.row.group)"
               :intro-text="introTextOf(result, item.row.group)"
-              @hover="(index) => !drag?.active && emit('hover', index)"
+              @hover="(index, event) => !drag?.active && emit('hover', index, event)"
               @activate="(index) => !drag?.active && emit('activate', index)"
               @context="(index, event) => emit('context', index, event)"
               @grab="(event) => startDrag(result, event)"

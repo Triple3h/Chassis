@@ -29,6 +29,7 @@ import {
   type ResultGroup,
 } from './lib/grid'
 import { formatKeys, matchChord } from './lib/keys'
+import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
 import { setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
@@ -68,6 +69,15 @@ const scopeHint = ref('')
  * 避免每次唤出都有一圈比内容更亮的蓝环（a11y 的可见焦点在键盘路径上仍然保留）。
  */
 const keyboardNav = ref(false)
+/** 回车时最新一轮搜索还没出结果：先挂起，落地后再执行（避免打开上一轮的选中项） */
+const activatePending = ref(false)
+/** hover 门控：结果在静止指针下重排会补发 mouseenter，坐标没变就不改选中 */
+const hoverGate = createHoverGate()
+/** 正在执行「交棒给外部应用」的结果：隐藏广播到达时播启动动效，而不是普通收起 */
+const launchPending = ref(false)
+/** 启动动效正在播放（模板把 class 挂到 .shell） */
+const launching = ref(false)
+let launchTimer = 0
 /** 进入插件页前的宿主位置：返回时还原（只活在本会话，不落盘） */
 let hostPosition: { x: number; y: number } | null = null
 /**
@@ -140,6 +150,13 @@ function resetToHome(): void {
   ui.setQuery('')
 }
 
+/** 撤掉「下一次隐藏要播启动动效」的标记（成功交棒前它只是临时状态） */
+function clearLaunchPending(): void {
+  if (launchTimer) window.clearTimeout(launchTimer)
+  launchTimer = 0
+  launchPending.value = false
+}
+
 /**
  * 窗口显隐 → 界面相位。**隐藏立刻做，显示要等到「窗口真的能画」了再做。**
  *
@@ -160,10 +177,21 @@ function setWindowVisible(visible: boolean): void {
     cancelFocusRetries()
     revealed.value = false
     keyboardNav.value = false
+    activatePending.value = false
+    // 刚执行完「打开应用 / 文件 / 链接」：这一次收起是交棒，不是被取消
+    if (launchPending.value) {
+      clearLaunchPending()
+      launching.value = true
+    }
     hiddenAtMs = performance.now()
     armExitAck(token)
     return
   }
+  // 重新可见：上一位主人的启动动效、挂起的回车、静止指针的旧坐标都不该跨窗口保留
+  clearLaunchPending()
+  launching.value = false
+  activatePending.value = false
+  hoverGate.reset()
   if (!windowHidden.value) return
   // 离场还在演（多半是热键连按，壳那边也刚撤掉排队中的隐藏）：立刻恢复可见。
   // transition 会从当前值自然反向，视觉上就是「淡出到一半又淡回来」；
@@ -680,6 +708,8 @@ watch(
 watch(
   () => ui.query,
   (value) => {
+    // 回车之后又敲了一个字：那次回车属于旧文本，作废
+    activatePending.value = false
     data.scheduleSearch(value)
     if (ui.inPluginView) return
     if (value.trim()) {
@@ -692,6 +722,17 @@ watch(
     }
     // 清空后保持展开（输入法上屏时不抖动）；空闲 800ms 可再次揭示
     scheduleReveal()
+  },
+)
+
+/** 最新一轮搜索落地后再执行被挂起的回车：打开的一定是最新查询的结果 */
+watch(
+  () => data.searchPending,
+  (pending) => {
+    if (pending || !activatePending.value) return
+    activatePending.value = false
+    if (!ui.expanded || ui.inPluginView) return
+    void activate(ui.selected)
   },
 )
 
@@ -922,7 +963,7 @@ function onKeydown(event: KeyboardEvent): void {
     // 这里不用 matchChord：⇧/⌘ + Enter 要能命中同一分支
     event.preventDefault()
     if (event.shiftKey || event.metaKey || event.ctrlKey) void runSecondary()
-    else void activate(ui.selected)
+    else void activate(ui.selected, true)
     return
   }
   if (ui.expanded && matchChord(event, 'Mod+K')) {
@@ -963,6 +1004,8 @@ function stepwiseEscape(): void {
     setExpanded(false)
     return
   }
+  // Esc 收起：哪怕刚执行过打开动作，这也是「取消」而不是交棒
+  clearLaunchPending()
   void api.hideWindow().catch(() => undefined)
 }
 
@@ -976,13 +1019,24 @@ function openActionsFromKeyboard(): void {
 }
 
 // ── 执行 ─────────────────────────────────────────────────────
-async function activate(index: number): Promise<void> {
+/**
+ * 执行一格结果。
+ * `waitForLatest`：键盘 Enter 专用 —— 最新一轮搜索还没落地（防抖 / 请求 / 重试）时先挂起，
+ * 否则「敲字后立刻回车」会打开上一轮结果里的那一项。点击不等待：用户点的就是眼前这一格。
+ */
+async function activate(index: number, waitForLatest = false): Promise<void> {
+  if (waitForLatest && data.searchPending) {
+    activatePending.value = true
+    return
+  }
   const result = items.value[index]
   if (result) await executeResult(result)
 }
 
 /** 网格点击与搜索行圆钮共用：执行一个结果项并刷新历史 / 固定 */
 async function executeResult(result: RankedResult): Promise<void> {
+  // 已经显式执行了一格：挂起的回车作废，别在结果回来后再开一次
+  activatePending.value = false
   if (result.stale) {
     ui.showToast('该插件已不可用')
     return
@@ -990,8 +1044,26 @@ async function executeResult(result: RankedResult): Promise<void> {
   const item: ResultItem = result.item
   const payload: Parameters<typeof api.exec>[0] = { pluginId: result.pluginId, command: result.command, item }
   if (item.action.type === 'command' && item.action.args !== undefined) payload.args = item.action.args
-  const res = await api.exec(payload)
-  handleResult(res.result)
+  // 打开外部目标（应用 / 文件 / 链接）会把焦点交出去：隐藏广播到达时改播启动动效。
+  // 命令类结果可能只是更新界面（插件页 / toast），不参与。
+  const handsOff = item.action.type === 'open'
+  if (handsOff) {
+    clearLaunchPending()
+    launchPending.value = true
+    // 兜底：目标没抢焦点（隐藏广播不来）时撤掉标记，别让下一次 Esc 误播启动动效
+    launchTimer = window.setTimeout(() => {
+      launchTimer = 0
+      launchPending.value = false
+    }, 1500)
+  }
+  try {
+    const res = await api.exec(payload)
+    if (!res.ok || res.result?.ok === false) clearLaunchPending()
+    handleResult(res.result)
+  } catch (err) {
+    clearLaunchPending()
+    throw err
+  }
   await data.refreshLists()
 }
 
@@ -1113,6 +1185,12 @@ async function openSettings(): Promise<void> {
 }
 
 // ── 结果项操作 ───────────────────────────────────────────────
+/** 网格 hover：只有指针真的移动过才改选中（结果在光标下重排会补发 mouseenter） */
+function onGridHover(index: number, event: MouseEvent): void {
+  if (!hoverGate.accept(event.clientX, event.clientY)) return
+  ui.selected = index
+}
+
 function onContext(index: number, event: MouseEvent): void {
   ui.selected = index
   ui.actionsAnchor = { x: event.clientX, y: event.clientY }
@@ -1263,7 +1341,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
 <template>
   <div
     class="shell"
-    :class="{ 'is-window-hidden': windowHidden, 'is-collapsed': isCollapsed }"
+    :class="{ 'is-window-hidden': windowHidden, 'is-collapsed': isCollapsed, 'is-launching': launching }"
     @mousedown="onPanelMouseDown"
   >
     <!-- 顶缘拖拽热区：插件页按住搬窗口（宿主搜索态固定在屏幕中间，不参与） -->
@@ -1320,7 +1398,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
               :viewport-height="viewportHeight"
               :pin-draggable="pinDraggable"
               :plugin-descriptions="pluginDescriptions"
-              @hover="(index) => (ui.selected = index)"
+              @hover="onGridHover"
               @activate="activate"
               @context="onContext"
               @toggle="onToggleGroup"

@@ -32,7 +32,7 @@ interface IntroPayload {
 }
 
 const emit = defineEmits<{
-  (e: 'hover', index: number): void
+  (e: 'hover', index: number, event: MouseEvent): void
   (e: 'activate', index: number): void
   (e: 'context', index: number, event: MouseEvent): void
   (e: 'grab', event: MouseEvent): void
@@ -41,7 +41,7 @@ const emit = defineEmits<{
 }>()
 
 function onEnter(event: MouseEvent): void {
-  emit('hover', props.index)
+  emit('hover', props.index, event)
   const text = props.introText?.trim()
   if (!text) return
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()

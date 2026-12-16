@@ -13,12 +13,20 @@ export const useDataStore = defineStore('data', () => {
   const recent = ref<HistoryItem[]>([])
   const response = ref<SearchResponse | null>(null)
   const searching = ref(false)
+  /** 防抖窗口内（定时器还没触发）：查询还没发出去 */
+  const debouncePending = ref(false)
+  /** 失败重试的等待期：也算「这一轮查询还没出结果」 */
+  const retryPending = ref(false)
   const connected = ref(false)
   const hotkeyIssue = ref<{ accelerator: string; reason?: string } | null>(null)
 
   let searchSeq = 0
   let debounceTimer: number | null = null
+  let retryTimer: number | null = null
   let lastQuery = ''
+
+  /** 最新一次输入还没有可用的结果（防抖中 / 请求中 / 重试等待中） */
+  const searchPending = computed(() => searching.value || debouncePending.value || retryPending.value)
 
   const results = computed<RankedResult[]>(() => response.value?.groups.best ?? [])
   const pinnedResults = computed<RankedResult[]>(() => response.value?.groups.pinned ?? [])
@@ -55,13 +63,22 @@ export const useDataStore = defineStore('data', () => {
   /** 输入（debounce 80ms，requirements §7.6） */
   function scheduleSearch(query: string): void {
     lastQuery = query
+    debouncePending.value = true
     if (debounceTimer) window.clearTimeout(debounceTimer)
     debounceTimer = window.setTimeout(() => {
+      debounceTimer = null
+      debouncePending.value = false
       void runSearch(lastQuery)
     }, 80)
   }
 
   async function runSearch(query: string, attempt = 0): Promise<void> {
+    // 新的一轮开始了：上一轮排着的重试作废（它等的已经不是最新查询）
+    if (retryTimer) {
+      window.clearTimeout(retryTimer)
+      retryTimer = null
+      retryPending.value = false
+    }
     const seq = ++searchSeq
     searching.value = true
     try {
@@ -73,7 +90,10 @@ export const useDataStore = defineStore('data', () => {
       // 一次性失败留在界面上的就是「query 与 response 不匹配」（空输入却显示上次查询的结果，
       // 表现为空态），而它不会自愈 —— 用户只能自己敲一下输入框。
       if (attempt < 1 && seq === searchSeq) {
-        window.setTimeout(() => {
+        retryPending.value = true
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null
+          retryPending.value = false
           if (seq === searchSeq) void runSearch(query, attempt + 1)
         }, 200)
       }
@@ -111,6 +131,7 @@ export const useDataStore = defineStore('data', () => {
     recent,
     response,
     searching,
+    searchPending,
     connected,
     hotkeyIssue,
     results,
