@@ -4,3 +4,212 @@
 /* Tailwind v4 不会自动跨目录扫描，必须显式声明 */
 @source "../";
 @source "../../../../packages/ui";
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* 顶部总览英雄卡 */
+.store-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--launcher-border);
+  background: var(--launcher-panel-strong);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.store-hero.has-updates {
+  border-color: color-mix(in srgb, var(--launcher-accent) 36%, var(--launcher-border));
+  background: color-mix(in srgb, var(--launcher-accent) 6%, var(--launcher-panel-strong));
+}
+
+.store-emblem {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 1px solid var(--launcher-border);
+  background: var(--launcher-hover);
+  color: var(--launcher-muted);
+}
+
+.store-emblem.is-accent {
+  border-color: color-mix(in srgb, var(--launcher-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--launcher-accent) 14%, transparent);
+  color: var(--launcher-accent);
+}
+
+.store-emblem.is-ok {
+  border-color: color-mix(in srgb, var(--launcher-ok) 28%, transparent);
+  background: color-mix(in srgb, var(--launcher-ok) 12%, transparent);
+  color: var(--launcher-ok);
+}
+
+.store-emblem.is-danger {
+  border-color: color-mix(in srgb, var(--launcher-danger) 28%, transparent);
+  background: color-mix(in srgb, var(--launcher-danger) 12%, transparent);
+  color: var(--launcher-danger);
+}
+
+/* 底座与内核 Bento 卡片 */
+.store-bento-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--launcher-border);
+  background: var(--launcher-panel-strong);
+  transition: border-color 150ms ease;
+}
+
+.store-bento-card.is-updatable {
+  border-color: color-mix(in srgb, var(--launcher-accent) 38%, var(--launcher-border));
+}
+
+.store-card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--launcher-hover);
+  color: var(--launcher-muted);
+}
+
+.store-bento-card.is-updatable .store-card-icon {
+  background: color-mix(in srgb, var(--launcher-accent) 14%, transparent);
+  color: var(--launcher-accent);
+}
+
+/* 插件网格磁贴（紧凑双列，避免大片留白） */
+.store-plugin-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--launcher-border) 75%, transparent);
+  background: color-mix(in srgb, var(--launcher-hover) 32%, transparent);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.store-plugin-tile:hover {
+  background: var(--launcher-hover);
+  border-color: var(--launcher-border);
+}
+
+.store-plugin-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--launcher-panel-strong);
+  border: 1px solid color-mix(in srgb, var(--launcher-border) 80%, transparent);
+  color: var(--launcher-muted);
+}
+
+.store-version-pill {
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--launcher-panel-strong);
+  border: 1px solid color-mix(in srgb, var(--launcher-border) 85%, transparent);
+  color: var(--launcher-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 迷你过滤框 */
+.store-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--launcher-border);
+  background: var(--launcher-panel-strong);
+  color: var(--launcher-muted);
+}
+
+.store-filter input {
+  width: 128px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 12px;
+  color: var(--launcher-fg);
+}
+
+.store-filter input::placeholder {
+  color: var(--launcher-faint);
+}
+
+/* 内联开关（自动后台检查） */
+.store-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.store-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.store-switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--launcher-muted) 32%, transparent);
+  transition: background-color 150ms ease;
+  flex: none;
+}
+
+.store-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--launcher-panel-strong);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--launcher-fg) 22%, transparent);
+  transition: transform 150ms ease;
+}
+
+.store-switch input:checked + .store-switch-track {
+  background: var(--launcher-accent);
+}
+
+.store-switch input:checked + .store-switch-track::after {
+  transform: translateX(14px);
+}
+
+.store-switch input:focus-visible + .store-switch-track {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}

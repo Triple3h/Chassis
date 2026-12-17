@@ -1,8 +1,8 @@
 {
   "name": "internal-store",
-  "title": "底座更新",
+  "title": "更新中心",
   "author": "launcher",
-  "description": "检查并更新出厂插件与内核（更新源固定，下载后校验 sha256，安装不重启 App）",
+  "description": "统一检查并更新应用、内核与出厂插件（下载校验 sha256，内核与插件支持热更新）",
   "version": "0.1.11",
   "windowSize": {
     "width": 1060,
@@ -31,8 +31,8 @@
   "commands": [
     {
       "name": "updates",
-      "title": "更新",
-      "subtitle": "检查出厂插件与内核的新版本",
+      "title": "更新中心",
+      "subtitle": "统一检查应用、内核与出厂插件的新版本",
       "mode": "view",
       "searchable": true,
       "hidden": true,
