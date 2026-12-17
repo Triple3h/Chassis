@@ -2,6 +2,13 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.12] - 2026-12-17
+
+### Changed
+
+- 重构更新中心 Bento 布局并联动内核摘要缓存（含 12 小时自动后台检查开关、应用更新二次确认与三通道并行检查）
+- 主图标与卡片图标接入 Phosphor 与精密陶瓷磁贴语义着色
+
 ## [0.1.10] - 2026-12-03
 
 ### Changed

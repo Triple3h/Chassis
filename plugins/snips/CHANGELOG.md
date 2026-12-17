@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.6] - 2026-12-17
+
+### Changed
+
+- 更新插件与视图图标语义为 `code`，接入 Phosphor 统一图标字典与精密陶瓷磁贴色系
+
 ## [0.1.4] - 2026-12-03
 
 ### Changed

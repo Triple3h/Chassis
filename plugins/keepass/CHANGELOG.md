@@ -2,6 +2,16 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.5] - 2026-12-17
+
+### Added
+
+- 新增分组配色、偏好持久化与条目使用统计
+
+### Changed
+
+- 接入 Phosphor 统一图标字典与精密陶瓷磁贴色系
+
 ## [0.2.4] - 2026-12-16
 
 ### Changed

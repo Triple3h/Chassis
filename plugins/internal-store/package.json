@@ -3,7 +3,7 @@
   "title": "更新中心",
   "author": "launcher",
   "description": "统一检查并更新应用、内核与出厂插件（下载校验 sha256，内核与插件支持热更新）",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "windowSize": {
     "width": 1060,
     "height": 720
