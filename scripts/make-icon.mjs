@@ -1,23 +1,20 @@
 #!/usr/bin/env node
 /**
- * 生成应用图标（矢量源 → 多尺寸 PNG → .icns / .ico）。
+ * 生成 Chassis 品牌应用图标与跨平台托盘图标（矢量源 → 多尺寸 PNG → .icns / .ico）。
  *
  * 为什么要脚本而不是塞一张位图：图标要出现在 16px（Finder 列表）到 1024px（预览）之间，
  * 手工放一张位图在高分屏 / 小尺寸下都会糊。这里用 SVG 作为唯一源，任何尺寸都是重绘。
  *
- * 两个字形：
- *   应用图标 = 「输入框」（玻璃胶囊 + 文字光标 + 上箭头），即"输入即搜、回车即启"
- *   托盘     = 放大镜（18pt 下输入框的内里会糊，放大镜轮廓更清楚）
- *
- * 视觉语言：Liquid Glass —— 深色中性玻璃盘 + 边缘镜面高光 + 内部半透明胶囊。
- * 不依赖彩色光斑；蓝色只作为极淡的环境光，保证浅色 / 深色桌面下都读得清。
+ * 统一品牌基因 · 「精密卡槽 / Modular Bay」：
+ *   应用图标 = 深黑曜石阳极氧化超椭圆底盘 + 精密铣削钛银「C」形机架 + 蓝宝石可热插拔核心模块
+ *   macOS 托盘 = 同源「C 框 + 核心模块」极简纯色剪影（18×18pt Template，不与 Spotlight 放大镜撞车）
+ *   Windows 托盘 = 同源深色微超椭圆徽章（亮/暗任务栏双高对比，白色 C 框 + 钴蓝核心模块）
  *
  * 依赖：rsvg-convert（brew install librsvg）、iconutil（macOS 自带）
- * 用法：npm run icon
+ * 用法：pnpm icon
  * 产物：apps/shell/icons/{icon.svg, icon.png, icon.icns, icon.ico, tray.svg, tray.png, tray-win.svg, tray-win.png}
  *
- * `.ico`：手写封装（PNG-in-ICO，Vista+ 原生支持），不引第三方库 ——
- * 图标链路已经有一个 brew 依赖（rsvg-convert），再加一个 npm 依赖不划算。
+ * `.ico`：手写封装（PNG-in-ICO，Vista+ 原生支持），不引第三方库。
  * **产物必须入库**：CI 上跑不了本脚本（macOS runner 没有 rsvg-convert / iconutil）。
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -30,30 +27,29 @@ const iconsDir = path.join(repoRoot, 'apps', 'shell', 'icons')
 
 // ── 设计常量（改这里即可换配色 / 换比例）─────────────────────────
 const CANVAS = 1024
-const PLATE = 824 // macOS 图稿标准：1024 画布内 824 的圆角方
+const PLATE = 824 // macOS 图稿标准：1024 画布内 824 的连续超椭圆
 const PLATE_OFFSET = (CANVAS - PLATE) / 2
-const PLATE_CENTER = PLATE_OFFSET + PLATE / 2
 const SQUIRCLE_N = 5 // 超椭圆指数：4.5–5 最接近 Apple 的连续圆角
 
-// 中性石板蓝：左上环境光、右下压暗；蓝色只做很淡的冷光，不做彩色渐变球
 const PALETTE = {
-  from: '#2A3850', // 左下：石板蓝
-  mid: '#19222F', // 中段：深石墨
-  to: '#0D121B', // 右上：近黑
-  glow: '#6FA8FF', // 右上冷光（低透明度）
-  shade: '#04070D', // 底部压暗
-  trayFrom: '#5E97FF', // Windows 托盘：浅色任务栏也看得清
-  trayTo: '#2B5CC4',
+  plateFrom: '#222834', // 左上：阳极氧化钛灰
+  plateMid: '#131720', // 中段：深黑曜石
+  plateTo: '#090B10', // 右下：极暗石板
+  ambient: '#0A84FF', // 右中：来自核心模块的克制钴蓝环境反射
+  shade: '#04060A', // 底部压暗
+  bayFill: '#0B0E14', // 内凹精密机舱
+  metalTop: '#FFFFFF', // C 形底盘：冷白高光
+  metalMid: '#D7DFEB', // C 形底盘：拉丝钛银
+  metalBot: '#8A96A8', // C 形底盘：冷灰阴影
+  coreTop: '#70CAFF', // 蓝宝石光学模块：顶部折光
+  coreMid: '#0A84FF', // 蓝宝石光学模块：--cx-accent 主色
+  coreBot: '#0055CC', // 蓝宝石光学模块：深钴底色
+  winBadgeTop: '#212734',
+  winBadgeBot: '#0E1118',
+  winBadgeRim: '#94A3B8',
+  winCoreTop: '#64C2FF',
+  winCoreBot: '#0A84FF',
 }
-
-const MARK = { w: 540, h: 250 } // 玻璃胶囊（宽 53% / 高 24% 图稿）
-
-/**
- * 菜单栏字形：放大镜 —— **刻意与应用图标不同**。
- * 应用图标那个「输入框」在 18pt 下内里的光标/箭头会糊掉，放大镜的轮廓干净得多。
- * 值是以环心为原点的绝对坐标（字形框边长 = to·u + r + stroke）。
- */
-const MAGNIFIER = { r: 142, stroke: 80, from: 140, to: 262, fill: 0.88 }
 
 // ── 超椭圆路径：比 SVG 的 rx 圆弧更接近 macOS 图标的连续圆角 ──────
 function squirclePath(size, n, samples = 72) {
@@ -73,138 +69,132 @@ function squirclePath(size, n, samples = 72) {
   return `M${points.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join('L')}Z`
 }
 
-/** 字形框边长（含描边） */
-function magnifierBox() {
-  const { r, stroke, to } = MAGNIFIER
-  return to * Math.SQRT1_2 + r + stroke
-}
-
-/** 放大镜：环 + 45° 手柄。以**字形框中心**为原点，所以绘制前要把环心挪回去。 */
-function magnifierMarkup({ size, color }) {
-  const u = Math.SQRT1_2
-  const { r, stroke, from, to } = MAGNIFIER
-  const scale = size / magnifierBox()
-  const offset = (to * u - r) / 2 // 字形框中心相对环心的偏移
-  const n = (v) => v.toFixed(1)
-  return `<g transform="scale(${scale.toFixed(5)}) translate(${-offset.toFixed(2)} ${-offset.toFixed(2)})" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round">
-    <circle cx="0" cy="0" r="${r}" />
-    <line x1="${n(from * u)}" y1="${n(from * u)}" x2="${n(to * u)}" y2="${n(to * u)}" />
-  </g>`
-}
-
 function defs(platePath) {
-  return `<defs>
-    <linearGradient id="plate" x1="0.08" y1="0.95" x2="0.82" y2="0.02">
-      <stop offset="0" stop-color="${PALETTE.from}" />
-      <stop offset="0.52" stop-color="${PALETTE.mid}" />
-      <stop offset="1" stop-color="${PALETTE.to}" />
+  return `  <defs>
+    <linearGradient id="plateBg" x1="0.14" y1="0" x2="0.86" y2="1">
+      <stop offset="0" stop-color="${PALETTE.plateFrom}" />
+      <stop offset="0.52" stop-color="${PALETTE.plateMid}" />
+      <stop offset="1" stop-color="${PALETTE.plateTo}" />
     </linearGradient>
-    <radialGradient id="glow" cx="0.82" cy="0.12" r="0.7">
-      <stop offset="0" stop-color="${PALETTE.glow}" stop-opacity="0.34" />
-      <stop offset="1" stop-color="${PALETTE.glow}" stop-opacity="0" />
+    <radialGradient id="ambientGlow" cx="0.72" cy="0.5" r="0.58">
+      <stop offset="0" stop-color="${PALETTE.ambient}" stop-opacity="0.34" />
+      <stop offset="0.55" stop-color="${PALETTE.ambient}" stop-opacity="0.08" />
+      <stop offset="1" stop-color="${PALETTE.ambient}" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="specular" x1="0.08" y1="0" x2="0.82" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.26" />
-      <stop offset="0.42" stop-color="#ffffff" stop-opacity="0.04" />
-      <stop offset="0.44" stop-color="#ffffff" stop-opacity="0" />
-    </linearGradient>
-    <radialGradient id="sheen" cx="0.16" cy="0.02" r="0.7">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.2" />
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+    <radialGradient id="topSheen" cx="0.18" cy="0.04" r="0.65">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="shade" x1="0.5" y1="1" x2="0.5" y2="0.5">
-      <stop offset="0" stop-color="${PALETTE.shade}" stop-opacity="0.46" />
+    <linearGradient id="bottomShade" x1="0.5" y1="1" x2="0.5" y2="0.52">
+      <stop offset="0" stop-color="${PALETTE.shade}" stop-opacity="0.5" />
       <stop offset="1" stop-color="${PALETTE.shade}" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="plateRim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5" />
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.08" />
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.26" />
+    <linearGradient id="plateRim" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.44" />
+      <stop offset="0.36" stop-color="#FFFFFF" stop-opacity="0.08" />
+      <stop offset="0.78" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="1" stop-color="#7EB8FF" stop-opacity="0.24" />
     </linearGradient>
-    <linearGradient id="glassFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.42" />
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.16" />
+    <linearGradient id="chassisMetal" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="${PALETTE.metalTop}" />
+      <stop offset="0.46" stop-color="${PALETTE.metalMid}" />
+      <stop offset="1" stop-color="${PALETTE.metalBot}" />
     </linearGradient>
-    <linearGradient id="glassStroke" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
-      <stop offset="0.52" stop-color="#ffffff" stop-opacity="0.5" />
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.8" />
+    <linearGradient id="coreSapphire" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${PALETTE.coreTop}" />
+      <stop offset="0.46" stop-color="${PALETTE.coreMid}" />
+      <stop offset="1" stop-color="${PALETTE.coreBot}" />
     </linearGradient>
-    <filter id="capsuleShadow" x="-30%" y="-45%" width="160%" height="200%">
-      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#04070D" flood-opacity="0.55" />
+    <linearGradient id="coreSheen" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42" />
+      <stop offset="0.46" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="coreRim" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#9CD7FF" stop-opacity="0.45" />
+    </linearGradient>
+    <filter id="chassisShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="20" stdDeviation="18" flood-color="#000000" flood-opacity="0.62" />
     </filter>
-    <clipPath id="plateClip"><path d="${platePath}" transform="translate(${PLATE_OFFSET} ${PLATE_OFFSET})" /></clipPath>
+    <filter id="coreShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="${PALETTE.ambient}" flood-opacity="0.52" />
+    </filter>
+    <clipPath id="plateClip">
+      <path d="${platePath}" transform="translate(${PLATE_OFFSET} ${PLATE_OFFSET})" />
+    </clipPath>
+    <clipPath id="coreClip">
+      <rect x="524" y="428" width="228" height="168" rx="50" />
+    </clipPath>
   </defs>`
 }
 
 function iconSvg() {
   const d = squirclePath(PLATE, SQUIRCLE_N)
-  const plateRect = `<path d="${d}" transform="translate(${PLATE_OFFSET} ${PLATE_OFFSET})"`
-  const washRect = `<rect x="${PLATE_OFFSET}" y="${PLATE_OFFSET}" width="${PLATE}" height="${PLATE}"`
-  const halfW = MARK.w / 2
-  const halfH = MARK.h / 2
-  const r = halfH
-  const stroke = 18
-  const n = (v) => Number(v).toFixed(1)
+  const bayD = squirclePath(680, SQUIRCLE_N, 56)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS}" height="${CANVAS}" viewBox="0 0 ${CANVAS} ${CANVAS}">
 ${defs(d)}
   <g clip-path="url(#plateClip)">
-    ${plateRect} fill="url(#plate)" />
-    ${washRect} fill="url(#glow)" />
-    ${washRect} fill="url(#sheen)" />
-    ${washRect} fill="url(#specular)" />
-    ${washRect} fill="url(#shade)" />
-    <path d="${d}" transform="translate(${PLATE_OFFSET} ${PLATE_OFFSET})" fill="none" stroke="url(#plateRim)" stroke-width="7" opacity="0.6" />
-  </g>
-  <g transform="translate(${PLATE_CENTER} ${PLATE_CENTER})" filter="url(#capsuleShadow)">
-    <rect x="${n(-halfW)}" y="${n(-halfH)}" width="${MARK.w}" height="${MARK.h}" rx="${n(r)}" fill="url(#glassFill)" stroke="url(#glassStroke)" stroke-width="${stroke}" />
-    <rect x="${n(-halfW + 22)}" y="${n(-halfH + 22)}" width="${MARK.w - 44}" height="${MARK.h - 44}" rx="${n(r - 22)}" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3" />
-    <path d="M ${n(-halfW + 92)} ${n(-halfH + 12)} H ${n(halfW - 156)}" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="8" stroke-linecap="round" />
-    <line x1="-180" y1="-46" x2="-180" y2="46" stroke="#ffffff" stroke-width="22" stroke-linecap="round" />
-    <polyline points="110,30 152,-12 194,30" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
-    <path d="M -142 74 H 96" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="10" stroke-linecap="round" />
+    <rect x="${PLATE_OFFSET}" y="${PLATE_OFFSET}" width="${PLATE}" height="${PLATE}" fill="url(#plateBg)" />
+    <rect x="${PLATE_OFFSET}" y="${PLATE_OFFSET}" width="${PLATE}" height="${PLATE}" fill="url(#ambientGlow)" />
+    <rect x="${PLATE_OFFSET}" y="${PLATE_OFFSET}" width="${PLATE}" height="${PLATE}" fill="url(#topSheen)" />
+    <rect x="${PLATE_OFFSET}" y="${PLATE_OFFSET}" width="${PLATE}" height="${PLATE}" fill="url(#bottomShade)" />
+    <path d="${bayD}" transform="translate(172 172)" fill="${PALETTE.bayFill}" fill-opacity="0.54" stroke="#FFFFFF" stroke-opacity="0.065" stroke-width="4" />
+    <g filter="url(#chassisShadow)">
+      <path d="M 656 364 C 614 304 548 278 480 278 C 350 278 270 372 270 512 C 270 652 350 746 480 746 C 548 746 614 720 656 660" fill="none" stroke="url(#chassisMetal)" stroke-width="94" stroke-linecap="round" />
+    </g>
+    <g filter="url(#coreShadow)">
+      <g clip-path="url(#coreClip)">
+        <rect x="524" y="428" width="228" height="168" rx="50" fill="url(#coreSapphire)" />
+        <rect x="524" y="428" width="228" height="168" rx="50" fill="url(#coreSheen)" />
+      </g>
+      <rect x="524" y="428" width="228" height="168" rx="50" fill="none" stroke="url(#coreRim)" stroke-width="6" />
+    </g>
+    <path d="${d}" transform="translate(${PLATE_OFFSET} ${PLATE_OFFSET})" fill="none" stroke="url(#plateRim)" stroke-width="9" />
   </g>
 </svg>
 `
 }
 
 /**
- * 菜单栏图标：macOS 用模板图（只取 alpha 通道，系统按明暗自动反色），
- * 所以这里只要一个纯色字形 + 透明底，颜色本身不参与显示。
- *
- * 尺寸语义：`tray-icon` 会把整图**高度钳到 18pt**、宽度按比例算。
- * 放大镜是方形，所以成品正好 18×18pt（标准菜单栏尺寸）。
+ * macOS 菜单栏图标：模板图（只取 alpha 通道，系统按明暗自动反色）。
+ * 同源「C 形底盘 + 可插拔核心」双笔几何：18×18pt 下极锐利，且完全区别于 Spotlight 放大镜。
  */
 function traySvg() {
-  const box = magnifierBox()
-  const canvas = box / MAGNIFIER.fill // 字形留 10% 余量
   const side = 36 // @2x 下的 18pt
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="${(-canvas / 2).toFixed(1)} ${(-canvas / 2).toFixed(1)} ${canvas.toFixed(1)} ${canvas.toFixed(1)}">${magnifierMarkup(
-    { size: box, color: '#000000' },
-  )}
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 24 24" fill="none">
+  <path d="M16.9 6.3A7.6 7.6 0 0 0 11.4 4.1C6.8 4.1 3.6 7.4 3.6 12c0 4.6 3.2 7.9 7.8 7.9 2.1 0 4.1-.8 5.5-2.2" stroke="#000000" stroke-width="3.2" stroke-linecap="round" />
+  <rect x="12.6" y="9.1" width="8.0" height="5.8" rx="2.1" fill="#000000" />
 </svg>
 `
   return { svg, width: side, height: side }
 }
 
 /**
- * Windows 托盘图标：同一个放大镜字形，**彩色**。
- *
- * 不能直接用 `tray.png`：那是 macOS 的模板图（只取 alpha，系统按明暗自动反色），
- * Windows 托盘不反色 —— 纯黑字形在深色任务栏上糊成一团，纯白反过来在浅色主题下消失。
- * 用与应用图标同族的蓝→紫渐变，浅色 / 深色任务栏都看得清，字形也与 macOS 菜单栏一致。
+ * Windows 系统托盘图标：同源「精密卡槽」微超椭圆徽章（64×64）。
+ * Windows 托盘不做自动反色，深色钛金底板 + 发丝冷灰描边 + 纯白 C 框 + 钴蓝核心模块，
+ * 在 Windows 10/11 的纯白浅色任务栏与纯黑深色任务栏上都保持极高对比度与辨识度。
  */
 function winTraySvg() {
-  const box = magnifierBox()
-  const canvas = box / MAGNIFIER.fill
-  const side = 64 // Windows 托盘最高用到 32px（200% 缩放），留一档余量
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="${(-canvas / 2).toFixed(1)} ${(-canvas / 2).toFixed(1)} ${canvas.toFixed(1)} ${canvas.toFixed(1)}">
-<defs>
-  <linearGradient id="winTray" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="${PALETTE.trayFrom}" />
-    <stop offset="1" stop-color="${PALETTE.trayTo}" />
-  </linearGradient>
-</defs>${magnifierMarkup({ size: box, color: 'url(#winTray)' })}
+  const side = 64
+  const badgeD = squirclePath(56, SQUIRCLE_N, 32)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="winBadgeBg" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="${PALETTE.winBadgeTop}" />
+      <stop offset="1" stop-color="${PALETTE.winBadgeBot}" />
+    </linearGradient>
+    <linearGradient id="winCore" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${PALETTE.winCoreTop}" />
+      <stop offset="1" stop-color="${PALETTE.winCoreBot}" />
+    </linearGradient>
+  </defs>
+  <path d="${badgeD}" transform="translate(4 4)" fill="url(#winBadgeBg)" stroke="${PALETTE.winBadgeRim}" stroke-opacity="0.52" stroke-width="2" />
+  <g transform="translate(11 11) scale(1.75)">
+    <path d="M16.9 6.3A7.6 7.6 0 0 0 11.4 4.1C6.8 4.1 3.6 7.4 3.6 12c0 4.6 3.2 7.9 7.8 7.9 2.1 0 4.1-.8 5.5-2.2" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round" />
+    <rect x="12.6" y="9.1" width="8.0" height="5.8" rx="2.1" fill="url(#winCore)" />
+  </g>
 </svg>
 `
   return { svg, width: side, height: side }
@@ -269,7 +259,7 @@ execFileSync('iconutil', ['-c', 'icns', iconset, '-o', path.join(iconsDir, 'icon
 fs.rmSync(iconset, { recursive: true, force: true })
 line('✓ icon.icns')
 
-// 3) 壳运行时用的 PNG（tauri.conf 的 icon 列表 + 托盘：macOS 模板图 / Windows 彩色）
+// 3) 壳运行时用的 PNG（tauri.conf 的 icon 列表 + 托盘：macOS 模板图 / Windows 徽章）
 raster(iconSvgPath, path.join(iconsDir, 'icon.png'), 512)
 raster(traySvgPath, path.join(iconsDir, 'tray.png'), tray.width, tray.height)
 raster(winTraySvgPath, path.join(iconsDir, 'tray-win.png'), winTray.width, winTray.height)
@@ -289,7 +279,7 @@ const icoBuffer = packIco(
 )
 fs.writeFileSync(icoPath, icoBuffer)
 line(`✓ icon.ico (${icoSizes.join('/')}，PNG-in-ICO)`)
-line('\n完成。重新打包：npm run app:local')
+line('\n完成。重新打包：pnpm app:local')
 
 /**
  * PNG-in-ICO 封装（ICONDIR + ICONDIRENTRY + 各尺寸 PNG 数据）。

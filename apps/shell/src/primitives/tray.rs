@@ -10,8 +10,8 @@ use tauri::{AppHandle, Manager};
 pub const TRAY_ID: &str = "launcher-tray";
 
 /// 托盘图标：编译进二进制，省掉 dev 与 .app 两种资源路径的差异。
-/// 由 `scripts/make-icon.mjs` 生成（同一个放大镜字形，透明底，平台配色不同）。
-/// macOS 用 `tray.svg` 那版（纯色，模板图）；Windows 用 `tray-win.svg` 那版（彩色）。
+/// 由 `scripts/make-icon.mjs` 生成（Chassis「精密卡槽」同源字形，平台配色不同）。
+/// macOS 用 `tray.svg` 那版（纯色，模板图）；Windows 用 `tray-win.svg` 那版（深色高对比徽章）。
 #[cfg(target_os = "macos")]
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/tray.png");
 #[cfg(not(target_os = "macos"))]
