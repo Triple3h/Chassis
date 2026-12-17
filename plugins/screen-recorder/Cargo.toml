@@ -2,7 +2,7 @@
 name = "launcher-plugin-screen-recorder"
 version = "0.2.0"
 edition = "2021"
-description = "录屏助手（screen-recorder）逻辑层：macOS 驱 screencapture、Windows 驱 ffmpeg(gdigrab) 录制 / 截图，管理录制进程与产物"
+description = "录屏助手（screen-recorder）逻辑层：macOS 驱原生 ScreenCaptureKit 引擎（降级 screencapture）、Windows 驱 ffmpeg(gdigrab) 录制 / 截图 / 裁剪转 GIF"
 license = "MIT"
 publish = false
 
@@ -32,6 +32,9 @@ path = "src/bin/rec_permission.rs"
 [[bin]]
 name = "rec-list"
 path = "src/bin/rec_list.rs"
+[[bin]]
+name = "rec-export"
+path = "src/bin/rec_export.rs"
 
 [dependencies]
 launcher-plugin-sdk = { path = "../../packages/plugin-sdk-rs" }

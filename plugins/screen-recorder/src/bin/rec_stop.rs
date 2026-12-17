@@ -27,7 +27,7 @@ fn dispatch(ctx: &Context) -> Result<()> {
 
     let outcome = rec::backend::stop(&state, ctx.data_path());
     let info = rec::file_info(&state.path_buf());
-    let duration_ms = state.elapsed_ms();
+    let duration_ms = state.active_ms();
     let ok = !outcome.still_alive && info.is_some();
     let error = match (outcome.error, info.is_some()) {
         (Some(error), _) => Some(error),

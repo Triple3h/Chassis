@@ -234,14 +234,16 @@ interface SettingDecl {
    - `app-launcher`：macOS = `.app` bundle 扫描；Windows = 开始菜单 / 桌面快捷方式 + 注册表 `App Paths`；
    - `host-manager`：macOS = `osascript` + POSIX ACL；Windows = UAC + `icacls`（免授权写入的等价物）；
    - `screen-recorder`：`platforms: ["macos", "windows"]`，两端后端二选一（编译期决定，见 `src/macos.rs` /
-     `src/windows.rs`）：录制 macOS = 系统 `screencapture -v`、Windows = `ffmpeg -f gdigrab`（运行时探测，
-     未装则 `DEPENDENCY_MISSING` + 引导，截图不依赖它）；停止 macOS = 给录制进程发 SIGINT、
-     Windows = 停止文件通知一个持有 ffmpeg stdin 的录制子进程（`rec-start --worker`）；
-     差异（点击高亮 / 窗口录制 / 委托系统截图工具）由 `rec-permission` 回的 `features` 矩阵交给 UI 呈现，
-     **命令与字段两端完全一致**；
-   - `screen-recorder` 的暂停同理：macOS = `SIGSTOP` 冻住 `screencapture`（画面停在最后一帧，
-     暂停段会留在产物里）、Windows = 挂起 ffmpeg 的线程（暂停段不进视频）；两端**计时口径一致**
-     （托盘与面板显示的都是 `activeMs` = 有效录制时长），差异在界面上如实说明。
+     `src/windows.rs`）：
+     - macOS（12.3+）：随插件编译独立原生 Swift 引擎 `dist/rec-engine`（ScreenCaptureKit + AVAssetWriter +
+       AppKit 透明浮层），支持全屏 / 区域 / 窗口录制（30/60/120fps，MP4 / GIF）、macOS 13+ 系统音频与麦克风
+       实时混音、原生选区/窗口吸附框选 + 倒计时 + 录制外框与悬浮控制条（HUD，通过 `SCContentFilter` 排除
+       不入画面）、点击涟漪高亮、基于 `CMTime` 偏移的**真·无缝暂停/继续**（无冻结帧、产物时长 = 有效录制时长），
+       以及 `rec-export` 轻量预览缩略图、无损裁剪与 GIF 导出；macOS < 12.3 或引擎缺失时自动降级回系统 `screencapture -v`。
+     - Windows：沿用 `ffmpeg -f gdigrab`（运行时探测，未装则 `DEPENDENCY_MISSING` + 引导，截图走原生 GDI 不依赖它），
+       停止靠停止文件通知录制子进程（`rec-start --worker`），暂停挂起 ffmpeg 线程（暂停段不进视频），并可在检测到
+       ffmpeg 时支持 `rec-export` 裁剪与 GIF 导出。
+     - 平台能力差异由 `rec-permission` 回报的 `features` 矩阵驱动 UI 呈现，**命令、状态文件与托盘 `session` 契约两端一致**。
 
 **执行时机与不匹配时的处理**（两处，语义不同）：
 

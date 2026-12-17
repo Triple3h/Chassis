@@ -30,6 +30,10 @@ pub const STATE_FILE: &str = "recording.json";
 pub const LOG_FILE: &str = "rec-last.log";
 /// 停止请求文件（Windows 停止协议：`rec-stop` 建、录制 worker 消费）
 pub const STOP_FILE: &str = "stop.request";
+/// 原生引擎控制文件（macOS `rec-engine` 消费：pause / resume / toggle / stop / toggle-mic）
+pub const CONTROL_FILE: &str = "control.json";
+/// 原生引擎收尾结果文件（`rec-engine` 退出前原子写，供 `rec-stop` / `rec-status` 读取精确产物与错误）
+pub const LAST_RESULT_FILE: &str = "last-result.json";
 
 // ── 平台后端分派 ─────────────────────────────────────────────────────
 //
@@ -53,20 +57,59 @@ pub use windows as backend;
 // ── 入参 ─────────────────────────────────────────────────────────────
 
 /// 录制方式：`full` / `region` / `window`
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordOptions {
     pub mode: String,
     pub delay_sec: u64,
     /// 最长时长（秒）；`None` = 不限时
     pub seconds: Option<u64>,
+    /// 麦克风音频
     pub audio: bool,
+    /// 系统音频内录（macOS 13+ ScreenCaptureKit 支持）
+    pub system_audio: bool,
     pub clicks: bool,
-    /// 录进鼠标指针（macOS 只支持非交互模式；交互式下后端会丢掉它）
+    /// 录进鼠标指针
     pub cursor: bool,
+    /// 目标帧率（30 / 60 / 120）
+    pub fps: u32,
+    /// 输出格式（"mp4" | "gif"）
+    pub format: String,
+    /// 是否显示录制悬浮控制条与区域外框（默认 true）
+    pub hud: bool,
     pub dir: Option<String>,
     pub file_name: Option<String>,
 }
+
+impl Default for RecordOptions {
+    fn default() -> Self {
+        Self {
+            mode: "full".to_string(),
+            delay_sec: 0,
+            seconds: None,
+            audio: false,
+            system_audio: false,
+            clicks: false,
+            cursor: true,
+            fps: default_fps(),
+            format: "mp4".to_string(),
+            hud: true,
+            dir: None,
+            file_name: None,
+        }
+    }
+}
+
+pub fn default_fps() -> u32 {
+    if cfg!(target_os = "macos") {
+        60
+    } else {
+        30
+    }
+}
+
+pub const RECORD_FORMATS: [&str; 2] = ["mp4", "gif"];
+pub const ALLOWED_FPS: [u32; 3] = [30, 60, 120];
 
 /// 暂停 / 继续的动作（`rec-pause` 的入参 `action`）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,12 +143,16 @@ pub const SHOT_MODES: [&str; 4] = ["full", "region", "window", "clipboard"];
 /// 延迟封顶：60s（面板只给到 10s，留余量给脚本调用）
 pub const MAX_DELAY_SEC: u64 = 60;
 
-/// 录制产物的容器：macOS `screencapture` 只出 mov，Windows ffmpeg 出 mp4
+/// 录制产物的容器：按格式与当前后端决定（GIF = gif；SCK / ffmpeg = mp4；老 macOS screencapture = mov）
 pub fn video_extension() -> &'static str {
-    if cfg!(windows) {
-        "mp4"
+    backend::default_video_extension()
+}
+
+pub fn video_extension_for(format: &str) -> &'static str {
+    if format == "gif" {
+        "gif"
     } else {
-        "mov"
+        video_extension()
     }
 }
 
@@ -116,9 +163,11 @@ pub fn video_extension() -> &'static str {
 pub struct Features {
     /// 能录麦克风
     pub audio: bool,
+    /// 能录系统声音（macOS 13+ ScreenCaptureKit）
+    pub system_audio: bool,
     /// 能高亮鼠标点击
     pub clicks: bool,
-    /// 能把鼠标指针录进视频（非交互模式）
+    /// 能把鼠标指针录进视频
     pub cursor: bool,
     /// 能按窗口录
     pub window_recording: bool,
@@ -128,6 +177,16 @@ pub struct Features {
     pub delegated_shot: bool,
     /// 交互式录制也吃「延迟」这个设置
     pub delay_in_interactive: bool,
+    /// 可选帧率列表
+    pub fps_options: Vec<u32>,
+    /// 支持直接录制 / 导出 GIF
+    pub gif_export: bool,
+    /// 支持轻量视频裁剪
+    pub trim_export: bool,
+    /// 支持录制中悬浮控制条与区域外框
+    pub floating_hud: bool,
+    /// 暂停是否为无缝真暂停（暂停段不留冻结帧）
+    pub true_pause: bool,
     /// 平台注意事项（面板直接展示）
     pub notes: Vec<String>,
 }
@@ -139,13 +198,21 @@ pub fn features() -> Features {
 impl RecordOptions {
     pub fn from_args(args: &serde_json::Value) -> Self {
         let mode = args.get("mode").and_then(serde_json::Value::as_str).unwrap_or("full");
+        let raw_fps = args.get("fps").and_then(serde_json::Value::as_u64).map(|v| v as u32);
+        let fps = raw_fps.filter(|v| ALLOWED_FPS.contains(v)).unwrap_or_else(default_fps);
+        let raw_format = args.get("format").and_then(serde_json::Value::as_str).unwrap_or("mp4");
+        let format = if RECORD_FORMATS.contains(&raw_format) { raw_format } else { "mp4" };
         Self {
             mode: if RECORD_MODES.contains(&mode) { mode.to_string() } else { "full".to_string() },
             delay_sec: args.get("delaySec").and_then(serde_json::Value::as_u64).unwrap_or(0).min(MAX_DELAY_SEC),
             seconds: args.get("seconds").and_then(serde_json::Value::as_u64).filter(|value| *value > 0),
             audio: args.get("audio").and_then(serde_json::Value::as_bool).unwrap_or(false),
+            system_audio: args.get("systemAudio").and_then(serde_json::Value::as_bool).unwrap_or(false),
             clicks: args.get("clicks").and_then(serde_json::Value::as_bool).unwrap_or(false),
-            cursor: args.get("cursor").and_then(serde_json::Value::as_bool).unwrap_or(false),
+            cursor: args.get("cursor").and_then(serde_json::Value::as_bool).unwrap_or(true),
+            fps,
+            format: format.to_string(),
+            hud: args.get("hud").and_then(serde_json::Value::as_bool).unwrap_or(true),
             dir: args.get("dir").and_then(serde_json::Value::as_str).map(str::to_string),
             file_name: args.get("fileName").and_then(serde_json::Value::as_str).map(str::to_string),
         }
@@ -163,6 +230,7 @@ pub struct ShotOptions {
     pub mode: String,
     pub delay_sec: u64,
     pub cursor: bool,
+    pub copy_to_clipboard: bool,
     pub dir: Option<String>,
 }
 
@@ -174,6 +242,7 @@ impl ShotOptions {
             delay_sec: args.get("delaySec").and_then(serde_json::Value::as_u64).unwrap_or(0).min(MAX_DELAY_SEC),
             // 截图默认带光标：教程 / 反馈截图里常用
             cursor: args.get("cursor").and_then(serde_json::Value::as_bool).unwrap_or(true),
+            copy_to_clipboard: args.get("copyToClipboard").and_then(serde_json::Value::as_bool).unwrap_or(false),
             dir: args.get("dir").and_then(serde_json::Value::as_str).map(str::to_string),
         }
     }
@@ -183,18 +252,74 @@ impl ShotOptions {
     }
 }
 
+/// 导出 / 预览入参（`rec-export`）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOptions {
+    pub action: String, // "probe" | "trim" | "gif"
+    pub input_path: String,
+    pub output_path: Option<String>,
+    pub start_sec: Option<f64>,
+    pub end_sec: Option<f64>,
+    pub fps: Option<u32>,
+    pub max_width: Option<u32>,
+}
+
+impl ExportOptions {
+    pub fn from_args(args: &serde_json::Value) -> Result<Self, String> {
+        let action = args.get("action").and_then(serde_json::Value::as_str).unwrap_or("probe");
+        if !matches!(action, "probe" | "trim" | "gif") {
+            return Err(format!("不支持的导出动作：{action}"));
+        }
+        let input_path = args
+            .get("inputPath")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "缺少 inputPath 参数".to_string())?
+            .to_string();
+        let output_path = args
+            .get("outputPath")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let start_sec = args.get("startSec").and_then(serde_json::Value::as_f64).map(|v| v.max(0.0));
+        let end_sec = args.get("endSec").and_then(serde_json::Value::as_f64).filter(|v| *v > 0.0);
+        let fps = args.get("fps").and_then(serde_json::Value::as_u64).map(|v| (v as u32).clamp(5, 24));
+        let max_width = args.get("maxWidth").and_then(serde_json::Value::as_u64).map(|v| (v as u32).clamp(240, 1920));
+        Ok(Self { action: action.to_string(), input_path, output_path, start_sec, end_sec, fps, max_width })
+    }
+
+    /// 为 trim / gif 自动推导不覆盖原文件的输出路径（放在原视频同目录）
+    pub fn resolved_output_path(&self) -> PathBuf {
+        if let Some(ref explicit) = self.output_path {
+            return PathBuf::from(explicit);
+        }
+        let src = Path::new(&self.input_path);
+        let parent = src.parent().unwrap_or_else(|| Path::new("."));
+        let stem = src.file_stem().and_then(|s| s.to_str()).unwrap_or("录屏");
+        let stamp = chrono::Local::now().format("%H%M%S");
+        if self.action == "gif" {
+            parent.join(format!("{stem}-{stamp}.gif"))
+        } else {
+            parent.join(format!("{stem}-裁剪-{stamp}.mp4"))
+        }
+    }
+}
+
 // ── 状态文件 ─────────────────────────────────────────────────────────
 
 /// 一段录制的状态：写盘后即使在别的脚本进程里也能读到同一段录制
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingState {
-    /// 录制进程（macOS = screencapture；Windows = ffmpeg）
+    /// 录制进程（macOS = rec-engine 或 screencapture；Windows = ffmpeg）
     pub pid: i32,
     /// Windows：持有 ffmpeg stdin 的录制 worker
     #[serde(default)]
     pub worker_pid: Option<i32>,
-    /// 后端标识（"screencapture" / "ffmpeg"），停止前用它挑身份校验口径
+    /// 后端标识（"screencapturekit" / "screencapture" / "ffmpeg"），停止前用它挑身份校验口径
     #[serde(default)]
     pub backend: String,
     pub path: String,
@@ -204,7 +329,18 @@ pub struct RecordingState {
     #[serde(default)]
     pub seconds: Option<u64>,
     pub audio: bool,
+    #[serde(default)]
+    pub system_audio: bool,
     pub clicks: bool,
+    #[serde(default)]
+    pub fps: u32,
+    #[serde(default)]
+    pub format: String,
+    /// 当前阶段："picking" | "countdown" | "recording" | "paused" | "finalizing"
+    #[serde(default)]
+    pub phase: String,
+    #[serde(default)]
+    pub mic_muted: bool,
     /// 这次暂停的起点（毫秒时间戳）；`None` = 正在录
     #[serde(default)]
     pub paused_at: Option<u64>,
@@ -250,6 +386,19 @@ impl RecordingState {
     pub fn recording_alive(&self) -> bool {
         pid_alive(self.pid) && backend::is_recorder_process(self.pid)
     }
+
+    /// 托盘会话状态词（内核不认识「录屏」，由插件自报）
+    pub fn tray_state_label(&self) -> &'static str {
+        if self.paused() || self.phase == "paused" {
+            return "已暂停";
+        }
+        match self.phase.as_str() {
+            "picking" => "选区中",
+            "countdown" => "倒计时",
+            "finalizing" => "导出中",
+            _ => "录制中",
+        }
+    }
 }
 
 pub fn state_path(data_path: &Path) -> PathBuf {
@@ -275,18 +424,34 @@ pub fn clear_state(data_path: &Path) {
     let _ = std::fs::remove_file(state_path(data_path));
 }
 
-/// 暂停 / 继续当前录制：平台动作（macOS 停进程 / Windows 交 worker）→ 记账写盘。
+/// 暂停 / 继续当前录制：平台动作（macOS 通知原生引擎或冻老进程 / Windows 交 worker）→ 记账写盘。
 /// 返回切完的新状态；进程已经不在或身份不符时给一句能看懂的原因。
 pub fn set_paused(state: &RecordingState, data_path: &Path, target: bool) -> Result<RecordingState, String> {
     if target == state.paused() {
         return Ok(state.clone());
     }
-    backend::apply_pause(state, target)?;
+    backend::apply_pause(state, data_path, target)?;
     let mut next = state.clone();
     next.mark_pause(target);
-    // Windows 后端靠状态文件里的 `pausedAt` 驱动 worker 冻结 ffmpeg，写盘就是发号施令
+    next.phase = if target { "paused".to_string() } else { "recording".to_string() };
     write_state(data_path, &next).map_err(|err| format!("写录制状态失败：{err}"))?;
     Ok(next)
+}
+
+pub fn control_path(data_path: &Path) -> PathBuf {
+    data_path.join(CONTROL_FILE)
+}
+
+pub fn last_result_path(data_path: &Path) -> PathBuf {
+    data_path.join(LAST_RESULT_FILE)
+}
+
+pub fn write_control_action(data_path: &Path, action: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(data_path)?;
+    let text = serde_json::json!({ "action": action }).to_string();
+    let tmp = data_path.join(format!("{CONTROL_FILE}.tmp"));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, control_path(data_path))
 }
 
 // ── 停止协议（Windows 用；macOS 走信号，但保留同名接口方便读代码）────
@@ -418,12 +583,12 @@ pub fn list_recent(dir: &Path, extensions: &[&str], limit: usize) -> Vec<RecentF
     files
 }
 
-/// 视频 / 图片产物的扩展名（两端统一的收网口径）
+/// 视频 / 图片产物的扩展名（两端统一的收网口径；录制的 GIF 归入视频侧便于查找）
 pub fn extensions_for(kind: &str) -> &'static [&'static str] {
     if kind == "image" {
         &["png", "jpg", "jpeg"]
     } else {
-        &["mov", "mp4", "mkv"]
+        &["mp4", "mov", "gif", "mkv"]
     }
 }
 
@@ -479,6 +644,70 @@ pub mod ffmpeg {
         pub fn region(width: u32, height: u32, x: i32, y: i32) -> Self {
             Self { width, height, x, y, fps: 30 }
         }
+
+        pub fn with_fps(mut self, fps: u32) -> Self {
+            self.fps = fps.clamp(15, 60);
+            self
+        }
+    }
+
+    /// ffmpeg 裁剪命令行（无损流拷贝，毫秒级）
+    pub fn trim_args(input: &Path, output: &Path, start_sec: f64, end_sec: Option<f64>) -> Vec<String> {
+        let mut args = vec![
+            "-y".into(),
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-ss".into(),
+            format!("{start_sec:.3}"),
+            "-i".into(),
+            input.to_string_lossy().to_string(),
+        ];
+        if let Some(end) = end_sec {
+            let dur = (end - start_sec).max(0.1);
+            args.push("-t".into());
+            args.push(format!("{dur:.3}"));
+        }
+        args.push("-c".into());
+        args.push("copy".into());
+        args.push("-movflags".into());
+        args.push("+faststart".into());
+        args.push(output.to_string_lossy().to_string());
+        args
+    }
+
+    /// ffmpeg 高质量调色板 GIF 导出命令行
+    pub fn gif_args(
+        input: &Path,
+        output: &Path,
+        start_sec: f64,
+        end_sec: Option<f64>,
+        fps: u32,
+        max_width: u32,
+    ) -> Vec<String> {
+        let mut args = vec![
+            "-y".into(),
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-ss".into(),
+            format!("{start_sec:.3}"),
+        ];
+        if let Some(end) = end_sec {
+            let dur = (end - start_sec).max(0.1);
+            args.push("-t".into());
+            args.push(format!("{dur:.3}"));
+        }
+        args.push("-i".into());
+        args.push(input.to_string_lossy().to_string());
+        args.push("-vf".into());
+        args.push(format!(
+            "fps={fps},scale='min({max_width},iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"
+        ));
+        args.push("-loop".into());
+        args.push("0".into());
+        args.push(output.to_string_lossy().to_string());
+        args
     }
 
     /// `ffmpeg -list_devices true -f dshow -i dummy` 的 stderr → 音频设备名清单。
@@ -641,7 +870,12 @@ mod tests {
             interactive: false,
             seconds: None,
             audio: true,
+            system_audio: true,
             clicks: false,
+            fps: 60,
+            format: "mp4".to_string(),
+            phase: "recording".to_string(),
+            mic_muted: false,
             paused_at: Some(1_788_000_005_000),
             paused_total_ms: 1_000,
         };
@@ -672,7 +906,12 @@ mod tests {
             interactive: false,
             seconds: None,
             audio: false,
+            system_audio: false,
             clicks: false,
+            fps: 60,
+            format: "mp4".to_string(),
+            phase: "recording".to_string(),
+            mic_muted: false,
             paused_at: None,
             paused_total_ms: 0,
         };
@@ -707,7 +946,12 @@ mod tests {
             interactive: false,
             seconds: None,
             audio: false,
+            system_audio: false,
             clicks: false,
+            fps: 60,
+            format: "mp4".to_string(),
+            phase: "recording".to_string(),
+            mic_muted: false,
             paused_at: None,
             paused_total_ms: 0,
         };
@@ -811,6 +1055,65 @@ mod tests {
     }
 
     #[test]
+    fn options_from_args_sanitize_fps_format_and_audio() {
+        let opts = RecordOptions::from_args(&serde_json::json!({
+            "mode": "window",
+            "fps": 120,
+            "format": "gif",
+            "systemAudio": true,
+            "hud": false
+        }));
+        assert_eq!(opts.mode, "window");
+        assert_eq!(opts.fps, 120);
+        assert_eq!(opts.format, "gif");
+        assert!(opts.system_audio);
+        assert!(!opts.hud);
+
+        let bad = RecordOptions::from_args(&serde_json::json!({
+            "fps": 999,
+            "format": "avi"
+        }));
+        assert_eq!(bad.fps, default_fps(), "非法帧率回落默认值");
+        assert_eq!(bad.format, "mp4", "非法格式回落 mp4");
+    }
+
+    #[test]
+    fn export_options_validate_and_derive_output_paths() {
+        assert!(ExportOptions::from_args(&serde_json::json!({ "action": "boom", "inputPath": "/a.mp4" })).is_err());
+        assert!(ExportOptions::from_args(&serde_json::json!({ "action": "trim" })).is_err());
+
+        let trim = ExportOptions::from_args(&serde_json::json!({
+            "action": "trim",
+            "inputPath": "/tmp/demo.mp4",
+            "startSec": 1.5,
+            "endSec": 8.0
+        }))
+        .unwrap();
+        let out = trim.resolved_output_path();
+        assert!(out.to_string_lossy().starts_with("/tmp/demo-裁剪-"));
+        assert!(out.to_string_lossy().ends_with(".mp4"));
+
+        let gif = ExportOptions::from_args(&serde_json::json!({
+            "action": "gif",
+            "inputPath": "/tmp/demo.mp4",
+            "fps": 99,
+            "maxWidth": 5000
+        }))
+        .unwrap();
+        assert_eq!(gif.fps, Some(24), "GIF 帧率上限 24");
+        assert_eq!(gif.max_width, Some(1920), "GIF 宽度上限 1920");
+        assert!(gif.resolved_output_path().to_string_lossy().ends_with(".gif"));
+    }
+
+    #[test]
+    fn extensions_for_video_include_mp4_mov_and_gif() {
+        let exts = extensions_for("video");
+        assert!(exts.contains(&"mp4"));
+        assert!(exts.contains(&"mov"));
+        assert!(exts.contains(&"gif"));
+    }
+
+    #[test]
     fn pid_helpers_are_conservative() {
         assert!(!pid_alive(-1));
         assert!(!pid_alive(0));
@@ -882,6 +1185,23 @@ mod ffmpeg_tests {
     #[test]
     fn parse_audio_devices_is_empty_without_a_section() {
         assert!(parse_audio_devices("[dshow @ 0x1] \"USB Camera\" (video)").is_empty());
+    }
+
+    #[test]
+    fn trim_and_gif_args_build_expected_ffmpeg_flags() {
+        let trim = trim_args(Path::new("in.mp4"), Path::new("out.mp4"), 2.5, Some(7.5));
+        let joined = trim.join(" ");
+        assert!(joined.contains("-ss 2.500"));
+        assert!(joined.contains("-t 5.000"));
+        assert!(joined.contains("-c copy"));
+        assert_eq!(trim.last().map(String::as_str), Some("out.mp4"));
+
+        let gif = gif_args(Path::new("in.mp4"), Path::new("out.gif"), 1.0, Some(4.0), 12, 960);
+        let gif_joined = gif.join(" ");
+        assert!(gif_joined.contains("fps=12"));
+        assert!(gif_joined.contains("min(960,iw)"));
+        assert!(gif_joined.contains("palettegen"));
+        assert_eq!(gif.last().map(String::as_str), Some("out.gif"));
     }
 
     fn options_full() -> RecordOptions {

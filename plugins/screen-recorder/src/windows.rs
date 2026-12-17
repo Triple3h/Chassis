@@ -82,6 +82,10 @@ pub fn backend_name() -> &'static str {
     BACKEND
 }
 
+pub fn default_video_extension() -> &'static str {
+    "mp4"
+}
+
 /// 依赖就绪度：Windows 端录制依赖 ffmpeg（截图不依赖，走原生 GDI）
 pub fn readiness() -> (bool, String) {
     if detect_ffmpeg().is_some() {
@@ -94,14 +98,21 @@ pub fn readiness() -> (bool, String) {
 }
 
 pub fn features() -> crate::Features {
+    let has_ffmpeg = detect_ffmpeg().is_some();
     crate::Features {
         audio: true,
+        system_audio: false,
         clicks: false,  // 要低级鼠标钩子，暂未实现
         cursor: false,  // gdigrab 默认不录光标
         window_recording: false,
         region_pick: true,
         delegated_shot: true,
         delay_in_interactive: true,
+        fps_options: vec![30, 60],
+        gif_export: has_ffmpeg,
+        trim_export: has_ffmpeg,
+        floating_hud: false,
+        true_pause: true,
         notes: vec![
             "录制走 ffmpeg(gdigrab)：需要本机装有 ffmpeg（winget install Gyan.FFmpeg）".into(),
             "窗口录制与点击高亮暂不支持；窗口 / 剪贴板截图交给系统截图工具".into(),
@@ -181,7 +192,13 @@ pub fn start(options: &RecordOptions, out: &Path, data_path: &Path) -> Result<St
 
     let source = match options.mode.as_str() {
         "region" => match pick_region() {
-            Some(rect) => VideoSource::region((rect.right - rect.left) as u32, (rect.bottom - rect.top) as u32, rect.left, rect.top),
+            Some(rect) => VideoSource::region(
+                (rect.right - rect.left) as u32,
+                (rect.bottom - rect.top) as u32,
+                rect.left,
+                rect.top,
+            )
+            .with_fps(options.fps),
             None => {
                 return Err(StartError {
                     code: "CANCELLED".into(),
@@ -191,7 +208,7 @@ pub fn start(options: &RecordOptions, out: &Path, data_path: &Path) -> Result<St
                 })
             }
         },
-        _ => primary_source(),
+        _ => primary_source().with_fps(options.fps),
     };
 
     // 音频设备：探不到就退回无声（降级，不是失败 —— 用户至少能拿到画面）
@@ -208,7 +225,12 @@ pub fn start(options: &RecordOptions, out: &Path, data_path: &Path) -> Result<St
         interactive: options.interactive(),
         seconds: options.seconds,
         audio: audio_device.is_some(),
+        system_audio: false,
         clicks: false, // Windows 端暂不支持点击高亮
+        fps: source.fps,
+        format: "mp4".to_string(),
+        phase: "recording".to_string(),
+        mic_muted: false,
         paused_at: None,
         paused_total_ms: 0,
     };
@@ -348,8 +370,74 @@ pub fn stop(state: &RecordingState, data_path: &Path) -> StopOutcome {
 
 /// 暂停 / 继续：这里**不动手**，只记账 —— 真正的冻结由录制 worker 按状态文件里的
 /// `pausedAt` 挂起 / 恢复 ffmpeg 的线程（它能确保「先解冻再送 q」，命令进程保证不了）。
-pub fn apply_pause(_state: &RecordingState, _paused: bool) -> Result<(), String> {
+pub fn apply_pause(_state: &RecordingState, _data_path: &Path, _paused: bool) -> Result<(), String> {
     Ok(())
+}
+
+/// Windows 端导出（裁剪 / 转 GIF）：复用已安装的 ffmpeg
+pub fn export(options: &crate::ExportOptions, _data_path: &Path) -> Result<serde_json::Value, String> {
+    let Some(ffmpeg_bin) = detect_ffmpeg() else {
+        return Err(readiness().1);
+    };
+    let input = Path::new(&options.input_path);
+    if !input.is_file() {
+        return Err(format!("找不到视频文件：{}", options.input_path));
+    }
+    match options.action.as_str() {
+        "probe" => {
+            let size = file_info(input).map(|(s, _)| s).unwrap_or(0);
+            Ok(serde_json::json!({
+                "ok": true,
+                "path": options.input_path,
+                "size": size,
+                "thumbnails": [],
+            }))
+        }
+        "trim" => {
+            let out = options.resolved_output_path();
+            let args = ffmpeg::trim_args(input, &out, options.start_sec.unwrap_or(0.0), options.end_sec);
+            let output = Command::new(&ffmpeg_bin)
+                .args(&args)
+                .creation_flags(0x0800_0000)
+                .output()
+                .map_err(|err| format!("调用 ffmpeg 裁剪失败：{err}"))?;
+            if !output.status.success() {
+                return Err(format!("ffmpeg 裁剪失败：{}", String::from_utf8_lossy(&output.stderr).trim()));
+            }
+            let size = file_info(&out).map(|(s, _)| s).unwrap_or(0);
+            Ok(serde_json::json!({
+                "ok": true,
+                "path": out.to_string_lossy(),
+                "size": size,
+            }))
+        }
+        "gif" => {
+            let out = options.resolved_output_path();
+            let args = ffmpeg::gif_args(
+                input,
+                &out,
+                options.start_sec.unwrap_or(0.0),
+                options.end_sec,
+                options.fps.unwrap_or(12),
+                options.max_width.unwrap_or(960),
+            );
+            let output = Command::new(&ffmpeg_bin)
+                .args(&args)
+                .creation_flags(0x0800_0000)
+                .output()
+                .map_err(|err| format!("调用 ffmpeg 转 GIF 失败：{err}"))?;
+            if !output.status.success() {
+                return Err(format!("ffmpeg 转 GIF 失败：{}", String::from_utf8_lossy(&output.stderr).trim()));
+            }
+            let size = file_info(&out).map(|(s, _)| s).unwrap_or(0);
+            Ok(serde_json::json!({
+                "ok": true,
+                "path": out.to_string_lossy(),
+                "size": size,
+            }))
+        }
+        other => Err(format!("不支持的导出动作：{other}")),
+    }
 }
 
 /// 挂起 / 恢复某个进程的全部线程（暂停录制的实现：挂起的 ffmpeg 抓不到帧）。

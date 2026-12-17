@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppShell from '@launcher/ui/AppShell.vue'
 import PageFooter from '@launcher/ui/PageFooter.vue'
 import PageHeader from '@launcher/ui/PageHeader.vue'
+import UiDialog from '@launcher/ui/UiDialog.vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 import UiSelect from '@launcher/ui/UiSelect.vue'
 import { useToast } from '@launcher/ui/toast'
@@ -10,11 +11,14 @@ import { matchKey, modLabel } from '@launcher/ui/keys'
 import { exec, host, hostUi, shell, storage } from '@launcher/api'
 import type {
   EnvResult,
+  ExportResult,
   Features,
   Issue,
   ListResult,
   PauseResult,
+  ProbeResult,
   RecentFile,
+  RecordFormat,
   RecordMode,
   ShotMode,
   ShotResult,
@@ -26,83 +30,125 @@ import {
   FALLBACK_FEATURES,
   SHOT_MODES,
   backendLabel,
+  canTrimOrGif,
   formatBytes,
   formatClock,
+  formatTrimSec,
   formatWhen,
   issueFromStart,
   issueFromStatusEnd,
   modeLabel,
   nextPollDelay,
+  phaseLabel,
   recordModes,
   shotArgs,
   startArgs,
 } from './core/recorder'
 
 const SETTINGS_KEY = 'screen-recorder:settings'
-/** rec-start 会探活后端（macOS 1.5s / Windows 4s）+ 区域选择框要等用户拖，给足时间 */
+/** rec-start 会探活后端 + 区域选择框可能需等用户拖选，给足超时 */
 const START_TIMEOUT = 60_000
-const STOP_TIMEOUT = 40_000
+const STOP_TIMEOUT = 45_000
 const SHOT_TIMEOUT = 120_000
+const EXPORT_TIMEOUT = 180_000
 
-const mode = ref<RecordMode>('full')
+const mode = ref<RecordMode>('region')
+const format = ref<RecordFormat>('mp4')
+const fps = ref(60)
 const delaySec = ref(0)
 const maxMinutes = ref(0)
 const audio = ref(false)
+const systemAudio = ref(false)
 const clicks = ref(false)
 const cursor = ref(true)
+const hud = ref(true)
+const copyShotToClipboard = ref(true)
 const dirText = ref('')
 const recentKind = ref<'video' | 'image'>('video')
+
 const env = ref<EnvResult | null>(null)
 const recording = ref<StatusResult | null>(null)
 const lastShot = ref<ShotResult | null>(null)
 const recent = ref<RecentFile[]>([])
 const recentDir = ref('')
 const busy = ref(false)
-/** 本地的秒表：录制中每 500ms 自己走一格，不靠 rec-status 的往返 */
 const now = ref(Date.now())
-/** 秒表的基准 = 最近一次 rec-status 的采样时刻（暂停 / 继续之后要重新对齐） */
 const sampledAt = ref(Date.now())
 const issue = ref<Issue | null>(null)
 const toast = useToast()
 
+/* ------------------------------------------------------------- 轻量裁剪 / 转 GIF 弹窗 */
+const editorFile = ref<RecentFile | null>(null)
+const editorLoading = ref(false)
+const editorExporting = ref<'trim' | 'gif' | null>(null)
+const editorProbe = ref<ProbeResult | null>(null)
+const trimStartSec = ref(0)
+const trimEndSec = ref(0)
+const activePreviewUrl = ref('')
+const gifFps = ref(12)
+const gifMaxWidth = ref(960)
+
+const gifFpsOptions = [10, 12, 15, 24].map((value) => ({ value, label: `${value} fps` }))
+const gifWidthOptions = [
+  { value: 720, label: '720 px（轻巧）' },
+  { value: 960, label: '960 px（推荐）' },
+  { value: 1280, label: '1280 px（高清）' },
+]
+
+const totalEditorSec = computed(() => Math.max(0.1, (editorProbe.value?.durationMs ?? 0) / 1000))
+const trimSpanSec = computed(() => Math.max(0.1, trimEndSec.value - trimStartSec.value))
+
+/* ------------------------------------------------------------- 能力矩阵与选项 */
+
 const features = computed<Features>(() => env.value?.features ?? FALLBACK_FEATURES)
 const modes = computed(() => recordModes(features.value))
-const delayOptions = [0, 3, 5, 10].map((value) => ({ value, label: value === 0 ? '不延迟' : `${value} 秒后` }))
+const fpsOptions = computed(() => {
+  const list = features.value.fpsOptions.length ? features.value.fpsOptions : [30, 60]
+  return list.map((value) => ({ value, label: `${value} fps` }))
+})
+const formatOptions = computed(() => {
+  const list: Array<{ value: RecordFormat; label: string }> = [{ value: 'mp4', label: 'MP4 视频' }]
+  if (features.value.gifExport && env.value?.backend === 'screencapturekit') {
+    list.push({ value: 'gif', label: 'GIF 动图' })
+  }
+  return list
+})
+const delayOptions = [0, 3, 5, 10].map((value) => ({ value, label: value === 0 ? '不延迟' : `${value} 秒倒计时` }))
 const limitOptions = [0, 1, 5, 10, 30].map((value) => ({ value, label: value === 0 ? '不限时' : `最长 ${value} 分钟` }))
 const recentKinds = [
   { value: 'video' as const, label: '录制' },
   { value: 'image' as const, label: '截图' },
 ]
+
 const isRecording = computed(() => recording.value?.recording === true)
-/** 交互式录制：系统选择框还开着，视频文件还没出现 */
-const waitingPick = computed(() => isRecording.value && recording.value?.interactive === true && !recording.value?.size)
+const isPreCapture = computed(() => {
+  const phase = recording.value?.phase
+  if (phase === 'picking' || phase === 'countdown') return true
+  return isRecording.value && recording.value?.interactive === true && !recording.value?.size && !phase
+})
 const grantedCaps = ref<string[] | null>(null)
 const hasExec = computed(() => grantedCaps.value === null || grantedCaps.value.includes('exec.spawn'))
 const ready = computed(() => env.value?.ready !== false)
-/** 延迟在交互式下是否还能用（macOS 不行，Windows 行） */
-const delayUsable = computed(() => !isRecording.value && (!isInteractive.value || features.value.delayInInteractive))
 const isInteractive = computed(() => mode.value !== 'full')
+const delayUsable = computed(() => !isRecording.value && (!isInteractive.value || features.value.delayInInteractive))
 const maxSeconds = computed(() => (maxMinutes.value > 0 ? maxMinutes.value * 60_000 : 0))
-/**
- * 秒表 = **有效录制时长**（与托盘同一口径）：暂停期间停住，继续之后接着走。
- * 后端报了 `activeMs` 就以它为准（跨进程读到的真值），没报才退回墙钟。
- */
+
 const elapsed = computed(() => {
   const state = recording.value
-  if (!state?.startedAt) return 0
-  if (state.paused) return state.activeMs ?? 0
+  if (!state?.startedAt || isPreCapture.value) return 0
+  if (state.paused || state.phase === 'paused') return state.activeMs ?? 0
   if (state.activeMs === undefined) return Math.max(0, now.value - state.startedAt)
   return state.activeMs + Math.max(0, now.value - sampledAt.value)
 })
 const remaining = computed(() => (maxSeconds.value > 0 ? Math.max(0, maxSeconds.value - elapsed.value) : 0))
 const currentMode = computed(() => modes.value.find((item) => item.value === mode.value))
-/** 底部说明：后端还没探到时不要留个空的「录制后端：。」 */
+const canOpenEditor = computed(() => features.value.trimExport || features.value.gifExport)
+
 const backendLine = computed(() => {
-  const tail = `${currentMode.value?.hint ?? ''}：停止时会把录制进程正常收尾（把文件写完整），文件放在保存目录里。`
-  return env.value?.backend ? `录制后端：${backendLabel(env.value.backend)}。${tail}` : tail
+  const tail = `${currentMode.value?.hint ?? ''}。停止时自动收尾写盘，产物保存在目标目录中。`
+  return env.value?.backend ? `当前引擎：${backendLabel(env.value.backend)}。${tail}` : tail
 })
 
-/** rec-shot / rec-status 里可以直接引用的系统设置入口 */
 function openEnvSettings(): void {
   const url = env.value?.settingsUrl
   if (!url) return
@@ -132,14 +178,16 @@ async function run<T>(command: string, args: Record<string, unknown>, timeoutMs:
   })) as T | null
 }
 
-/**
- * 环境体检：权限 + 后端就绪度 + 能力矩阵，一次问清。
- * `request` = 主动申请（macOS 会弹系统提示）。
- */
 async function refreshEnv(request = false): Promise<void> {
   const result = await run<EnvResult>('rec-permission', { request }, 20_000)
   if (!result) return
   env.value = result
+  if (result.features?.fpsOptions.length && !result.features.fpsOptions.includes(fps.value)) {
+    fps.value = result.features.fpsOptions.includes(60) ? 60 : result.features.fpsOptions[0]
+  }
+  if (!result.features?.gifExport && format.value === 'gif') {
+    format.value = 'mp4'
+  }
   if (request) {
     toast[result.granted ? 'ok' : 'info'](
       result.granted ? '屏幕录制权限已就绪' : '系统会弹一次提示；之前拒过的话需要到系统设置里手动勾选',
@@ -148,7 +196,11 @@ async function refreshEnv(request = false): Promise<void> {
 }
 
 async function refreshRecent(): Promise<void> {
-  const result = await run<ListResult>('rec-list', { kind: recentKind.value, limit: 8, dir: dirText.value.trim() || undefined }, 15_000)
+  const result = await run<ListResult>(
+    'rec-list',
+    { kind: recentKind.value, limit: 10, dir: dirText.value.trim() || undefined },
+    15_000,
+  )
   if (!result) return
   recent.value = result.files ?? []
   recentDir.value = result.dir ?? ''
@@ -162,17 +214,30 @@ async function startRecording(overrides: Partial<Parameters<typeof startArgs>[0]
     issue.value = { tone: 'error', message: env.value?.readyHint ?? '录制依赖没就绪', actions: [{ id: 'open-dep', label: '怎么办' }] }
     return
   }
+  const targetMode = overrides.mode ?? mode.value
+  const targetFormat = overrides.format ?? format.value
+  const shouldHideHost = host.isLauncher() && (targetMode !== 'full' || delaySec.value > 0 || features.value.floatingHud)
+
   busy.value = true
   issue.value = null
+  if (shouldHideHost) {
+    // 选区 / 倒计时 / 悬浮条启动前先收起启动台，避免遮住屏幕
+    await hostUi.hide().catch(() => undefined)
+  }
+
   const result = await run<StartResult>(
     'rec-start',
     startArgs({
-      mode: mode.value,
+      mode: targetMode,
       delaySec: delaySec.value,
       maxMinutes: maxMinutes.value,
       audio: audio.value,
+      systemAudio: features.value.systemAudio ? systemAudio.value : false,
       clicks: clicks.value,
       cursor: cursor.value,
+      fps: fps.value,
+      format: targetFormat,
+      hud: features.value.floatingHud ? hud.value : false,
       dir: dirText.value,
       ...overrides,
     }),
@@ -189,21 +254,21 @@ async function startRecording(overrides: Partial<Parameters<typeof startArgs>[0]
     path: result.path,
     startedAt: result.startedAt,
     interactive: result.interactive,
-    mode: mode.value,
+    mode: targetMode,
     seconds: result.seconds ?? null,
     backend: result.backend,
     audio: result.audio,
+    systemAudio: result.systemAudio,
+    fps: result.fps,
+    format: result.format,
+    phase: result.phase ?? (result.interactive ? 'picking' : 'recording'),
     paused: false,
   }
   sampledAt.value = Date.now()
-  toast.ok(result.interactive ? '已切到系统选择框：选好区域/窗口后开始录' : '开始录制')
+  toast.ok(result.interactive ? '请框选区域或窗口，选完后自动开录' : '开始录制')
   schedulePoll()
 }
 
-/**
- * 暂停 / 继续：与托盘菜单里的那一项是同一条命令（`rec-pause`）。
- * 两端语义见 `src/lib.rs`：macOS 冻住画面（暂停段留在视频里），Windows 暂停段不进视频。
- */
 async function togglePause(): Promise<void> {
   const state = recording.value
   if (busy.value || !isRecording.value || !state) return
@@ -216,13 +281,12 @@ async function togglePause(): Promise<void> {
     return
   }
   state.paused = result.paused === true
+  state.phase = state.paused ? 'paused' : 'recording'
   state.activeMs = result.activeMs
   sampledAt.value = Date.now()
   now.value = Date.now()
-  // 两端暂停的**后果**不一样，如实说：macOS 只能冻住系统录屏进程（暂停段冻在画面里），
-  // Windows 是挂起 ffmpeg（暂停段不进视频）。计时口径两端一致：都是有效录制时长。
-  const frozen = env.value?.platform === 'macos' ? '画面冻在最后一帧' : '暂停段不进视频'
-  toast[state.paused ? 'info' : 'ok'](state.paused ? `已暂停：${frozen}` : '继续录制')
+  const detail = features.value.truePause ? '暂停段不会进入成片' : '画面冻在最后一帧'
+  toast[state.paused ? 'info' : 'ok'](state.paused ? `已暂停（${detail}）` : '继续录制')
 }
 
 async function stopRecording(): Promise<void> {
@@ -250,9 +314,18 @@ async function stopRecording(): Promise<void> {
 async function takeShot(shot: ShotMode): Promise<void> {
   if (busy.value) return
   busy.value = true
+  if (host.isLauncher() && (shot === 'region' || shot === 'window' || delaySec.value > 0)) {
+    await hostUi.hide().catch(() => undefined)
+  }
   const result = await run<ShotResult>(
     'rec-shot',
-    shotArgs({ mode: shot, delaySec: delaySec.value, cursor: cursor.value, dir: dirText.value }),
+    shotArgs({
+      mode: shot,
+      delaySec: delaySec.value,
+      cursor: cursor.value,
+      copyToClipboard: copyShotToClipboard.value,
+      dir: dirText.value,
+    }),
     SHOT_TIMEOUT,
   )
   busy.value = false
@@ -276,13 +349,116 @@ async function takeShot(shot: ShotMode): Promise<void> {
     window.setTimeout(() => void refreshRecent(), 1500)
     return
   }
-  if (result.clipboard) {
+  if (result.clipboard && !result.path) {
     toast.ok('截图已进剪贴板')
     return
   }
-  toast.ok(`截图已保存：${formatBytes(result.size)}`)
+  const suffix = result.clipboard ? '（已同步复制到剪贴板）' : ''
+  toast.ok(`截图已保存：${formatBytes(result.size)}${suffix}`)
   recentKind.value = 'image'
   await refreshRecent()
+}
+
+/* ------------------------------------------------------------- 轻量预览 / 裁剪 / 转 GIF */
+
+async function openEditor(file: RecentFile): Promise<void> {
+  editorFile.value = file
+  editorProbe.value = null
+  editorLoading.value = true
+  editorExporting.value = null
+  activePreviewUrl.value = ''
+  trimStartSec.value = 0
+  trimEndSec.value = 0
+
+  const res = await run<ProbeResult>('rec-export', { action: 'probe', inputPath: file.path }, 30_000)
+  editorLoading.value = false
+  if (!res?.ok) {
+    toast.err(res?.error ?? '读取视频信息失败')
+    editorFile.value = null
+    return
+  }
+  editorProbe.value = res
+  const totalSec = Math.max(0.1, (res.durationMs ?? 0) / 1000)
+  trimStartSec.value = 0
+  trimEndSec.value = Number(totalSec.toFixed(1))
+  activePreviewUrl.value = res.previewDataUrl ?? res.thumbnails?.[0]?.dataUrl ?? ''
+}
+
+function closeEditor(): void {
+  if (editorExporting.value) return
+  editorFile.value = null
+}
+
+function onTrimStartInput(event: Event): void {
+  const val = Number((event.target as HTMLInputElement).value)
+  trimStartSec.value = Math.min(val, Math.max(0, Number((trimEndSec.value - 0.1).toFixed(1))))
+  syncPreviewToSec(trimStartSec.value)
+}
+
+function onTrimEndInput(event: Event): void {
+  const val = Number((event.target as HTMLInputElement).value)
+  trimEndSec.value = Math.max(val, Math.min(totalEditorSec.value, Number((trimStartSec.value + 0.1).toFixed(1))))
+  syncPreviewToSec(trimEndSec.value)
+}
+
+function syncPreviewToSec(targetSec: number): void {
+  const thumbs = editorProbe.value?.thumbnails ?? []
+  if (!thumbs.length) return
+  let nearest = thumbs[0]
+  let best = Math.abs(thumbs[0].timeSec - targetSec)
+  for (const item of thumbs) {
+    const diff = Math.abs(item.timeSec - targetSec)
+    if (diff < best) {
+      best = diff
+      nearest = item
+    }
+  }
+  activePreviewUrl.value = nearest.dataUrl
+}
+
+function selectThumb(timeSec: number, dataUrl: string): void {
+  activePreviewUrl.value = dataUrl
+  // 点击缩略图快速对齐距离更近的那一端手柄
+  const distStart = Math.abs(timeSec - trimStartSec.value)
+  const distEnd = Math.abs(timeSec - trimEndSec.value)
+  if (distStart <= distEnd) {
+    trimStartSec.value = Math.min(Number(timeSec.toFixed(1)), Math.max(0, Number((trimEndSec.value - 0.1).toFixed(1))))
+  } else {
+    trimEndSec.value = Math.max(Number(timeSec.toFixed(1)), Number((trimStartSec.value + 0.1).toFixed(1)))
+  }
+}
+
+async function runExport(kind: 'trim' | 'gif'): Promise<void> {
+  const file = editorFile.value
+  if (!file || editorExporting.value) return
+  editorExporting.value = kind
+  const args: Record<string, unknown> = {
+    action: kind,
+    inputPath: file.path,
+    startSec: trimStartSec.value,
+    endSec: trimEndSec.value,
+  }
+  if (kind === 'gif') {
+    args.fps = gifFps.value
+    args.maxWidth = gifMaxWidth.value
+  }
+  const res = await run<ExportResult>('rec-export', args, EXPORT_TIMEOUT)
+  editorExporting.value = null
+  if (!res?.ok) {
+    toast.err(res?.error ?? (kind === 'gif' ? '导出 GIF 失败' : '裁剪失败'))
+    return
+  }
+  toast.ok(
+    kind === 'gif'
+      ? `GIF 已导出：${formatBytes(res.size)}`
+      : `裁剪完成：${formatBytes(res.size)}`,
+  )
+  recentKind.value = 'video'
+  await refreshRecent()
+  editorFile.value = null
+  if (res.path) {
+    void reveal(res.path)
+  }
 }
 
 /* ------------------------------------------------------------- 问题横幅的动作 */
@@ -329,7 +505,6 @@ async function openPath(path: string): Promise<void> {
 let pollTimer = 0
 let clockTimer = 0
 
-/** 用递进的间隔轮询 rec-status：前 15 秒 1s（首帧 / 报错 / 框选都在这几秒），之后 5s */
 function schedulePoll(): void {
   window.clearTimeout(pollTimer)
   if (!isRecording.value) return
@@ -383,20 +558,27 @@ function saveSettings(): void {
     void storage
       .set(SETTINGS_KEY, {
         mode: mode.value,
+        format: format.value,
+        fps: fps.value,
         delaySec: delaySec.value,
         maxMinutes: maxMinutes.value,
         audio: audio.value,
+        systemAudio: systemAudio.value,
         clicks: clicks.value,
         cursor: cursor.value,
+        hud: hud.value,
+        copyShotToClipboard: copyShotToClipboard.value,
         dirText: dirText.value,
       })
       .catch(() => undefined)
   }, 300)
 }
 
-watch([mode, delaySec, maxMinutes, audio, clicks, cursor, dirText], saveSettings)
+watch(
+  [mode, format, fps, delaySec, maxMinutes, audio, systemAudio, clicks, cursor, hud, copyShotToClipboard, dirText],
+  saveSettings,
+)
 watch(recentKind, () => void refreshRecent())
-// 切到不被支持的模式（比如在 Windows 上之前存过「窗口录制」）时回落全屏
 watch(modes, (list) => {
   if (!list.some((item) => item.value === mode.value)) mode.value = 'full'
 })
@@ -404,6 +586,7 @@ watch(modes, (list) => {
 /* ------------------------------------------------------------- 快捷键 */
 
 function onKeydown(event: KeyboardEvent): void {
+  if (editorFile.value) return
   if (matchKey(event, 'Mod+Enter')) {
     event.preventDefault()
     if (isRecording.value) void stopRecording()
@@ -460,11 +643,16 @@ onMounted(async () => {
   const saved = await storage.get<Record<string, unknown>>(SETTINGS_KEY).catch(() => undefined)
   if (saved) {
     if (typeof saved.mode === 'string') mode.value = saved.mode as RecordMode
+    if (saved.format === 'mp4' || saved.format === 'gif') format.value = saved.format
+    if (typeof saved.fps === 'number' && [30, 60, 120].includes(saved.fps)) fps.value = saved.fps
     if (typeof saved.delaySec === 'number') delaySec.value = saved.delaySec
     if (typeof saved.maxMinutes === 'number') maxMinutes.value = saved.maxMinutes
     audio.value = saved.audio === true
+    systemAudio.value = saved.systemAudio === true
     clicks.value = saved.clicks === true
     cursor.value = saved.cursor !== false
+    hud.value = saved.hud !== false
+    copyShotToClipboard.value = saved.copyShotToClipboard !== false
     if (typeof saved.dirText === 'string') dirText.value = saved.dirText
   }
   await refreshEnv()
@@ -500,7 +688,7 @@ onUnmounted(() => {
         <UiIcon name="shield" :size="11" />
         {{ env === null ? '检查环境…' : env.granted ? '已授权' : '缺屏幕录制权限' }}
       </button>
-      <span v-if="env?.backend" class="launcher-chip text-muted" :title="'当前后端：' + backendLabel(env.backend)">
+      <span v-if="env?.backend" class="launcher-chip text-muted" :title="'当前引擎：' + backendLabel(env.backend)">
         {{ backendLabel(env.backend) }}
       </span>
       <div class="ml-auto flex items-center gap-2">
@@ -515,16 +703,16 @@ onUnmounted(() => {
       </div>
     </PageHeader>
 
-    <div v-if="!hasExec" class="border-b border-line bg-[color:var(--launcher-del-bg)] px-3 py-2 text-caption">
+    <div v-if="!hasExec" class="rec-danger-surface border-b border-line px-3 py-2 text-caption">
       没有拿到 <span class="launcher-kbd">exec.spawn</span> 能力，录屏 / 截图都跑不起来 —— 到设置页的插件管理里重新授权（或重装本插件）。
     </div>
 
-    <div v-else class="launcher-scroll min-h-0 flex-1 px-3 py-3">
-      <!-- 需要处理的事：权限 / 依赖 / 上一段没停掉 / 失败原因，都带上能点的补救动作 -->
+    <div v-else class="launcher-scroll min-h-0 flex-1 px-4 py-3">
+      <!-- 需要处理的事：权限 / 依赖 / 孤儿进程 / 失败原因 -->
       <section
         v-if="issue"
         class="mb-3 rounded-lg border px-3 py-2"
-        :class="issue.tone === 'error' ? 'border-danger/60 bg-[color:var(--launcher-del-bg)]' : 'border-line bg-panel'"
+        :class="issue.tone === 'error' ? 'rec-danger-surface border-danger/60' : 'border-line bg-panel'"
       >
         <div class="flex items-start gap-2">
           <UiIcon :name="issue.tone === 'error' ? 'alert' : 'info'" :size="14" class="mt-1 shrink-0" />
@@ -545,43 +733,45 @@ onUnmounted(() => {
         {{ env?.readyHint }}（截图不受影响）
       </div>
 
-      <!-- 录制中 -->
-      <section v-if="isRecording" class="mb-3 rounded-lg border border-line bg-panel px-3 py-3">
+      <!-- 录制中会话卡 -->
+      <section v-if="isRecording" class="mb-3 rounded-lg border border-line bg-panel px-4 py-3">
         <div class="flex items-center gap-2">
           <span class="rec-dot h-2 w-2 rounded-full bg-danger" />
           <span class="text-ui font-semibold text-danger">
-            {{ waitingPick ? '等待选择…' : recording?.paused ? '已暂停' : '正在录制' }} · {{ modeLabel(recording?.mode ?? mode) }}
+            {{ phaseLabel(recording?.phase, recording?.paused) }} · {{ modeLabel(recording?.mode ?? mode) }}
           </span>
-          <span v-if="recording?.interactive && recording?.size" class="text-caption text-muted">（已在录制选区）</span>
-          <span v-else-if="waitingPick" class="text-caption text-muted">（系统选择框已弹出，选完才开始）</span>
-          <span v-if="!waitingPick" class="rec-clock ml-auto">{{ formatClock(elapsed) }}</span>
+          <span v-if="recording?.fps" class="launcher-chip tabular-nums text-muted">{{ recording.fps }} fps</span>
+          <span v-if="recording?.format" class="launcher-chip uppercase text-muted">{{ recording.format }}</span>
+          <span v-if="!isPreCapture" class="rec-clock ml-auto">{{ formatClock(elapsed) }}</span>
         </div>
-        <div class="mt-2 flex items-center gap-2 text-caption text-muted">
+        <div class="mt-2 flex flex-wrap items-center gap-2 text-caption text-muted">
           <span class="min-w-0 flex-1 truncate" :title="recording?.path ?? ''">{{ recording?.path }}</span>
-          <span v-if="recording?.audio" class="text-muted">含音轨</span>
-          <span v-if="recording?.size">{{ formatBytes(recording?.size) }}</span>
-          <span v-if="maxSeconds && !waitingPick">{{ '剩余 ' + formatClock(remaining) }}</span>
+          <span v-if="recording?.systemAudio" class="launcher-chip">系统声音</span>
+          <span v-if="recording?.audio" class="launcher-chip">{{ recording?.micMuted ? '麦克风已静音' : '麦克风' }}</span>
+          <span v-if="recording?.size" class="tabular-nums">{{ formatBytes(recording?.size) }}</span>
+          <span v-if="maxSeconds && !isPreCapture" class="tabular-nums">{{ '剩余 ' + formatClock(remaining) }}</span>
         </div>
-        <div class="mt-2 flex items-center gap-2">
-          <button class="launcher-btn primary" @click="stopRecording">
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button class="launcher-btn primary" :disabled="busy" @click="stopRecording">
             <UiIcon name="stop" :size="12" />
             停止并保存
           </button>
-          <!-- 与托盘菜单里那一项是同一个命令（rec-pause）：两处状态必须一致 -->
-          <button class="launcher-btn ghost" :disabled="busy" @click="togglePause">
+          <button v-if="!isPreCapture" class="launcher-btn ghost" :disabled="busy" @click="togglePause">
+            <UiIcon :name="recording?.paused ? 'play' : 'pause'" :size="12" />
             {{ recording?.paused ? '继续录制' : '暂停录制' }}
           </button>
           <button class="launcher-btn ghost" @click="recording?.path && reveal(recording.path)">
             <UiIcon name="folder" :size="12" />
-            在文件管理器中显示
+            定位文件
           </button>
+          <span v-if="features.floatingHud" class="ml-auto text-caption text-muted">屏幕上的悬浮控制条与托盘菜单已实时同步</span>
         </div>
       </section>
 
       <!-- 录制模式 -->
       <section class="mb-3">
-        <h2 class="mb-2 text-caption font-semibold text-muted">录制模式</h2>
-        <div class="grid gap-2" :class="modes.length > 2 ? 'grid-cols-3 max-[560px]:grid-cols-1' : 'grid-cols-2 max-[560px]:grid-cols-1'">
+        <h2 class="mb-2 text-caption font-semibold text-muted">录制方式</h2>
+        <div class="rec-mode-grid" :class="modes.length > 2 ? 'rec-mode-grid-3' : 'rec-mode-grid-2'">
           <button
             v-for="item in modes"
             :key="item.value"
@@ -599,68 +789,122 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <!-- 录制选项 -->
-      <section class="mb-3 flex flex-wrap items-center gap-2 text-caption text-muted">
-        <span>开始前</span>
-        <div class="w-26" :title="delayUsable ? '' : '交互式录制下系统不支持延迟'">
-          <UiSelect
-            :model-value="delaySec"
-            :options="delayOptions"
-            :disabled="!delayUsable"
-            @update:model-value="(value) => (delaySec = Number(value))"
-          />
+      <!-- 录制参数与音频/视觉选项 -->
+      <section class="mb-3 rounded-lg border border-line bg-panel px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2 text-caption text-muted">
+          <div class="w-28">
+            <UiSelect
+              :model-value="format"
+              :options="formatOptions"
+              :disabled="isRecording || formatOptions.length <= 1"
+              @update:model-value="(value) => (format = String(value) as RecordFormat)"
+            />
+          </div>
+          <div v-if="fpsOptions.length" class="w-24">
+            <UiSelect
+              :model-value="fps"
+              :options="fpsOptions"
+              :disabled="isRecording"
+              @update:model-value="(value) => (fps = Number(value))"
+            />
+          </div>
+          <div class="w-28" :title="delayUsable ? '' : '当前后端在交互模式下不支持延迟'">
+            <UiSelect
+              :model-value="delaySec"
+              :options="delayOptions"
+              :disabled="!delayUsable"
+              @update:model-value="(value) => (delaySec = Number(value))"
+            />
+          </div>
+          <div class="w-32">
+            <UiSelect
+              :model-value="maxMinutes"
+              :options="limitOptions"
+              :disabled="isRecording"
+              @update:model-value="(value) => (maxMinutes = Number(value))"
+            />
+          </div>
+          <input v-model="dirText" class="launcher-input ml-auto w-48" :disabled="isRecording" placeholder="保存目录（留空=默认目录）" />
         </div>
-        <div class="w-31">
-          <UiSelect
-            :model-value="maxMinutes"
-            :options="limitOptions"
+
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            v-if="features.systemAudio"
+            class="launcher-btn ghost"
+            :class="systemAudio ? 'bg-active text-accentink' : ''"
             :disabled="isRecording"
-            @update:model-value="(value) => (maxMinutes = Number(value))"
-          />
+            title="内录 macOS 系统音频（可与麦克风实时混音）"
+            @click="systemAudio = !systemAudio"
+          >
+            <UiIcon name="volume" :size="12" />
+            系统声音
+          </button>
+          <button
+            v-if="features.audio"
+            class="launcher-btn ghost"
+            :class="audio ? 'bg-active text-accentink' : ''"
+            :disabled="isRecording"
+            title="采集默认麦克风（首次会弹系统授权）"
+            @click="audio = !audio"
+          >
+            <UiIcon name="mic" :size="12" />
+            麦克风
+          </button>
+          <button
+            v-if="features.cursor"
+            class="launcher-btn ghost"
+            :class="cursor ? 'bg-active text-accentink' : ''"
+            :disabled="isRecording"
+            title="截图与录制都带上鼠标指针"
+            @click="cursor = !cursor"
+          >
+            <UiIcon name="arrow-right" :size="12" />
+            显示指针
+          </button>
+          <button
+            v-if="features.clicks"
+            class="launcher-btn ghost"
+            :class="clicks ? 'bg-active text-accentink' : ''"
+            :disabled="isRecording"
+            title="录制时在鼠标点击处渲染涟漪高亮"
+            @click="clicks = !clicks"
+          >
+            <UiIcon name="zap" :size="12" />
+            点击高亮
+          </button>
+          <button
+            v-if="features.floatingHud"
+            class="launcher-btn ghost"
+            :class="hud ? 'bg-active text-accentink' : ''"
+            :disabled="isRecording"
+            title="录制时在屏幕显示不入画面的悬浮控制条与选区外框"
+            @click="hud = !hud"
+          >
+            <UiIcon name="app-window" :size="12" />
+            悬浮控制条
+          </button>
+
+          <button class="launcher-btn primary ml-auto" :disabled="busy || isRecording || !ready" @click="startRecording()">
+            <UiIcon name="record" :size="13" />
+            {{ busy ? '启动中…' : isPreCapture ? '选区中…' : format === 'gif' ? '录制 GIF' : '开始录制' }}
+          </button>
         </div>
-        <button
-          v-if="features.audio"
-          class="launcher-btn ghost"
-          :class="audio ? 'text-accentink' : ''"
-          :disabled="isRecording"
-          title="用系统默认输入设备（麦克风）录一条音轨；首次会弹麦克风授权"
-          @click="audio = !audio"
-        >
-          <UiIcon name="bell" :size="12" />
-          麦克风
-        </button>
-        <button
-          v-if="features.clicks"
-          class="launcher-btn ghost"
-          :class="clicks ? 'text-accentink' : ''"
-          :disabled="isRecording"
-          title="录制时高亮鼠标点击"
-          @click="clicks = !clicks"
-        >
-          <UiIcon name="zap" :size="12" />
-          点击高亮
-        </button>
-        <button
-          v-if="features.cursor"
-          class="launcher-btn ghost"
-          :class="cursor ? 'text-accentink' : ''"
-          :disabled="isRecording"
-          :title="isInteractive ? '截图时带光标（交互式录制下系统不支持把光标录进视频）' : '截图与录制都带上鼠标指针'"
-          @click="cursor = !cursor"
-        >
-          <UiIcon name="arrowRight" :size="12" />
-          显示指针
-        </button>
-        <input v-model="dirText" class="launcher-input ml-auto w-48" :disabled="isRecording" placeholder="保存目录（留空=默认目录）" />
-        <button class="launcher-btn primary" :disabled="busy || isRecording || !ready" @click="startRecording()">
-          <UiIcon name="play" :size="12" />
-          {{ busy ? '启动中…' : waitingPick ? '等待选择…' : '开始录制' }}
-        </button>
       </section>
 
-      <!-- 截图 -->
+      <!-- 顺手截图 -->
       <section class="mb-3">
-        <h2 class="mb-2 text-caption font-semibold text-muted">顺手截图</h2>
+        <div class="mb-2 flex items-center gap-2">
+          <h2 class="text-caption font-semibold text-muted">顺手截图</h2>
+          <button
+            class="launcher-btn ghost ml-auto"
+            :class="copyShotToClipboard ? 'text-accentink' : 'text-muted'"
+            title="保存截图文件时同时把图片写入剪贴板"
+            @click="copyShotToClipboard = !copyShotToClipboard"
+          >
+            <UiIcon name="clipboard" :size="12" />
+            {{ copyShotToClipboard ? '存盘并复制' : '仅保存文件' }}
+          </button>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <button v-for="shot in SHOT_MODES" :key="shot.value" class="launcher-btn ghost" :disabled="busy" @click="takeShot(shot.value)">
             <UiIcon :name="shot.icon" :size="12" />
@@ -670,7 +914,7 @@ onUnmounted(() => {
             <UiIcon name="folder" :size="12" />
             显示刚存的那张
           </button>
-          <span v-if="lastShot?.clipboard" class="text-caption text-muted">上一张已进剪贴板</span>
+          <span v-else-if="lastShot?.clipboard" class="text-caption text-muted">上一张已进剪贴板</span>
         </div>
       </section>
 
@@ -691,11 +935,20 @@ onUnmounted(() => {
         </div>
         <div v-if="recent.length" class="flex flex-col">
           <div v-for="file in recent" :key="file.path" class="group flex items-center gap-2 border-b border-line py-2">
-            <UiIcon :name="recentKind === 'video' ? 'video' : 'image'" :size="13" class="shrink-0 text-faint" />
+            <UiIcon :name="recentKind === 'video' ? 'video' : 'image'" :size="14" class="shrink-0 text-faint" />
             <div class="min-w-0 flex-1">
               <div class="truncate text-ui">{{ file.name }}</div>
-              <div class="text-caption text-muted">{{ formatWhen(file.mtimeMs, now) }} · {{ formatBytes(file.size) }}</div>
+              <div class="tabular-nums text-caption text-muted">{{ formatWhen(file.mtimeMs, now) }} · {{ formatBytes(file.size) }}</div>
             </div>
+            <button
+              v-if="recentKind === 'video' && canOpenEditor && canTrimOrGif(file.name)"
+              class="launcher-btn ghost shrink-0"
+              title="预览时间轴、无损裁剪或导出 GIF"
+              @click="openEditor(file)"
+            >
+              <UiIcon name="scissors" :size="12" />
+              裁剪 / GIF
+            </button>
             <button class="launcher-btn ghost shrink-0 opacity-0 group-hover:opacity-100" @click="openPath(file.path)">
               <UiIcon name="external" :size="12" />
               打开
@@ -716,6 +969,7 @@ onUnmounted(() => {
         <li v-for="note in features.notes" :key="note">· {{ note }}</li>
       </ul>
     </div>
+
     <PageFooter>
       <span><span class="launcher-kbd">{{ modLabel }}Enter</span> 开始 / 停止</span>
       <span><span class="launcher-kbd">{{ modLabel }}⇧S</span> 框选截图</span>
@@ -724,5 +978,121 @@ onUnmounted(() => {
       </span>
     </PageFooter>
 
+    <!-- 轻量预览 / 无损裁剪 / 转 GIF 弹窗 -->
+    <UiDialog
+      v-if="editorFile"
+      :title="editorFile.name"
+      :subtitle="editorProbe ? `${editorProbe.width || '—'}×${editorProbe.height || '—'} · 总时长 ${formatTrimSec(totalEditorSec)} · ${formatBytes(editorProbe.size)}` : '正在读取视频时间轴…'"
+      size="wide"
+      @close="closeEditor"
+    >
+      <div v-if="editorLoading" class="py-8 text-center text-ui text-muted">
+        正在抽取时间轴缩略图…
+      </div>
+
+      <div v-else-if="editorProbe" class="space-y-3">
+        <div class="rec-preview-stage">
+          <img v-if="activePreviewUrl" :src="activePreviewUrl" alt="视频帧预览" class="rec-preview-img" />
+          <span v-else class="text-caption text-muted">当前平台仅展示区间滑块，可点击「系统播放」预览画面</span>
+        </div>
+
+        <div v-if="editorProbe.thumbnails?.length" class="rec-filmstrip">
+          <button
+            v-for="(thumb, idx) in editorProbe.thumbnails"
+            :key="idx"
+            type="button"
+            class="rec-filmstrip-cell"
+            :class="thumb.timeSec >= trimStartSec - 0.2 && thumb.timeSec <= trimEndSec + 0.2 ? 'is-in-range' : 'is-out-range'"
+            :title="`跳到 ${formatTrimSec(thumb.timeSec)}`"
+            @click="selectThumb(thumb.timeSec, thumb.dataUrl)"
+          >
+            <img :src="thumb.dataUrl" :alt="`第 ${idx + 1} 帧`" class="rec-filmstrip-img" />
+          </button>
+        </div>
+
+        <div class="rounded-lg border border-line bg-panel px-3 py-3 space-y-2">
+          <div class="flex items-center justify-between text-caption text-muted">
+            <span>保留区间（原文件不会覆盖，导出另存到同目录）</span>
+            <span class="tabular-nums font-medium text-fg">
+              {{ formatTrimSec(trimStartSec) }} → {{ formatTrimSec(trimEndSec) }}（共 {{ formatTrimSec(trimSpanSec) }}）
+            </span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-12 shrink-0 text-caption text-muted">起点</span>
+            <input
+              type="range"
+              class="rec-range"
+              :min="0"
+              :max="totalEditorSec"
+              :step="0.1"
+              :value="trimStartSec"
+              @input="onTrimStartInput"
+            />
+            <span class="w-14 shrink-0 text-right tabular-nums text-caption text-muted">{{ formatTrimSec(trimStartSec) }}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-12 shrink-0 text-caption text-muted">终点</span>
+            <input
+              type="range"
+              class="rec-range"
+              :min="0"
+              :max="totalEditorSec"
+              :step="0.1"
+              :value="trimEndSec"
+              @input="onTrimEndInput"
+            />
+            <span class="w-14 shrink-0 text-right tabular-nums text-caption text-muted">{{ formatTrimSec(trimEndSec) }}</span>
+          </div>
+        </div>
+
+        <div v-if="features.gifExport" class="flex flex-wrap items-center gap-2 text-caption text-muted">
+          <span>GIF 导出参数</span>
+          <div class="w-24">
+            <UiSelect
+              :model-value="gifFps"
+              :options="gifFpsOptions"
+              :disabled="!!editorExporting"
+              @update:model-value="(value) => (gifFps = Number(value))"
+            />
+          </div>
+          <div class="w-36">
+            <UiSelect
+              :model-value="gifMaxWidth"
+              :options="gifWidthOptions"
+              :disabled="!!editorExporting"
+              @update:model-value="(value) => (gifMaxWidth = Number(value))"
+            />
+          </div>
+          <button class="launcher-btn ghost ml-auto" @click="editorFile && openPath(editorFile.path)">
+            <UiIcon name="play" :size="12" />
+            系统播放
+          </button>
+        </div>
+      </div>
+
+      <template #footer>
+        <button class="launcher-btn ghost" :disabled="!!editorExporting" @click="closeEditor">取消</button>
+        <div class="ml-auto flex items-center gap-2">
+          <button
+            v-if="features.gifExport"
+            class="launcher-btn ghost"
+            :disabled="editorLoading || !!editorExporting"
+            @click="runExport('gif')"
+          >
+            <UiIcon name="sparkles" :size="12" />
+            {{ editorExporting === 'gif' ? '正在生成 GIF…' : '导出 GIF' }}
+          </button>
+          <button
+            v-if="features.trimExport"
+            class="launcher-btn primary"
+            :disabled="editorLoading || !!editorExporting"
+            @click="runExport('trim')"
+          >
+            <UiIcon name="scissors" :size="12" />
+            {{ editorExporting === 'trim' ? '正在裁剪…' : '裁剪并保存 MP4' }}
+          </button>
+        </div>
+      </template>
+    </UiDialog>
   </AppShell>
 </template>

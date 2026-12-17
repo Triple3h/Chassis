@@ -1,6 +1,6 @@
 # 出厂插件（plugins/）
 
-出厂**预装**的 18 个插件。内核一视同仁：同一份「出厂 bundle」、可禁用、可卸载
+出厂**预装**的 19 个插件。内核一视同仁：同一份「出厂 bundle」、可禁用、可卸载
 （只有 `internal-*` 属管理面不可卸载），产物形态与 `docs/plugin-spec.md` 完全一致。
 
 | 插件 | 命令 | 视图层 | 逻辑层 |
@@ -21,8 +21,9 @@
 | `calc-pad` | `calc-pad`（view）+ `calc-eval`（script，贡献型） | Vite + Vue | Rust |
 | `markdown-notes` | `notes`（view） | Vite + Vue | — |
 | `todo` | `todo`（view） | Vite + Vue | — |
-| `screen-recorder`（macOS / Windows） | `recorder`（view） + `rec-start` / `rec-stop` / `rec-status` / `rec-shot` / `rec-permission` / `rec-list`（script） | Vite + Vue | Rust |
+| `screen-recorder`（macOS / Windows） | `recorder`（view） + `rec-start` / `rec-stop` / `rec-status` / `rec-pause` / `rec-shot` / `rec-permission` / `rec-list` / `rec-export`（script） | Vite + Vue | Rust（macOS 伴随原生 Swift 引擎 `rec-engine`） |
 | `process-manager`（macOS / Windows） | `panel`（view） + `port-list` / `proc-list` / `proc-detail` / `proc-kill`（script） | Vite + Vue | Rust |
+| `base64-tools`（macOS / Windows） | `base64`（view） + `file-io` / `base64-eval`（script，含贡献型） | Vite + Vue | Rust |
 
 ## 工程形态：视图层两套工具链，逻辑层统一 Rust
 
@@ -35,7 +36,7 @@
 | 共享代码 | 无（各自独立） | `@launcher/ui`（工作区包，`packages/ui/`）：UI 积木 + 前端工具（构建期打进各自产物） |
 | 构建驱动 | 根 `scripts/build-all.mjs` 按 `package.json` 的 `build:view` / `build:scripts` 驱动 | 同左 |
 
-> 上表 14 个 Vue 插件与内置插件走同一套出厂流程，
+> 上表 15 个 Vue 插件与内置插件走同一套出厂流程，
 > 保留各自 Vite + Vue 工具链，view 侧直连 `@launcher/api`，逻辑层走 Rust SDK `launcher-plugin-sdk`。
 > 插件 id 简化为 `totp` / `text-diff` / `json-tools`；hosts 后来改名为 `host-manager`。
 > 旧数据目录与历史 / 固定项由内核首次加载时接手，**改名链**（`sofast-hosts` → `hosts` → `host-manager`）

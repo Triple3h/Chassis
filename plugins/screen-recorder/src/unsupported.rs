@@ -59,15 +59,25 @@ pub fn readiness() -> (bool, String) {
     (false, "当前平台没有录屏后端（只有 macOS / Windows 有）".to_string())
 }
 
+pub fn default_video_extension() -> &'static str {
+    "mp4"
+}
+
 pub fn features() -> crate::Features {
     crate::Features {
         audio: false,
+        system_audio: false,
         clicks: false,
         cursor: false,
         window_recording: false,
         region_pick: false,
         delegated_shot: false,
         delay_in_interactive: false,
+        fps_options: vec![],
+        gif_export: false,
+        trim_export: false,
+        floating_hud: false,
+        true_pause: false,
         notes: vec!["当前平台没有录屏后端".to_string()],
     }
 }
@@ -93,7 +103,11 @@ pub fn start(_options: &RecordOptions, _out: &Path, _data_path: &Path) -> Result
     })
 }
 
-pub fn apply_pause(_state: &RecordingState, _paused: bool) -> Result<(), String> {
+pub fn apply_pause(_state: &RecordingState, _data_path: &Path, _paused: bool) -> Result<(), String> {
+    Err(readiness().1)
+}
+
+pub fn export(_options: &crate::ExportOptions, _data_path: &Path) -> Result<serde_json::Value, String> {
     Err(readiness().1)
 }
 

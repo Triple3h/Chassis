@@ -61,17 +61,20 @@ fn dispatch(ctx: &Context) -> Result<()> {
     let name = options
         .file_name
         .clone()
-        .unwrap_or_else(|| rec::make_file_name("录屏", rec::video_extension(), SystemTime::now()));
+        .unwrap_or_else(|| rec::make_file_name("录屏", rec::video_extension_for(&options.format), SystemTime::now()));
     let out = dir.join(name);
 
     match rec::backend::start(&options, &out, ctx.data_path()) {
         Ok(info) => {
             let _ = ctx.log(
                 &format!(
-                    "rec-start: backend={} mode={} audio={} path={}",
+                    "rec-start: backend={} mode={} fps={} fmt={} audio={} sysAudio={} path={}",
                     rec::backend::backend_name(),
                     options.mode,
+                    info.state.fps,
+                    info.state.format,
                     info.state.audio,
+                    info.state.system_audio,
                     info.state.path
                 ),
                 None,
@@ -86,6 +89,10 @@ fn dispatch(ctx: &Context) -> Result<()> {
                 "interactive": info.state.interactive,
                 "seconds": info.state.seconds,
                 "audio": info.state.audio,
+                "systemAudio": info.state.system_audio,
+                "fps": info.state.fps,
+                "format": info.state.format,
+                "phase": info.state.phase,
                 "args": info.args,
             }))
         }

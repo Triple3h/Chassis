@@ -2,7 +2,7 @@
   "name": "screen-recorder",
   "title": "录屏助手",
   "author": "triple3h",
-  "description": "全屏 / 区域 / 窗口三种录制模式，可带麦克风与鼠标点击高亮；顺手也能截图（macOS 走 screencapture，Windows 走 ffmpeg + 原生 GDI）",
+  "description": "macOS 原生 ScreenCaptureKit 录屏（系统声音 / 麦克风 / 悬浮控制条 / 真暂停 / 裁剪与 GIF），Windows 走 ffmpeg + GDI；顺手也能截图",
   "version": "0.2.6",
   "windowSize": {
     "width": 980,
@@ -34,7 +34,7 @@
     {
       "name": "recorder",
       "title": "录屏助手",
-      "subtitle": "全屏 / 区域 / 窗口录屏，带点击高亮与麦克风",
+      "subtitle": "全屏 / 区域 / 窗口录屏，系统声音 + 悬浮控制条 + 裁剪转 GIF",
       "mode": "view",
       "searchable": true,
       "placeholder": "回车开始录屏，或先设置录制方式",
@@ -91,13 +91,19 @@
       "title": "最近产物列表（脚本）",
       "mode": "script",
       "icon": "folder"
+    },
+    {
+      "name": "rec-export",
+      "title": "视频预览、裁剪与 GIF 导出（脚本）",
+      "mode": "script",
+      "icon": "scissors"
     }
   ],
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit -p tsconfig.json && vite build && npm run build:scripts",
     "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
-    "build:scripts": "cargo build --release -p launcher-plugin-screen-recorder && node ../../scripts/build-plugin.mjs screen-recorder --copy-scripts --keep-dist",
+    "build:scripts": "cargo build --release -p launcher-plugin-screen-recorder && node ../../scripts/build-plugin.mjs screen-recorder --copy-scripts --keep-dist && node scripts/build-macos-engine.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "node ../../scripts/run-ts.mjs test/recorder.test.ts",
     "test:scripts": "cargo test -p launcher-plugin-screen-recorder",

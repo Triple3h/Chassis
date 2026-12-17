@@ -5,7 +5,8 @@
 @source "../";
 @source "../../../../packages/ui";
 
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
   outline-offset: 2px;
 }
@@ -16,6 +17,11 @@ button:focus-visible {
 
 .launcher-chip {
   font-size: var(--launcher-text-caption);
+}
+
+/* 危险/权限提示横幅表面（不写 Tailwind 任意色值，遵循 design.md R1/R2） */
+.rec-danger-surface {
+  background: var(--launcher-del-bg);
 }
 
 /* 录制中的红点：跟着秒数呼吸 */
@@ -36,6 +42,90 @@ button:focus-visible {
 .rec-clock {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 26px;
+  font-size: var(--launcher-text-hero);
+  font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+/* 轻量裁剪弹窗里的视频帧预览与胶片时间轴 */
+.rec-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--launcher-radius-md);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-sunken);
+  min-height: 168px;
+  max-height: 240px;
+}
+
+.rec-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+}
+
+.rec-filmstrip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  overflow: hidden;
+  border-radius: var(--launcher-radius-sm);
+  border: 1px solid var(--launcher-line);
+  background: var(--launcher-sunken);
+  padding: 2px;
+}
+
+.rec-filmstrip-cell {
+  position: relative;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 3px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  padding: 0;
+  background: transparent;
+}
+
+.rec-filmstrip-cell.is-in-range {
+  border-color: color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+}
+
+.rec-filmstrip-cell.is-out-range {
+  opacity: 0.35;
+}
+
+.rec-filmstrip-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rec-range {
+  width: 100%;
+  accent-color: var(--launcher-accent);
+  cursor: pointer;
+}
+
+.rec-mode-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.rec-mode-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rec-mode-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 560px) {
+  .rec-mode-grid-3,
+  .rec-mode-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

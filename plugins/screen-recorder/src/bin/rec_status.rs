@@ -17,15 +17,18 @@ fn dispatch(ctx: &Context) -> Result<()> {
 
     if state.recording_alive() {
         let size = rec::file_info(&state.path_buf()).map(|(size, _)| size);
+        let pre_capture = matches!(state.phase.as_str(), "picking" | "countdown");
+        let active_ms = if pre_capture { 0 } else { state.active_ms() };
         return ctx.done(json!({
             // `active` / `activeMs` / `paused` 是**托盘会话契约**的三个字段（plugin-spec §3.6）：
             // 内核按它们决定托盘里显示什么、能不能暂停；`recording` / `elapsedMs` 给面板。
             "active": true,
             "recording": true,
-            "paused": state.paused(),
-            "activeMs": state.active_ms(),
+            "paused": state.paused() || pre_capture,
+            "activeMs": active_ms,
             // 托盘状态行的词（内核不认识「录屏」，词由插件给）
-            "state": if state.paused() { "已暂停" } else { "录制中" },
+            "state": state.tray_state_label(),
+            "phase": if state.phase.is_empty() { "recording" } else { state.phase.as_str() },
             "path": state.path,
             "startedAt": state.started_at,
             "elapsedMs": state.elapsed_ms(),
@@ -35,6 +38,10 @@ fn dispatch(ctx: &Context) -> Result<()> {
             "size": size,
             "backend": state.backend,
             "audio": state.audio,
+            "systemAudio": state.system_audio,
+            "micMuted": state.mic_muted,
+            "fps": state.fps,
+            "format": state.format,
             "clicks": state.clicks,
             "orphan": false,
         }));
