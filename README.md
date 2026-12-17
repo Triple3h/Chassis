@@ -86,6 +86,7 @@ docs/        需求、架构、插件规范、开发手册、UI 规则、发布�
 | 发布通道与热更新 | [`docs/release-channels.md`](docs/release-channels.md) · [`docs/kernel-hot-update.md`](docs/kernel-hot-update.md) · [`docs/shell-hot-update.md`](docs/shell-hot-update.md) |
 | 签名与系统权限 | [`docs/permissions.md`](docs/permissions.md) |
 | 合规与编码 Agent 指南 | [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md) · [`AGENTS.md`](AGENTS.md) |
+| 插件演进路线图 | [`ROADMAP.md`](ROADMAP.md) |
 
 ## 开发验证
 
