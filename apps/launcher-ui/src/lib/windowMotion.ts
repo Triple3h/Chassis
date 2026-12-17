@@ -52,6 +52,11 @@ function sampleBezierDeriv(u: number, p1: number, p2: number): number {
 const prefersReducedMotion = (): boolean =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** 终止正在进行的高度补间（如窗口开始离场时，不再继续拉高窗口） */
+export function cancelWindowHeightAnimation(): void {
+  generation += 1
+}
+
 /**
  * 把窗口高度调到 `target`（逻辑像素）。
  * 同一个高度重复调用会被忽略；带 `immediate` 时直接落位不缓动；

@@ -124,7 +124,7 @@ my-plugin/
 | `contributes` | 可选 | boolean，默认 `false` | 贡献型搜索（§9.1）：搜索过程中由插件返回结果项 |
 | `capabilities` | 可选 | string[] | 该命令的额外能力（并入插件级，取并集） |
 | `hidden` | 可选 | boolean，默认 `false` | 不出现在搜索结果**与首页「已安装插件」清单**（仍可被 `invoke` 调用） |
-| `keepAlive` | 可选 | boolean，默认 `false` | 仅 `mode: "view"`；声明 `true` 时，离开插件页或窗口隐藏后宿主在后台保留 iframe 与会话，再次打开复用原会话（窗口隐藏 2 分钟内唤出直接恢复该页）；仅在插件重载 / 停用 / 卸载、显式 `commands.close()` 或移入独立窗口时结束 |
+| `keepAlive` | 可选 | boolean，默认 `false` | 仅 `mode: "view"`；声明 `true` 时，离开插件页或窗口隐藏后宿主在后台保留 iframe 与会话，窗口重新唤出仍回到折叠搜索态，再次打开该插件页时复用原会话与内存态；仅在插件重载 / 停用 / 卸载、显式 `commands.close()` 或移入独立窗口时结束 |
 
 > `hidden` 是**双向**的：既退搜索结果、也退首页那一格 —— 管理面插件（`internal-settings` 的 `settings` / `manage`、
 > `internal-store` 的 `updates`）用它把入口收进固定位置（⌘, / 搜索栏齿轮 / 托盘「检查更新…」「设置…」「插件管理…」），

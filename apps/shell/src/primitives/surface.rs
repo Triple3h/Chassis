@@ -414,6 +414,7 @@ mod macos_impl {
         region: &SurfaceRegion,
         host_bounds: CGRect,
         animated: bool,
+        prev_fill_window: bool,
     ) {
         let frame = if region.fill_window {
             host_bounds
@@ -430,6 +431,7 @@ mod macos_impl {
 
         unsafe {
             let was_hidden: Bool = msg_send![view, isHidden];
+            let prev_alpha: CGFloat = msg_send![view, alphaValue];
             let _: () = msg_send![view, setHidden: Bool::NO];
 
             match mode {
@@ -483,10 +485,13 @@ mod macos_impl {
             if animated {
                 let target: *mut AnyObject = msg_send![view, animator];
                 if !target.is_null() {
-                    if was_hidden.as_bool() {
-                        // 新揭示的圆钮直接落位在目标坐标，从 0 丝滑淡入，不从旧位置飞入
+                    if was_hidden.as_bool() || prev_alpha <= 0.01 || prev_fill_window {
+                        // 新揭示的圆钮、从不可见恢复、或从整窗态切回折叠态：
+                        // 直接落位在目标坐标再淡入，绝不从旧大尺寸补间成「从大变小」
                         snap_frame_without_animation(view, frame);
-                        let _: () = msg_send![view, setAlphaValue: 0.0 as CGFloat];
+                        if was_hidden.as_bool() {
+                            let _: () = msg_send![view, setAlphaValue: 0.0 as CGFloat];
+                        }
                         let _: () = msg_send![target, setAlphaValue: alpha];
                     } else {
                         let _: () = msg_send![target, setFrame: frame];
@@ -616,8 +621,16 @@ mod macos_impl {
             }
 
             for (idx, region) in req.regions.iter().enumerate() {
+                let prev_fill_window = state.pool[idx].fill_window;
                 state.pool[idx].fill_window = region.fill_window;
-                configure_region_view(&state.pool[idx].view, state.mode, region, host_bounds, animated);
+                configure_region_view(
+                    &state.pool[idx].view,
+                    state.mode,
+                    region,
+                    host_bounds,
+                    animated,
+                    prev_fill_window,
+                );
             }
             for item in state.pool.iter_mut().skip(req.regions.len()) {
                 item.fill_window = false;

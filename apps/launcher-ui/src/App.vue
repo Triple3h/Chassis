@@ -37,8 +37,7 @@ import {
 import { formatKeys, matchChord } from './lib/keys'
 import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
-import { shouldResumePluginView } from './lib/viewKeepAlive'
-import { setWindowHeight } from './lib/windowMotion'
+import { cancelWindowHeightAnimation, setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
 import type { ActionResult, ResultItem } from '@launcher/plugin-manifest'
@@ -134,8 +133,8 @@ let sawVisibilityEvent = false
 let visibilityToken = 0
 /** 进入隐藏态的时刻（`performance.now()`）：用来识别「离场还没演完，用户又按了一次」 */
 let hiddenAtMs = 0
-/** 进入隐藏态的墙钟时刻（`Date.now()`）：保活页短时恢复窗口用，避免系统休眠暂停 monotonic 时钟 */
-let hiddenWallMs = 0
+/** 本次隐藏落地后是否已完成折叠搜索态复位（避免重复清空刚到达的选中文本） */
+let resetOnHidden = false
 /**
  * 在这个窗口内重新唤出 = 用户在撤销那次隐藏（热键连按），不该重播入场动画。
  *
@@ -149,16 +148,33 @@ let exitAckTimer = 0
 const EXIT_ACK_MARGIN_MS = 100
 
 /**
- * 唤出 = 回到首页：插件页不跨窗口保留（`setQuery` 会顺带关掉它的内核会话）；
- * 查询默认清空，`keepQuery`（设置「唤出时保留上次输入」）打开时留着。
- * 只在真正的重新唤出时调用 —— 热键连按的快速路径要保持原样。
+ * 隐藏落地 / 唤出 = 回到首页：插件页不跨窗口留在前台（声明了 keepAlive 的插件页停靠后台保留会话与内存态，
+ * 如密码库后台免密计时；普通插件页关闭会话）；查询默认清空，`keepQuery`（设置「唤出时保留上次输入」）打开时留着。
+ * 只在真正隐藏落地或重新唤出时调用 —— 热键连按打断离场的快速路径保持原样。
  */
 function resetToHome(): void {
+  hostPosition = null
+  ui.actionsOpen = false
+  ui.detailOpen = false
+  scopeHint.value = ''
   if (data.config?.keepQuery) {
     ui.parkOrClosePluginView()
     return
   }
   ui.setQuery('')
+}
+
+/**
+ * 在窗口已藏到屏外时立刻复位为折叠搜索态（DOM、窗口尺寸、阴影、原生玻璃同步落位），
+ * 保证下次唤出时壳的居中定位、窗口高度与玻璃区域都已就位，绝不出现「从大变小」闪烁。
+ */
+function resetWhileHidden(): void {
+  resetToHome()
+  const shouldExpand = Boolean(data.config?.keepQuery && ui.query.trim())
+  ui.setExpanded(shouldExpand)
+  setWindowHeight(shouldExpand ? desiredHeight.value : COLLAPSED_HEIGHT, { immediate: true, force: true })
+  syncWindowChrome(0)
+  resetOnHidden = true
 }
 
 function onKeptLoaded(sid: string): void {
@@ -223,8 +239,12 @@ function clearLaunchPending(): void {
  */
 function setWindowVisible(visible: boolean): void {
   const token = ++visibilityToken
+  window.clearTimeout(exitAckTimer)
+  exitAckTimer = 0
   if (!visible) {
     windowHidden.value = true
+    resetOnHidden = false
+    cancelWindowHeightAnimation()
     cancelReveal()
     cancelFocusRetries()
     cancelPluginFocusRetries()
@@ -240,7 +260,6 @@ function setWindowVisible(visible: boolean): void {
       launching.value = true
     }
     hiddenAtMs = performance.now()
-    hiddenWallMs = Date.now()
     syncNativeSurface(140)
     armExitAck(token)
     return
@@ -264,24 +283,20 @@ function setWindowVisible(visible: boolean): void {
     return
   }
   // 真正的重新唤出（离场已经演完，不是热键连按）：
-  // 普通插件页回到首页；声明了 keepAlive 的插件页在 2 分钟内直接恢复现场。
-  const resuming = shouldResumePluginView({
-    view: ui.pluginView,
-    hiddenAtMs: hiddenWallMs,
-    nowMs: Date.now(),
-  })
-  if (resuming) {
-    hostPosition = null
-  } else {
-    resetToHome()
+  // 每次唤出都回到搜索框启动台（keepAlive 插件页已停靠在后台保持会话与免密计时）。
+  // 正常路径已在隐藏落地后完成复位；这里兜底处理回执未完成或内核超时兜底隐藏的情况，
+  // 并在 waitForPaint 之前以 0 时长先落位，杜绝上屏后从大变小。
+  if (!resetOnHidden) {
+    resetWhileHidden()
   }
+  resetOnHidden = false
   const reveal = (): void => {
     if (token !== visibilityToken) return
     void waitForPaint().then(() => {
       if (token !== visibilityToken) return
       windowHidden.value = false
       revealed.value = false
-      // 托盘「设置… / 插件管理… / 检查更新…」或 2 分钟内恢复保活页：按插件尺寸恢复（保存值优先），别套用宿主折叠高度。
+      // 托盘「设置… / 插件管理… / 检查更新…」会在唤出后立刻发 ui/openView：按插件尺寸展示，别套用宿主折叠高度。
       if (ui.inPluginView && ui.pluginView) {
         void api.setWindowBounds(effectivePluginSize.value).catch(() => undefined)
         syncWindowChrome(240)
@@ -294,11 +309,11 @@ function setWindowVisible(visible: boolean): void {
         }
         return
       }
-      // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」且确实有查询时才直接展开
+      // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」或选中文本带入导致有查询时才直接展开
       const hadQuery = Boolean(ui.query.trim())
       ui.setExpanded(hadQuery)
       // 唤出 = 回到宿主该有的尺寸：固定宽度 + 内容高度 / 折叠高度
-      // 位置不在这里应用 —— 壳已经裁决过了（窗口中心还在鼠标所在屏就保持原位、换屏了才居中）
+      // 位置不在这里应用 —— 壳已经裁决过了（每次唤出居中于鼠标所在屏）
       if (hadQuery) {
         setWindowHeight(desiredHeight.value, { immediate: true, force: true })
       } else {
@@ -350,6 +365,10 @@ function armExitAck(token: number): void {
     void api
       .confirmWindowHidden({ opacity, elapsedMs: Math.round(performance.now() - startedAt) })
       .catch(() => undefined)
+      .finally(() => {
+        if (token !== visibilityToken || !windowHidden.value) return
+        resetWhileHidden()
+      })
   }, exitAckDelayMs())
 }
 
@@ -548,7 +567,9 @@ function computeSurfaceRegions(): SurfaceRegion[] {
     ]
   }
 
-  const innerW = Math.max(300, winW - SEARCH_ROW_PADDING_X * 2)
+  // 折叠态宿主窗口固定 720 宽：从宽插件页（如 1080px 密码库）隐藏复位时，
+  // window.innerWidth 可能尚未收到 resize，直接按 720 算胶囊区域避免原生玻璃过宽。
+  const innerW = Math.max(300, 720 - SEARCH_ROW_PADDING_X * 2)
   const btnCount = revealed.value ? shortcuts.value.length + 1 : 0
   const clusterTotal =
     btnCount > 0
@@ -633,7 +654,10 @@ function setExpanded(value: boolean): void {
   }
   ui.setExpanded(true)
   syncWindowChrome(0)
-  setWindowHeight(desiredHeight.value, { durationMs: 220, animateLarge: true })
+  setWindowHeight(
+    desiredHeight.value,
+    windowHidden.value ? { immediate: true, force: true } : { durationMs: 220, animateLarge: true },
+  )
 }
 
 /** 点击胶囊（不是里面的按钮）：展开面板并把焦点交还输入框（已展开时也要回到输入） */
@@ -721,6 +745,7 @@ onMounted(async () => {
     .then((res) => {
       if (!sawVisibilityEvent && res.visible === false) {
         windowHidden.value = true
+        resetOnHidden = true
         syncNativeSurface(0)
       }
     })
@@ -760,11 +785,11 @@ function onWindowResize(): void {
   if (isCollapsed.value) syncNativeSurface(0)
 }
 
-/** 内容高度 → 窗口高度；折叠态永远 64px。插件页尺寸由清单声明 / 用户缩放决定，不跟内容走 */
+/** 内容高度 → 窗口高度；折叠态永远 96px。插件页尺寸由清单声明 / 用户缩放决定，不跟内容走 */
 watch(desiredHeight, (height) => {
-  if (ui.inPluginView) return
+  if (ui.inPluginView || windowHidden.value) return
   if (!ui.expanded) {
-    setWindowHeight(COLLAPSED_HEIGHT, { force: true, durationMs: 220, animateLarge: true })
+    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
     return
   }
   setWindowHeight(height, { durationMs: 220, animateLarge: true })
@@ -1648,7 +1673,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
         @settings="openSettings"
         @open-shortcut="openShortcut"
       />
-      <Transition name="motion-panel" :duration="{ enter: 220, leave: 140 }">
+      <Transition name="motion-panel" :css="!windowHidden" :duration="{ enter: 220, leave: 140 }">
         <div v-if="ui.expanded" class="launcher-panel flex flex-1 min-h-0 flex-col">
           <div class="relative flex-1 min-h-0 flex">
             <ResultGrid
@@ -1678,7 +1703,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
               <span v-if="ui.query" class="empty-state-text">换个关键词，或检查插件是否已启用</span>
             </div>
 
-            <Transition name="motion-slide-right" :duration="{ enter: 220, leave: 140 }">
+            <Transition name="motion-slide-right" :css="!windowHidden" :duration="{ enter: 220, leave: 140 }">
               <DetailPanel
                 v-if="ui.detailOpen && selectedResult?.item.detail"
                 :title="selectedResult.item.title"
@@ -1705,7 +1730,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
       </Transition>
     </template>
 
-    <Transition name="motion-menu" :duration="{ enter: 140, leave: 140 }">
+    <Transition name="motion-menu" :css="!windowHidden" :duration="{ enter: 140, leave: 140 }">
       <ActionsMenu
         v-if="ui.actionsOpen && selectedResult"
         :x="ui.actionsAnchor.x"
