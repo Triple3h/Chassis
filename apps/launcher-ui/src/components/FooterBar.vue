@@ -85,7 +85,7 @@ const emit = defineEmits<{
 .footer-bar {
   flex: none;
   height: var(--cx-footer-height, 32px);
-  padding: 0 var(--cx-space-4, 16px);
+  padding: 0 20px;
   border-top: 1px solid var(--cx-border-soft);
   font-size: var(--cx-text-section, 11px);
   font-weight: 500;

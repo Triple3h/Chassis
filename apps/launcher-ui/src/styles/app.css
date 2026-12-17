@@ -373,8 +373,19 @@ body {
 }
 
 :root[data-native-surface='liquid-glass'] .shell:not(.is-collapsed) {
-  /* macOS 原生 NSGlassEffectView 自带连续曲率高光描边，避免再叠一层 CSS 圆弧灰线 */
+  /* macOS 原生 NSGlassEffectView 与 contentView.layer 共用 24pt continuous 连续曲率裁剪，
+     避免再叠一层 CSS 圆形 clip-path / 1px 描边导致四角出现圆弧与超椭圆双线；
+     保留 16px 圆角供进出场 scale 过渡期间兜底（静止态完全被外层 24pt 连续曲率裁净）。 */
   border-color: transparent;
+  border-radius: var(--cx-radius-panel);
+  clip-path: none;
+}
+
+:root[data-native-surface='liquid-glass'] .shell:not(.is-collapsed)::after {
+  inset: -1px;
+  clip-path: none;
+  background: var(--cx-window-native);
+  box-shadow: none;
 }
 
 :root[data-native-surface='liquid-glass'] .shell::after {

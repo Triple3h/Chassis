@@ -149,6 +149,8 @@ mod macos_impl {
         host: Retained<AnyObject>,
         /// 复用的子玻璃视图池（`NSGlassEffectView` 或 `NSVisualEffectView`）
         pool: Vec<PoolSlot>,
+        /// 当前整窗裁剪圆角（展开态 / 插件页为 24pt，折叠态无壳为 0）
+        window_corner_radius: CGFloat,
     }
 
     thread_local! {
@@ -264,6 +266,43 @@ mod macos_impl {
         }
     }
 
+    fn apply_window_corner_clip(ns_window: *mut AnyObject, content_view: *mut AnyObject, radius: CGFloat) {
+        let clamped = radius.max(0.0);
+        let clip = clamped > 0.0;
+        unsafe {
+            if !content_view.is_null() {
+                let _: () = msg_send![content_view, setWantsLayer: Bool::YES];
+                let layer: *mut AnyObject = msg_send![content_view, layer];
+                if !layer.is_null() {
+                    let _: () = msg_send![layer, setCornerRadius: clamped];
+                    let _: () = msg_send![layer, setMasksToBounds: Bool::new(clip)];
+                    if clip {
+                        if let Some(curve) = ns_string(c"continuous") {
+                            let supports_curve: Bool =
+                                msg_send![layer, respondsToSelector: sel!(setCornerCurve:)];
+                            if supports_curve.as_bool() {
+                                let _: () = msg_send![layer, setCornerCurve: &*curve];
+                            }
+                        }
+                    }
+                }
+            }
+            // 无边框透明 NSWindow（NSNextStepFrame）默认 _cornerRadius 为 0，开启 hasShadow 后
+            // WindowServer 会沿整个矩形边界画投影与暗边，导致底部两角在 24pt 玻璃圆弧外露出方角。
+            // 同步窗口圆角半径并刷新窗口 corner mask，使系统投影与连续曲率圆角完全贴合。
+            let supports_set_radius: Bool =
+                msg_send![ns_window, respondsToSelector: sel!(_setCornerRadius:)];
+            if supports_set_radius.as_bool() {
+                let _: () = msg_send![ns_window, _setCornerRadius: clamped];
+            }
+            let supports_update_mask: Bool =
+                msg_send![ns_window, respondsToSelector: sel!(_updateWindowCornerMask)];
+            if supports_update_mask.as_bool() {
+                let _: () = msg_send![ns_window, _updateWindowCornerMask];
+            }
+        }
+    }
+
     fn init_state(ns_window: *mut AnyObject) -> Result<SurfaceState, String> {
         let content_view: *mut AnyObject = unsafe { msg_send![ns_window, contentView] };
         if content_view.is_null() {
@@ -323,6 +362,7 @@ mod macos_impl {
             container,
             host,
             pool: Vec::new(),
+            window_corner_radius: 0.0,
         })
     }
 
@@ -482,13 +522,23 @@ mod macos_impl {
                 if state.mode == SurfaceMode::LiquidGlass {
                     let _: () = msg_send![&*state.host, setFrame: bounds];
                 }
+                let mut resized_fill = false;
                 for item in &state.pool {
                     if item.fill_window {
                         let is_hidden: Bool = msg_send![&*item.view, isHidden];
                         if !is_hidden.as_bool() {
                             snap_frame_without_animation(&item.view, bounds);
+                            resized_fill = true;
                         }
                     }
+                }
+                if resized_fill && state.window_corner_radius > 0.0 {
+                    let supports_update_mask: Bool =
+                        msg_send![ns_window, respondsToSelector: sel!(_updateWindowCornerMask)];
+                    if supports_update_mask.as_bool() {
+                        let _: () = msg_send![ns_window, _updateWindowCornerMask];
+                    }
+                    let _: () = msg_send![ns_window, invalidateShadow];
                 }
             }
         });
@@ -513,8 +563,8 @@ mod macos_impl {
             }
             let state = guard.as_mut().expect("surface state initialized");
 
+            let content_view: *mut AnyObject = unsafe { msg_send![ns_window, contentView] };
             let host_bounds = unsafe {
-                let content_view: *mut AnyObject = msg_send![ns_window, contentView];
                 if !content_view.is_null() {
                     let bounds: CGRect = msg_send![content_view, bounds];
                     let _: () = msg_send![&*state.container, setFrame: bounds];
@@ -529,6 +579,14 @@ mod macos_impl {
                     CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0))
                 }
             };
+
+            let window_corner_radius = if req.regions.len() == 1 && req.regions[0].fill_window {
+                req.regions[0].radius.max(0.0) as CGFloat
+            } else {
+                0.0 as CGFloat
+            };
+            state.window_corner_radius = window_corner_radius;
+            apply_window_corner_clip(ns_window, content_view, window_corner_radius);
 
             while state.pool.len() < req.regions.len() {
                 let zero = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(0.0, 0.0));

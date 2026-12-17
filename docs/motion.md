@@ -72,7 +72,7 @@
 ## 4. 窗口材质：原生液态玻璃与跨平台降级
 
 > 启动台采用 **macOS 原生液态玻璃（Liquid Glass）优先、全平台优雅降级** 策略：
-> - **macOS 26+**：壳层通过 `window.setSurface` 在透明 `WKWebView` 下方挂载原生 `NSGlassEffectContainerView` 与 `NSGlassEffectView`（折叠态为搜索胶囊与每个快捷圆钮分别提供独立玻璃体，展开态合并为 24px 圆角大面板），实时折射并柔和模糊桌面壁纸与背后窗口，并随 Chassis 主题同步 `NSAppearance`。
+> - **macOS 26+**：壳层通过 `window.setSurface` 在透明 `WKWebView` 下方挂载原生 `NSGlassEffectContainerView` 与 `NSGlassEffectView`（折叠态为搜索胶囊与每个快捷圆钮分别提供独立玻璃体，展开态合并为 24px 连续曲率圆角大面板），同步设置 `contentView.layer` 连续曲率裁剪与 `NSWindow` 圆角掩码并在窗口缩放时刷新系统投影（杜绝底部两角露出矩形投影边角），实时折射并柔和模糊桌面壁纸与背后窗口，并随 Chassis 主题同步 `NSAppearance`。
 > - **macOS 11–15**：运行时未检测到 `NSGlassEffectView` 时，自动回落为原生 `NSVisualEffectView`（`BehindWindow` 原生毛玻璃）。
 > - **Windows / 浏览器开发态**：`window.setSurface` 返回 `supported: false`，UI 自动启用多层 CSS 玻璃高光与中性表面降级，确保跨平台可用且文字对比度 ≥ 4.5:1。
 > - 插件页内容区仍保持中性实心面板 + 1px 发丝边，避免繁杂信息在玻璃上可读性下降。
