@@ -111,7 +111,7 @@ const nameStyle = computed(() => {
     <span class="grid-icon" :style="boxStyle">
       <IconGlyph :name="result.item.icon ?? 'app-window'" :size="metrics.icon" tile />
       <span v-if="showPin && result.pinned" class="grid-badge pin" title="已固定">
-        <IconGlyph name="pin" :size="10" />
+        <IconGlyph name="pin" :size="10" variant="fill" />
       </span>
       <span v-else-if="result.stale" class="grid-badge warn" title="插件不可用">!</span>
     </span>

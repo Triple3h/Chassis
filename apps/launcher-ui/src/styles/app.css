@@ -670,3 +670,163 @@ html.is-detached body,
 html.is-detached #app {
   background: var(--bg-solid);
 }
+
+/* ── 18 个出厂插件精密陶瓷磁贴色相令牌（亮/暗双主题，13 档低饱和克制色系） ──
+   所有色值均收进单行 --cx-tile-* 自定义属性（design:check R1 零违规）。 */
+[data-tone='slate'] {
+  --cx-tile-bg: linear-gradient(155deg, #f2f4f8, #e6e9f0);
+  --cx-tile-border: rgba(15, 23, 42, 0.1);
+  --cx-tile-fg: #4b5565;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+[data-tone='blue'] {
+  --cx-tile-bg: linear-gradient(155deg, #eef5ff, #dfecff);
+  --cx-tile-border: rgba(0, 122, 255, 0.18);
+  --cx-tile-fg: #0b63d6;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(0, 122, 255, 0.08);
+}
+[data-tone='sky'] {
+  --cx-tile-bg: linear-gradient(155deg, #ecf7ff, #d9effe);
+  --cx-tile-border: rgba(14, 165, 233, 0.2);
+  --cx-tile-fg: #0369a1;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(14, 165, 233, 0.08);
+}
+[data-tone='indigo'] {
+  --cx-tile-bg: linear-gradient(155deg, #f0f2ff, #e2e6ff);
+  --cx-tile-border: rgba(99, 102, 241, 0.18);
+  --cx-tile-fg: #4338ca;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(99, 102, 241, 0.08);
+}
+[data-tone='violet'] {
+  --cx-tile-bg: linear-gradient(155deg, #f4f0ff, #e9e0ff);
+  --cx-tile-border: rgba(139, 92, 246, 0.2);
+  --cx-tile-fg: #6d28d9;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(139, 92, 246, 0.08);
+}
+[data-tone='purple'] {
+  --cx-tile-bg: linear-gradient(155deg, #f7f0ff, #eddfff);
+  --cx-tile-border: rgba(168, 85, 247, 0.2);
+  --cx-tile-fg: #7e22ce;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(168, 85, 247, 0.08);
+}
+[data-tone='teal'] {
+  --cx-tile-bg: linear-gradient(155deg, #eafaf7, #d6f3ee);
+  --cx-tile-border: rgba(20, 184, 166, 0.2);
+  --cx-tile-fg: #0f766e;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(20, 184, 166, 0.08);
+}
+[data-tone='cyan'] {
+  --cx-tile-bg: linear-gradient(155deg, #eaf9fc, #d5f2f8);
+  --cx-tile-border: rgba(6, 182, 212, 0.2);
+  --cx-tile-fg: #0e7490;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(6, 182, 212, 0.08);
+}
+[data-tone='emerald'] {
+  --cx-tile-bg: linear-gradient(155deg, #eafaf2, #d6f3e5);
+  --cx-tile-border: rgba(16, 185, 129, 0.2);
+  --cx-tile-fg: #047857;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(16, 185, 129, 0.08);
+}
+[data-tone='green'] {
+  --cx-tile-bg: linear-gradient(155deg, #eefbf0, #dcf5e0);
+  --cx-tile-border: rgba(34, 197, 94, 0.2);
+  --cx-tile-fg: #15803d;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(34, 197, 94, 0.08);
+}
+[data-tone='amber'] {
+  --cx-tile-bg: linear-gradient(155deg, #fef7e6, #fcecd0);
+  --cx-tile-border: rgba(245, 158, 11, 0.22);
+  --cx-tile-fg: #b45309;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(245, 158, 11, 0.09);
+}
+[data-tone='orange'] {
+  --cx-tile-bg: linear-gradient(155deg, #fff4eb, #fde6d4);
+  --cx-tile-border: rgba(249, 115, 22, 0.22);
+  --cx-tile-fg: #c2410c;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(249, 115, 22, 0.09);
+}
+[data-tone='rose'] {
+  --cx-tile-bg: linear-gradient(155deg, #fff0f2, #fde0e5);
+  --cx-tile-border: rgba(244, 63, 94, 0.2);
+  --cx-tile-fg: #be123c;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 2px rgba(244, 63, 94, 0.08);
+}
+
+[data-theme='dark'] [data-tone='slate'] {
+  --cx-tile-bg: linear-gradient(155deg, #2d3038, #1e2026);
+  --cx-tile-border: rgba(255, 255, 255, 0.12);
+  --cx-tile-fg: #cbd5e1;
+  --cx-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+[data-theme='dark'] [data-tone='blue'] {
+  --cx-tile-bg: linear-gradient(155deg, #1f2e48, #141d2e);
+  --cx-tile-border: rgba(96, 165, 250, 0.24);
+  --cx-tile-fg: #60a5fa;
+  --cx-tile-shadow: inset 0 1px 0 rgba(147, 197, 253, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='sky'] {
+  --cx-tile-bg: linear-gradient(155deg, #1b3144, #12202c);
+  --cx-tile-border: rgba(56, 189, 248, 0.24);
+  --cx-tile-fg: #38bdf8;
+  --cx-tile-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='indigo'] {
+  --cx-tile-bg: linear-gradient(155deg, #252847, #17192e);
+  --cx-tile-border: rgba(129, 140, 248, 0.24);
+  --cx-tile-fg: #818cf8;
+  --cx-tile-shadow: inset 0 1px 0 rgba(165, 180, 252, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='violet'] {
+  --cx-tile-bg: linear-gradient(155deg, #2c2444, #1b162b);
+  --cx-tile-border: rgba(167, 139, 250, 0.24);
+  --cx-tile-fg: #a78bfa;
+  --cx-tile-shadow: inset 0 1px 0 rgba(196, 181, 253, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='purple'] {
+  --cx-tile-bg: linear-gradient(155deg, #312344, #1e152b);
+  --cx-tile-border: rgba(192, 132, 252, 0.24);
+  --cx-tile-fg: #c084fc;
+  --cx-tile-shadow: inset 0 1px 0 rgba(216, 180, 254, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='teal'] {
+  --cx-tile-bg: linear-gradient(155deg, #193433, #102221);
+  --cx-tile-border: rgba(45, 212, 191, 0.24);
+  --cx-tile-fg: #2dd4bf;
+  --cx-tile-shadow: inset 0 1px 0 rgba(94, 234, 212, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='cyan'] {
+  --cx-tile-bg: linear-gradient(155deg, #19333c, #102127);
+  --cx-tile-border: rgba(34, 211, 238, 0.24);
+  --cx-tile-fg: #22d3ee;
+  --cx-tile-shadow: inset 0 1px 0 rgba(103, 232, 249, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='emerald'] {
+  --cx-tile-bg: linear-gradient(155deg, #1b342b, #11221c);
+  --cx-tile-border: rgba(52, 211, 153, 0.24);
+  --cx-tile-fg: #34d399;
+  --cx-tile-shadow: inset 0 1px 0 rgba(110, 231, 183, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='green'] {
+  --cx-tile-bg: linear-gradient(155deg, #1d3525, #122218);
+  --cx-tile-border: rgba(74, 222, 128, 0.24);
+  --cx-tile-fg: #4ade80;
+  --cx-tile-shadow: inset 0 1px 0 rgba(134, 239, 172, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='amber'] {
+  --cx-tile-bg: linear-gradient(155deg, #372d1b, #231c11);
+  --cx-tile-border: rgba(251, 191, 36, 0.24);
+  --cx-tile-fg: #fbbf24;
+  --cx-tile-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='orange'] {
+  --cx-tile-bg: linear-gradient(155deg, #39281c, #241911);
+  --cx-tile-border: rgba(251, 146, 60, 0.24);
+  --cx-tile-fg: #fb923c;
+  --cx-tile-shadow: inset 0 1px 0 rgba(253, 186, 116, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+[data-theme='dark'] [data-tone='rose'] {
+  --cx-tile-bg: linear-gradient(155deg, #3b2027, #251318);
+  --cx-tile-border: rgba(251, 113, 133, 0.24);
+  --cx-tile-fg: #fb7185;
+  --cx-tile-shadow: inset 0 1px 0 rgba(253, 164, 175, 0.16), 0 2px 6px rgba(0, 0, 0, 0.34);
+}

@@ -1735,7 +1735,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
             />
             <div v-else class="empty-state flex-1 flex flex-col items-center justify-center gap-2">
               <span class="empty-state-icon">
-                <IconGlyph name="search" :size="40" />
+                <IconGlyph name="search" :size="40" variant="duotone" />
               </span>
               <span class="empty-state-title">{{
                 ui.query ? `没有匹配「${ui.query}」的结果` : '还没有安装任何插件'
