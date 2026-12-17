@@ -32,6 +32,8 @@ pub mod names {
     pub const HOT_UPDATED: &str = "hot/updated";
     /// 内核因热更新即将重启（载荷：reason / version / pid）
     pub const HOT_RESTARTING: &str = "hot/restarting";
+    /// 更新摘要变动（应用 / 内核 / 出厂插件三通道检查或更新完成后广播）
+    pub const UPDATE_SUMMARY: &str = "update/summary";
     pub const SHELL_VISIBILITY: &str = "shell/visibility";
     pub const APP_QUIT: &str = "app/quit";
 }

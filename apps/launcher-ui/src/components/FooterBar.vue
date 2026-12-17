@@ -56,6 +56,7 @@ const emit = defineEmits<{
 
     <!-- 插件按钮区：窄窗口时横向滚动（不换行）；键位提示在空间不足时先隐藏 -->
     <div class="footer-actions flex min-w-0 flex-1 items-center gap-3">
+      <slot name="leading" />
       <div v-for="button in buttons" :key="button.id" class="flex shrink-0 items-center gap-2">
         <button type="button" class="footer-btn" @click="emit('action', button)">
           <IconGlyph v-if="button.icon" :name="button.icon" :size="12" />

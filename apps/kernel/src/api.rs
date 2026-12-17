@@ -156,6 +156,7 @@ async fn bootstrap(State(kernel): State<Arc<Kernel>>) -> Response {
         "plugins": kernel.plugins.info(),
         "snapshot": kernel.snapshot(),
         "historyLimit": config.history_limit,
+        "updateSummary": kernel.update_summary(),
     }))
 }
 

@@ -1442,6 +1442,36 @@ async function detachPluginView(): Promise<void> {
   searchBox.value?.focus()
 }
 
+const DISMISSED_UPDATE_KEY = 'chassis.update.dismissedSignature'
+const dismissedUpdateSignature = ref('')
+try {
+  dismissedUpdateSignature.value = localStorage.getItem(DISMISSED_UPDATE_KEY) ?? ''
+} catch {
+  /* ignore */
+}
+
+/** 展开态底栏左侧的克制更新提示（折叠态零红点，按版本签名可暂隐直到出现更新） */
+const updateNoticeLabel = computed(() => {
+  const summary = data.updateSummary
+  if (!summary || summary.totalCount <= 0 || summary.busy) return ''
+  if (summary.signature && summary.signature === dismissedUpdateSignature.value) return ''
+  if (summary.totalCount === 1 && summary.app?.latest) return `发现应用 v${summary.app.latest}`
+  if (summary.totalCount === 1 && summary.kernel?.latest) return `发现内核 v${summary.kernel.latest}`
+  if (summary.totalCount === summary.plugins.length) return `${summary.plugins.length} 个插件可更新`
+  return `发现 ${summary.totalCount} 项更新`
+})
+
+function dismissUpdateNotice(): void {
+  const sig = data.updateSummary?.signature ?? ''
+  if (!sig) return
+  dismissedUpdateSignature.value = sig
+  try {
+    localStorage.setItem(DISMISSED_UPDATE_KEY, sig)
+  } catch {
+    /* ignore */
+  }
+}
+
 async function openSettings(): Promise<void> {
   keyboardNav.value = false
   try {
@@ -1449,6 +1479,16 @@ async function openSettings(): Promise<void> {
     handleResult(res.result)
   } catch (err) {
     ui.showToast(err instanceof Error ? err.message : '无法打开设置')
+  }
+}
+
+async function openUpdateCenter(): Promise<void> {
+  keyboardNav.value = false
+  try {
+    const res = await api.invoke('internal-store:updates')
+    handleResult(res.result)
+  } catch (err) {
+    ui.showToast(err instanceof Error ? err.message : '无法打开更新中心')
   }
 }
 
@@ -1721,6 +1761,28 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
             @reset-size="resetWindowSize"
             @save-size="saveWindowSize"
           >
+            <template #leading>
+              <div v-if="updateNoticeLabel" class="update-pill">
+                <button
+                  type="button"
+                  class="update-pill-main"
+                  title="打开更新中心查看详情"
+                  @click="openUpdateCenter"
+                >
+                  <span class="update-pill-dot" aria-hidden="true" />
+                  <span>{{ updateNoticeLabel }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="update-pill-close"
+                  title="忽略此版本提醒"
+                  aria-label="忽略此版本提醒"
+                  @click.stop="dismissUpdateNotice"
+                >
+                  <IconGlyph name="x" :size="10" />
+                </button>
+              </div>
+            </template>
             <template #trailing>
               <!-- 系统状态胶囊：从搜索行移到宿主底栏右侧（DESIGN §7.1 / §15.2） -->
               <SystemStats :active="!windowHidden" placement="up" />
@@ -1788,6 +1850,68 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
 .empty-state-text {
   font-size: var(--cx-text-caption);
   color: var(--cx-text-tertiary);
+}
+
+/* 展开态底栏左侧更新轻胶囊：克制低噪，与右侧系统状态对称，不抢焦点 */
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--cx-radius-capsule, 999px);
+  border: 1px solid color-mix(in srgb, var(--cx-accent) 28%, var(--cx-border-soft));
+  background: color-mix(in srgb, var(--cx-accent) 10%, transparent);
+  color: var(--cx-text-secondary);
+  transition:
+    background-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
+    border-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
+    color var(--cx-dur-fast, 140ms) var(--cx-ease-standard);
+}
+
+.update-pill:hover {
+  background: color-mix(in srgb, var(--cx-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--cx-accent) 44%, var(--cx-border-soft));
+  color: var(--cx-text-primary);
+}
+
+.update-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 8px;
+  border-radius: var(--cx-radius-capsule, 999px);
+  color: inherit;
+}
+
+.update-pill-main:focus-visible,
+.update-pill-close:focus-visible {
+  outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
+  outline-offset: 1px;
+}
+
+.update-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cx-accent);
+  flex: none;
+}
+
+.update-pill-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 2px;
+  border-radius: 50%;
+  color: var(--cx-text-tertiary);
+  transition:
+    background-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
+    color var(--cx-dur-fast, 140ms) var(--cx-ease-standard);
+}
+
+.update-pill-close:hover {
+  background: var(--cx-control-hover);
+  color: var(--cx-text-primary);
 }
 
 .toast {

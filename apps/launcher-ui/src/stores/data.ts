@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Config, HistoryItem, PinnedItem, PluginRuntimeInfo } from '@launcher/plugin-manifest'
-import { api, type BootstrapData } from '../lib/api'
+import { api, type BootstrapData, type UpdateSummary } from '../lib/api'
 import type { RankedResult, SearchResponse } from '../lib/types'
 
 export const useDataStore = defineStore('data', () => {
@@ -19,6 +19,7 @@ export const useDataStore = defineStore('data', () => {
   const retryPending = ref(false)
   const connected = ref(false)
   const hotkeyIssue = ref<{ accelerator: string; reason?: string } | null>(null)
+  const updateSummary = ref<UpdateSummary | null>(null)
 
   let searchSeq = 0
   let debounceTimer: number | null = null
@@ -42,6 +43,7 @@ export const useDataStore = defineStore('data', () => {
     commands.value = data.snapshot.commands
     pinned.value = data.snapshot.pinned as PinnedItem[]
     recent.value = data.snapshot.recent as HistoryItem[]
+    if (data.updateSummary) updateSummary.value = data.updateSummary
   }
 
   async function loadConfig(): Promise<void> {
@@ -52,6 +54,7 @@ export const useDataStore = defineStore('data', () => {
     commands.value = data.snapshot.commands
     pinned.value = data.snapshot.pinned as PinnedItem[]
     recent.value = data.snapshot.recent as HistoryItem[]
+    if (data.updateSummary) updateSummary.value = data.updateSummary
   }
 
   async function refreshLists(): Promise<void> {
@@ -119,6 +122,10 @@ export const useDataStore = defineStore('data', () => {
       if (data && typeof data.token === 'number' && data.token >= (response.value?.token ?? 0)) {
         response.value = data
       }
+    } else if (event === 'update/summary') {
+      if (payload && typeof payload === 'object') {
+        updateSummary.value = payload as UpdateSummary
+      }
     }
   }
 
@@ -134,6 +141,7 @@ export const useDataStore = defineStore('data', () => {
     searchPending,
     connected,
     hotkeyIssue,
+    updateSummary,
     results,
     pinnedResults,
     recentResults,

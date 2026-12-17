@@ -66,9 +66,9 @@ Windows 还多一层：**壳退出了 ≠ 目录能动了** —— 壳留下的�
 ```
 app-release.yml（CI 双平台：macos = build-all → pack-local-app（**签名**）→ pack-app；windows = pack-win → pack-app --platform windows → 发 app-latest）
         ▼
-内核守护（启动 90s 后 + 每 6h）：问壳版本 → exec.run('internal-store', update, check-app)
+内核守护（启动 90s 后按 12h 周期判定）：并行编排 exec.run('internal-store', update, check-app / check-kernel / check) → 写 update-state.json + 广播 update/summary
         ▼ 有新版
-托盘「检查更新…」/「关于」页提示（只检查，不自动下载）
+展开态底栏左侧轻胶囊 / 托盘「发现 N 项更新…」/ 设置侧栏徽标（只检查，不自动下载）
         ▼ 用户确认后触发
    download-app（下载 → sha256 → 解压 → 结构校验）→ applyShellUpdate → shell.applyUpdate（原语）
         ▼
@@ -86,12 +86,12 @@ helper（脱离壳进程树：macOS /bin/sh、Windows PowerShell）：等壳退�
 | 环节 | 归谁 | 落点 |
 |---|---|---|
 | 检查 / 下载 / 解压 | 内核 → `internal-store` 的 `update` 命令（同一套代理降级 / 域名白名单 / sha256） | `plugins/internal-store/src/bin/update.rs`（`check-app` / `download-app`） |
-| 检查与提示 | 内核守护（`spawn_app_update_check`）：启动 90s 后 / 每 6h **只检查**；托盘菜单第一项（`tray_items`）**常驻** —— 无新版是「检查更新…」、有新版带版本号，点击一律**打开更新页**（`handle_tray_menu("app-update")`，托盘自己不执行更新）；「关于」页另有更新卡片 | `apps/kernel/src/kernel.rs` |
+| 检查与提示 | 内核守护（`spawn_app_update_check`）：启动 90s 后核对 `<dataRoot>/hot/update-state.json`，之后**每 12h** 联合检查应用 / 内核 / 出厂插件三条通道，只检查并缓存摘要（广播 `update/summary`）；展开态底栏左侧轻胶囊（折叠态零红点，可按版本签名忽略）、托盘第一项常驻汇总入口（`handle_tray_menu("app-update")`）、设置侧栏徽标与「关于与更新」卡片三处联动 | `apps/kernel/src/kernel.rs`、`apps/launcher-ui/src/App.vue` |
 | 候选包校验 / 台账 / 替换 / 重启 | 壳（**用户确认后**才走到这里） | `apps/shell/src/update.rs` |
-| 界面（提示 + 手动更新） | 「关于」页更新卡片（`checkAppUpdate` / `applyAppUpdate`）与更新页「应用」区块 | `plugins/internal-settings/src/view/main.ts`、`plugins/internal-store/src/App.vue` |
+| 界面（提示 + 统一更新中心） | 设置「关于与更新」页（自动检查开关 + 三通道摘要 + 一键跳转更新中心）与更新中心（`internal-store:updates`，顶部状态英雄卡 + 自动检查开关 + 底座与内核双列卡 + 出厂插件紧凑网格，检查与更新完成后同步回写内核缓存） | `plugins/internal-settings/src/view/main.ts`、`plugins/internal-store/src/App.vue` |
 
-自动检查可在 `config.json` 用 `autoUpdateCheck: false` 关掉（≤0.1.3 的旧键 `autoUpdateApp` 兼容）；
-关掉后仍可在「关于」页 / 更新页手动检查。**更新（下载 / 替换 / 重启）只在用户确认后执行。**
+自动检查可在设置「关于与更新」页、更新中心或 `config.json` 用 `autoUpdateCheck: false` 关掉（≤0.1.3 的旧键 `autoUpdateApp` 兼容）；
+关掉后仍可在「关于与更新」页 / 更新中心手动检查。**更新（下载 / 替换 / 重启）只在用户确认后执行。**
 
 ## 4. 三重保险（失败不会让应用消失）
 

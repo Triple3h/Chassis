@@ -23,6 +23,16 @@ export function kernelBase(): string {
   return location.origin
 }
 
+export interface UpdateSummary {
+  checkedAt: number
+  busy: boolean
+  totalCount: number
+  signature: string
+  app: { current?: string; latest?: string; notes?: string | null; hotOk?: boolean; checkedAt?: number } | null
+  kernel: { current?: string; latest?: string; notes?: string | null; hotOk?: boolean } | null
+  plugins: Array<{ id: string; title?: string; current?: string; latest?: string; minKernelOk?: boolean }>
+}
+
 export interface BootstrapData {
   ok: boolean
   version: string
@@ -46,6 +56,7 @@ export interface BootstrapData {
     recent: unknown[]
   }
   historyLimit: number
+  updateSummary?: UpdateSummary
 }
 
 export interface ExecuteResult {
@@ -272,6 +283,7 @@ export function subscribeEvents(
       'app/quit',
       'hot/updated',
       'hot/restarting',
+      'update/summary',
     ]) {
       source.addEventListener(name, forward(name) as EventListener)
     }

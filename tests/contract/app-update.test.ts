@@ -86,6 +86,62 @@ test('applyAppUpdate：用户确认后才执行；失败复位 busy（托盘更�
   assert(items.some((item) => item.id === 'quit'), `基础菜单项要还在：${JSON.stringify(items)}`)
 })
 
+test('openView：仅允许管理面跳转到 internal-* 命令，拒绝非法参数', async () => {
+  const bad = (await h.pluginAction('openView', { command: 'app-launcher:open' })) as {
+    ok?: boolean
+    error?: { code?: string }
+  }
+  assertEqual(bad.ok, false, '非 internal-* 命令必须拒绝')
+  assertEqual(bad.error?.code, 'BAD_ARGS', `错误码应为 BAD_ARGS：${JSON.stringify(bad.error)}`)
+
+  const missing = (await h.pluginAction('openView', { command: 'internal-store:updates' })) as {
+    ok?: boolean
+    error?: { code?: string }
+  }
+  assertEqual(missing.ok, false, '测试沙箱未装 internal-store 时应返回明确错误')
+  assertEqual(missing.error?.code, 'OPEN_VIEW_FAILED', `错误码应为 OPEN_VIEW_FAILED：${JSON.stringify(missing.error)}`)
+})
+
+test('updateSummary / syncUpdateSummary：三通道摘要联动托盘并在清空后复位', async () => {
+  const initial = (await h.pluginAction('updateSummary', {})) as {
+    totalCount?: number
+    signature?: string
+    plugins?: unknown[]
+  }
+  assertEqual(initial.totalCount, 0, `初始无更新：${JSON.stringify(initial)}`)
+  assertEqual(initial.signature, '', '初始签名为空')
+
+  shell.calls.length = 0
+  const synced = (await h.pluginAction('syncUpdateSummary', {
+    kernel: { current: '0.1.16', latest: '0.1.17', hotOk: true },
+    plugins: [{ id: 'json-tools', title: 'JSON 工具箱', current: '0.4.5', latest: '0.4.6', minKernelOk: true }],
+  })) as { totalCount?: number; signature?: string; checkedAt?: number }
+  assertEqual(synced.totalCount, 2, `汇总数量应为 2：${JSON.stringify(synced)}`)
+  assert(String(synced.signature).includes('kernel:0.1.17'), `签名含内核版本：${synced.signature}`)
+  assert(String(synced.signature).includes('json-tools@0.4.6'), `签名含插件版本：${synced.signature}`)
+  assert((synced.checkedAt ?? 0) > 0, '同步后应记录检查时间戳')
+
+  await shell.waitFor('tray.setMenu', 3000)
+  const menus = shell.calls.filter((item) => item.method === 'tray.setMenu')
+  const items = (menus[menus.length - 1]?.params.items ?? []) as Array<{ id?: string; label?: string }>
+  const entry = items.find((item) => item.id === 'app-update')
+  assert(String(entry?.label).includes('2 项更新'), `托盘应汇总 2 项更新：${JSON.stringify(entry)}`)
+
+  // 更新完成后清零，托盘回到「检查更新…」
+  shell.calls.length = 0
+  const cleared = (await h.pluginAction('syncUpdateSummary', { app: null, kernel: null, plugins: [] })) as {
+    totalCount?: number
+    signature?: string
+  }
+  assertEqual(cleared.totalCount, 0, '清空后总数为 0')
+  assertEqual(cleared.signature, '', '清空后签名为空')
+  await shell.waitFor('tray.setMenu', 3000)
+  const resetMenus = shell.calls.filter((item) => item.method === 'tray.setMenu')
+  const resetItems = (resetMenus[resetMenus.length - 1]?.params.items ?? []) as Array<{ id?: string; label?: string }>
+  const resetEntry = resetItems.find((item) => item.id === 'app-update')
+  assert(String(resetEntry?.label).includes('检查更新'), `清零后托盘复位：${JSON.stringify(resetEntry)}`)
+})
+
 const failed = await run('应用（壳）自更新')
 await h.stop()
 if (failed > 0) process.exit(1)

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::audit::AuditLog;
@@ -55,10 +56,16 @@ const RECORD_TIMEOUT_MS: u64 = 5_000;
 /// 应用（壳）更新的通道插件：检查索引 / 下载 / 代理降级 / 白名单 / sha256 全在它那侧。
 const APP_UPDATE_STORE_PLUGIN: &str = "internal-store";
 
-/// 启动后先等这么久再查第一次：把启动时的 IO / 网络让给窗口与插件加载。
-const APP_UPDATE_FIRST_DELAY: std::time::Duration = std::time::Duration::from_secs(90);
-/// 之后的检查间隔：应用更新不是急事，一天几轮足够。
-const APP_UPDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+/// 启动后先等这么久再判定是否需要首轮检查：把启动时的 IO 让给窗口与插件加载。
+const UPDATE_CHECK_FIRST_DELAY: std::time::Duration = std::time::Duration::from_secs(90);
+/// 后台常态检查周期：12 小时一次（并落盘上次检查时间，未满 12h 重启不重复请求）。
+const UPDATE_CHECK_INTERVAL_MS: i64 = 12 * 60 * 60 * 1000;
+/// 守护时钟轮询步长：每 15 分钟看一眼挂钟时间戳，避免电脑休眠唤醒后长 sleep 漂移。
+const UPDATE_CHECK_TICK: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// 离线或全通道失败后的冷却退避（1 小时），避免断网时频繁重试。
+const UPDATE_CHECK_RETRY_MS: i64 = 60 * 60 * 1000;
+/// 持久化文件名（位于 `<dataRoot>/hot/`）。
+const UPDATE_STATE_FILE: &str = "update-state.json";
 /// 交给 internal-store 命令的超时：索引 30s；下载（十几 MB）给 3 分钟。
 const APP_UPDATE_CHECK_TIMEOUT_MS: u64 = 30_000;
 const APP_UPDATE_DOWNLOAD_TIMEOUT_MS: u64 = 180_000;
@@ -121,17 +128,70 @@ pub struct Kernel {
     started: AtomicBool,
     /// 剪贴板监听的**当前实际状态**（plugin-spec §8.1）：幂等地开/关，避免每次插件变动都打扰壳
     clipboard_watch: AtomicBool,
-    /// 应用（壳）更新提示（`check_app_update` 的检查结果）：
-    /// `None` = 无新版本 / 尚未检查；`Some` = 有新版本**待用户确认**
-    /// （托盘菜单与「关于」页据此提示）。更新绝不自动执行 ——
-    /// 下载 / 替换 / 重启只在用户从托盘或「关于」页确认后发生。
-    app_update: std::sync::RwLock<Option<Value>>,
+    /// 三通道更新摘要缓存（应用 / 内核 / 出厂插件，落盘于 `<dataRoot>/hot/update-state.json`）：
+    /// 供主界面底栏轻胶囊、托盘菜单与设置页共用；绝不自动下载 / 替换 / 重启。
+    update_summary: std::sync::RwLock<UpdateSummaryCache>,
     /// 应用更新执行中（防重入：托盘与「关于」页可能同时触发）
     app_update_busy: AtomicBool,
     /// 托盘「进行中会话」区：插件 id → 最近一次采样（走字靠内核本地时钟，见 `probe_sessions`）
     tray_sessions: Mutex<std::collections::HashMap<String, SessionRuntime>>,
     /// 状态采样在飞（防重入：命令执行的钩子与守护拍子可能撞上）
     session_probing: AtomicBool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateSummaryCache {
+    #[serde(default)]
+    checked_at: i64,
+    #[serde(default)]
+    app: Option<Value>,
+    #[serde(default)]
+    kernel: Option<Value>,
+    #[serde(default)]
+    plugins: Vec<Value>,
+}
+
+impl UpdateSummaryCache {
+    fn total_count(&self) -> usize {
+        usize::from(self.app.is_some()) + usize::from(self.kernel.is_some()) + self.plugins.len()
+    }
+
+    fn signature(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(latest) = self.app.as_ref().and_then(|v| v.get("latest")).and_then(Value::as_str) {
+            parts.push(format!("app:{latest}"));
+        }
+        if let Some(latest) = self.kernel.as_ref().and_then(|v| v.get("latest")).and_then(Value::as_str) {
+            parts.push(format!("kernel:{latest}"));
+        }
+        let mut plugin_parts: Vec<String> = self
+            .plugins
+            .iter()
+            .filter_map(|item| {
+                let id = item.get("id").and_then(Value::as_str)?;
+                let latest = item.get("latest").and_then(Value::as_str)?;
+                Some(format!("{id}@{latest}"))
+            })
+            .collect();
+        plugin_parts.sort();
+        if !plugin_parts.is_empty() {
+            parts.push(format!("plugins:{}", plugin_parts.join(",")));
+        }
+        parts.join("|")
+    }
+
+    fn to_json(&self, busy: bool) -> Value {
+        json!({
+            "checkedAt": self.checked_at,
+            "busy": busy,
+            "totalCount": self.total_count(),
+            "signature": self.signature(),
+            "app": self.app,
+            "kernel": self.kernel,
+            "plugins": self.plugins,
+        })
+    }
 }
 
 /// 托盘里一段进行中的会话（plugin-spec §3.6）。
@@ -531,7 +591,7 @@ impl Kernel {
                 quitting: AtomicBool::new(false),
                 started: AtomicBool::new(false),
                 clipboard_watch: AtomicBool::new(false),
-                app_update: std::sync::RwLock::new(None),
+                update_summary: std::sync::RwLock::new(UpdateSummaryCache::default()),
                 app_update_busy: AtomicBool::new(false),
                 tray_sessions: Mutex::new(std::collections::HashMap::new()),
                 session_probing: AtomicBool::new(false),
@@ -842,6 +902,7 @@ impl Kernel {
             }));
         }
 
+        self.load_update_state();
         self.refresh_tray().await;
         self.apply_hotkey(&config).await;
         if config.autostart {
@@ -853,8 +914,8 @@ impl Kernel {
 
         self.log("info", &format!("内核就绪：UI http://127.0.0.1:{}，数据目录 {}", self.ui_port(), self.data_root()));
 
-        // 应用（壳）更新的检查守护：启动 90s 后查一次，之后每 6h 一轮。
-        // **只检查并提示**（托盘 + 「关于」页），更新由用户手动确认（默认开，见 config.autoUpdateCheck）
+        // 三通道（应用 / 内核 / 出厂插件）更新检查守护：启动 90s 后按 12h 周期判定。
+        // **只检查并提示**（展开态底栏轻胶囊 + 托盘 + 设置页），更新由用户手动确认（默认开，见 config.autoUpdateCheck）
         self.spawn_app_update_check();
         self.spawn_session_watch();
         Ok(())
@@ -1373,10 +1434,41 @@ impl Kernel {
         if action == "shellInfo" {
             return Ok(self.shell_info().await);
         }
-        // 应用更新提示（托盘菜单与「关于」页共用这一组）：读状态 / 手动检查 / 用户确认后执行。
-        // **一律不自动执行**：检查只负责把「有新版本」摆在用户面前，下载与替换都等用户确认。
+        // 管理面视图互通（设置 / 插件管理 / 更新中心）：复用与托盘菜单同一条 invoke → ui/openView 链路，
+        // 仅允许跳转到 `internal-*` 命名空间命令（调用方已由 SettingsService::guard 限制为 internal-*）。
+        if action == "openView" {
+            let command = payload
+                .get("command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or_default();
+            if !command.starts_with("internal-") || !command.contains(':') {
+                return Err(KernelError::bad_args("command 必须为 internal-*:<cmd>"));
+            }
+            let result = self.invoke(command, None, "host").await;
+            let value = serde_json::to_value(&result)
+                .map_err(|err| KernelError::internal(format!("序列化视图结果失败：{err}")))?;
+            if !result.ok {
+                let message = result
+                    .error
+                    .as_ref()
+                    .map(|e| e.message.clone())
+                    .unwrap_or_else(|| format!("打开视图失败：{command}"));
+                return Err(KernelError::new("OPEN_VIEW_FAILED", message));
+            }
+            self.bus.emit(names::UI_OPEN_VIEW, &value);
+            return Ok(json!({ "ok": true, "command": command }));
+        }
+        // 更新提示与摘要（托盘菜单、主界面底栏、设置页与更新中心共用）：
+        // **一律不自动执行**：检查只负责把可用更新摆在用户面前，下载与替换都等用户确认。
         if action == "appUpdateStatus" {
             return Ok(self.app_update_status());
+        }
+        if action == "updateSummary" {
+            return Ok(self.update_summary());
+        }
+        if action == "syncUpdateSummary" {
+            return Ok(self.sync_update_summary(payload).await);
         }
         if action == "checkAppUpdate" {
             return self.check_app_update().await;
@@ -1495,31 +1587,99 @@ impl Kernel {
         Ok(result)
     }
 
-    /// 应用（壳）更新**检查**的后台守护：启动后延迟查一次，之后每 6 小时一轮。
+    /// 三通道（应用 / 内核 / 出厂插件）更新**检查**的后台守护：
+    /// 启动 90s 后核对持久化时间戳，之后按 12 小时周期一轮（每 15 分钟看一眼挂钟避免休眠漂移）。
     ///
-    /// 只检查、只提示（托盘菜单 + 「关于」页）——**不下载、不替换、不重启**：
-    /// 更新由用户在托盘或「关于」页确认后才执行（`apply_app_update`）。
-    /// 分工与手动链路完全同一套：检查走 `internal-store` 的 `check-app`（代理降级 /
-    /// 域名白名单都在那一侧），替换与回滚在壳侧。
-    ///
-    /// 静默跳过（不报错）的情况：用户关了 `autoUpdateCheck`、通道插件被禁用、
-    /// 壳不在可自更新状态（开发态 / 只读安装位置）、没有新版本。
-    /// 检查失败只记一行日志、等下一轮 —— 后台任务不该刷屏，也不该重试到把网络打满。
+    /// 只检查、只提示（展开态底栏轻胶囊 + 托盘菜单 + 设置页）——**不下载、不替换、不重启**。
+    /// 所有索引获取、验签与比对全委托给 `internal-store:update` 命令，保持内核零能力。
     pub fn spawn_app_update_check(self: &Arc<Self>) {
         let kernel = Arc::clone(self);
         tokio::spawn(async move {
-            tokio::time::sleep(APP_UPDATE_FIRST_DELAY).await;
+            tokio::time::sleep(UPDATE_CHECK_FIRST_DELAY).await;
+            let mut last_attempt_ms: i64 = 0;
             loop {
-                if let Err(err) = kernel.try_check_app_update().await {
-                    crate::log_warn!("应用更新检查跳过：{}", err.message);
+                let now = crate::util::now_ms();
+                let last_checked = kernel.update_summary.read().map(|guard| guard.checked_at).unwrap_or(0);
+                let interval_due = last_checked == 0 || now.saturating_sub(last_checked) >= UPDATE_CHECK_INTERVAL_MS;
+                let retry_due = last_attempt_ms == 0 || now.saturating_sub(last_attempt_ms) >= UPDATE_CHECK_RETRY_MS;
+                if interval_due && retry_due {
+                    last_attempt_ms = now;
+                    if let Err(err) = kernel.try_check_all_updates().await {
+                        crate::log_warn!("后台更新检查跳过：{}", err.message);
+                    }
                 }
-                tokio::time::sleep(APP_UPDATE_INTERVAL).await;
+                tokio::time::sleep(UPDATE_CHECK_TICK).await;
             }
         });
     }
 
-    /// 一轮自动检查（守护路径）：受 `autoUpdateCheck` 配置与前置条件约束；「无事可做」不是错误。
-    async fn try_check_app_update(self: &Arc<Self>) -> Result<()> {
+    fn update_state_path(&self) -> PathBuf {
+        self.hot.dir().join(UPDATE_STATE_FILE)
+    }
+
+    /// 启动时从 `<dataRoot>/hot/update-state.json` 恢复上一次检查摘要，并剔除已升级到目标版本的过期条目。
+    fn load_update_state(&self) {
+        let path = self.update_state_path();
+        if !path.exists() {
+            return;
+        }
+        let mut cache = crate::util::fsx::read_json::<UpdateSummaryCache>(&path, UpdateSummaryCache::default());
+        let running_kernel = self.version();
+        if cache
+            .kernel
+            .as_ref()
+            .and_then(|value| value.get("latest"))
+            .and_then(Value::as_str)
+            == Some(running_kernel.as_str())
+        {
+            cache.kernel = None;
+        }
+        let installed_versions: std::collections::HashMap<String, String> = self
+            .plugins
+            .info()
+            .into_iter()
+            .filter_map(|item| {
+                let id = item.get("id").and_then(Value::as_str)?.to_string();
+                let ver = item.get("version").and_then(Value::as_str)?.to_string();
+                Some((id, ver))
+            })
+            .collect();
+        cache.plugins.retain(|item| {
+            let Some(id) = item.get("id").and_then(Value::as_str) else { return false };
+            let Some(latest) = item.get("latest").and_then(Value::as_str) else { return false };
+            match installed_versions.get(id) {
+                Some(current) => current != latest,
+                None => false,
+            }
+        });
+        if let Ok(mut guard) = self.update_summary.write() {
+            *guard = cache;
+        }
+    }
+
+    fn save_update_state(&self, cache: &UpdateSummaryCache) {
+        let _ = crate::util::fsx::write_json_atomic(&self.update_state_path(), cache);
+    }
+
+    /// 收集当前已装的非基础出厂插件（与更新中心 `collectInstalled` 同口径）。
+    fn installed_updatable_plugins(&self) -> Vec<Value> {
+        self.plugins
+            .info()
+            .into_iter()
+            .filter(|item| {
+                item.get("builtin").and_then(Value::as_bool) == Some(true)
+                    && item.get("essential").and_then(Value::as_bool) != Some(true)
+            })
+            .filter_map(|item| {
+                let id = item.get("id").and_then(Value::as_str)?;
+                let version = item.get("version").and_then(Value::as_str)?;
+                Some(json!({ "id": id, "version": version }))
+            })
+            .collect()
+    }
+
+    /// 一轮三通道后台检查（守护路径）：受 `autoUpdateCheck` 与插件可用性约束；单通道失败不影响其余通道。
+    async fn try_check_all_updates(self: &Arc<Self>) -> Result<()> {
         let config = self.config.get();
         if !config.auto_update_check {
             return Ok(());
@@ -1530,18 +1690,170 @@ impl Kernel {
         if self.exec.resolve_entry(APP_UPDATE_STORE_PLUGIN, "update").is_none() {
             return Ok(());
         }
-        self.check_app_update().await.map(|_| ())
+
+        let (app_res, kernel_res, plugins_res) = tokio::join!(
+            self.probe_app_update(),
+            self.probe_kernel_update(),
+            self.probe_plugins_update()
+        );
+
+        let mut any_ok = false;
+        let (changed, snapshot) = {
+            let mut guard = match self.update_summary.write() {
+                Ok(guard) => guard,
+                Err(_) => return Ok(()),
+            };
+            let prev_sig = guard.signature();
+            if let Ok(app_hint) = app_res {
+                guard.app = app_hint;
+                any_ok = true;
+            }
+            if let Ok(kernel_hint) = kernel_res {
+                guard.kernel = kernel_hint;
+                any_ok = true;
+            }
+            if let Ok(plugin_hints) = plugins_res {
+                guard.plugins = plugin_hints;
+                any_ok = true;
+            }
+            if any_ok {
+                guard.checked_at = crate::util::now_ms();
+            }
+            let changed = prev_sig != guard.signature();
+            (changed, guard.clone())
+        };
+
+        if !any_ok {
+            return Err(KernelError::new("UPDATE_CHECK_FAILED", "三条更新通道均暂不可达"));
+        }
+        self.save_update_state(&snapshot);
+        if changed {
+            self.refresh_tray().await;
+            let total = snapshot.total_count();
+            if total > 0 {
+                self.log("info", &format!("后台更新检查：发现 {total} 项可用更新（等待用户确认）"));
+            }
+        }
+        self.bus.emit(names::UPDATE_SUMMARY, &snapshot.to_json(self.app_update_busy.load(Ordering::SeqCst)));
+        Ok(())
     }
 
-    /// 检查应用更新（守护与「关于」页的「检查更新」共用）。
+    async fn probe_app_update(self: &Arc<Self>) -> Result<Option<Value>> {
+        let Some(info) = self.primitives.shell_info().await else {
+            return Ok(None);
+        };
+        if info.get("canSelfUpdate").and_then(Value::as_bool) != Some(true) {
+            return Ok(None);
+        }
+        let current = info.get("shellVersion").and_then(Value::as_str).unwrap_or_default().to_string();
+        let hot = info.get("shellHotVersion").and_then(Value::as_str).unwrap_or_default().to_string();
+        if current.is_empty() {
+            return Ok(None);
+        }
+        let checked = self
+            .exec
+            .run(
+                APP_UPDATE_STORE_PLUGIN,
+                "update",
+                Some(json!({ "mode": "check-app", "current": current, "shellHotVersion": hot })),
+                Some(APP_UPDATE_CHECK_TIMEOUT_MS),
+            )
+            .await?;
+        if checked.get("ok").and_then(Value::as_bool) != Some(true) {
+            let detail = checked.get("error").and_then(Value::as_str).unwrap_or("应用索引不可用");
+            return Err(KernelError::new("UPDATE_CHECK_FAILED", detail.to_string()));
+        }
+        Ok(checked.get("update").filter(|value| !value.is_null()).map(|update| {
+            json!({
+                "current": update.get("current").cloned().unwrap_or(Value::Null),
+                "latest": update.get("latest").cloned().unwrap_or(Value::Null),
+                "notes": update.get("notes").cloned().unwrap_or(Value::Null),
+                "hotOk": update.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
+                "checkedAt": crate::util::now_ms(),
+            })
+        }))
+    }
+
+    async fn probe_kernel_update(self: &Arc<Self>) -> Result<Option<Value>> {
+        let current = self.version();
+        if current.is_empty() {
+            return Ok(None);
+        }
+        let checked = self
+            .exec
+            .run(
+                APP_UPDATE_STORE_PLUGIN,
+                "update",
+                Some(json!({
+                    "mode": "check-kernel",
+                    "current": current,
+                    "hotVersion": crate::hot::HOT_UPDATE_VERSION,
+                })),
+                Some(APP_UPDATE_CHECK_TIMEOUT_MS),
+            )
+            .await?;
+        if checked.get("ok").and_then(Value::as_bool) != Some(true) {
+            let detail = checked.get("error").and_then(Value::as_str).unwrap_or("内核索引不可用");
+            return Err(KernelError::new("UPDATE_CHECK_FAILED", detail.to_string()));
+        }
+        Ok(checked.get("update").filter(|value| !value.is_null()).map(|update| {
+            json!({
+                "current": update.get("current").cloned().unwrap_or(Value::Null),
+                "latest": update.get("latest").cloned().unwrap_or(Value::Null),
+                "notes": update.get("notes").cloned().unwrap_or(Value::Null),
+                "hotOk": update.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
+            })
+        }))
+    }
+
+    async fn probe_plugins_update(self: &Arc<Self>) -> Result<Vec<Value>> {
+        let installed = self.installed_updatable_plugins();
+        if installed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let checked = self
+            .exec
+            .run(
+                APP_UPDATE_STORE_PLUGIN,
+                "update",
+                Some(json!({
+                    "mode": "check",
+                    "installed": installed,
+                    "kernel": self.version(),
+                })),
+                Some(APP_UPDATE_CHECK_TIMEOUT_MS),
+            )
+            .await?;
+        if checked.get("ok").and_then(Value::as_bool) != Some(true) {
+            let detail = checked.get("error").and_then(Value::as_str).unwrap_or("插件索引不可用");
+            return Err(KernelError::new("UPDATE_CHECK_FAILED", detail.to_string()));
+        }
+        let updatable = checked
+            .get("plugins")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter(|item| item.get("hasUpdate").and_then(Value::as_bool) == Some(true))
+                    .map(|item| {
+                        json!({
+                            "id": item.get("id").cloned().unwrap_or(Value::Null),
+                            "title": item.get("title").cloned().unwrap_or(Value::Null),
+                            "current": item.get("current").cloned().unwrap_or(Value::Null),
+                            "latest": item.get("latest").cloned().unwrap_or(Value::Null),
+                            "minKernelOk": item.get("minKernelOk").cloned().unwrap_or(Value::Bool(true)),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        Ok(updatable)
+    }
+
+    /// 检查应用更新（供「关于」页的「仅检查应用」调用）。
     ///
-    /// 只做三件事：问壳（版本 / 能否自更新）→ 查索引 → 把结果缓存进 `app_update`
-    /// 并刷新托盘提示。**不下载** —— 下载在用户确认后的 `run_app_update` 里。
-    /// 返回提示状态（与 `app_update_status` 同形状）；壳不可用 / 不可自更新这类**正常**情况
-    /// 以 `available: false` + `reason` 表达；索引 / 网络等**失败**以 `Err` 表达 ——
-    /// 「关于」页的手动检查要让用户看到失败，守护路径会吞掉并记日志。
+    /// 只做三件事：问壳（版本 / 能否自更新）→ 查索引 → 把结果缓存进 `update_summary.app`
+    /// 并刷新托盘提示与广播 `update/summary`。**不下载** —— 下载在用户确认后的 `run_app_update` 里。
     pub async fn check_app_update(self: &Arc<Self>) -> Result<Value> {
-        // 壳自己知道版本 / 安装位置 / 能不能自更新（开发态与只读位置在这里被挡掉）
         let Some(info) = self.primitives.shell_info().await else {
             return Ok(self.set_app_update_hint(None, "shell-unavailable").await);
         };
@@ -1565,13 +1877,9 @@ impl Kernel {
             .await?;
         if checked.get("ok").and_then(Value::as_bool) != Some(true) {
             let detail = checked.get("error").and_then(Value::as_str).unwrap_or("索引不可用");
-            // 手动路径（「关于」页）要把失败暴露给用户；守护路径会吞掉并记日志 ——
-            // 「查不动」绝不能伪装成「已是最新」。
             return Err(KernelError::new("UPDATE_CHECK_FAILED", detail.to_string()));
         }
 
-        // 缓存精简后的提示信息（asset 等下载细节不存：用户确认后会重新按索引下载）。
-        // hotOk=false 也照常提示：由「关于」页显示「需手动换包」，而不是静默吞掉。
         let hint = checked.get("update").filter(|value| !value.is_null()).map(|update| {
             json!({
                 "current": update.get("current").cloned().unwrap_or(Value::Null),
@@ -1595,23 +1903,28 @@ impl Kernel {
         Ok(self.set_app_update_hint(hint, "ok").await)
     }
 
-    /// 落提示状态 + 刷新托盘。
-    ///
-    /// 幂等考虑：检查是每 6h 一轮的常规动作，**状态没变就不重发菜单** ——
-    /// 反复重设托盘菜单会让 macOS 的菜单在展开时闪烁。
+    /// 落应用提示状态 + 刷新托盘 + 广播 `update/summary`。
     async fn set_app_update_hint(self: &Arc<Self>, hint: Option<Value>, reason: &str) -> Value {
-        let changed = {
-            let mut guard = match self.app_update.write() {
+        let (changed, snapshot) = {
+            let mut guard = match self.update_summary.write() {
                 Ok(guard) => guard,
                 Err(_) => return self.app_update_status(),
             };
-            let changed = guard.as_ref().map(|value| value.get("latest")) != hint.as_ref().map(|value| value.get("latest"));
-            *guard = hint;
-            changed
+            let prev_sig = guard.signature();
+            guard.app = hint;
+            if reason == "ok" {
+                guard.checked_at = crate::util::now_ms();
+            }
+            let changed = prev_sig != guard.signature();
+            (changed, guard.clone())
         };
+        if reason == "ok" {
+            self.save_update_state(&snapshot);
+        }
         if changed {
             self.refresh_tray().await;
         }
+        self.bus.emit(names::UPDATE_SUMMARY, &snapshot.to_json(self.app_update_busy.load(Ordering::SeqCst)));
         let mut status = self.app_update_status();
         if let Some(object) = status.as_object_mut() {
             object.insert("reason".to_string(), Value::String(reason.to_string()));
@@ -1619,10 +1932,87 @@ impl Kernel {
         status
     }
 
-    /// 更新提示的当前状态（只读缓存，不触发检查）——「关于」页与托盘共用。
+    /// 接收更新中心（`internal-store`）手动检查 / 更新完成后的最新摘要，即时同步托盘与主界面提醒。
+    pub async fn sync_update_summary(&self, payload: &Value) -> Value {
+        let (changed, snapshot) = {
+            let mut guard = match self.update_summary.write() {
+                Ok(guard) => guard,
+                Err(_) => return self.update_summary(),
+            };
+            let prev_sig = guard.signature();
+            if let Some(app_val) = payload.get("app") {
+                guard.app = if app_val.is_object() {
+                    Some(json!({
+                        "current": app_val.get("current").cloned().unwrap_or(Value::Null),
+                        "latest": app_val.get("latest").cloned().unwrap_or(Value::Null),
+                        "notes": app_val.get("notes").cloned().unwrap_or(Value::Null),
+                        "hotOk": app_val.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
+                        "checkedAt": crate::util::now_ms(),
+                    }))
+                } else {
+                    None
+                };
+            }
+            if let Some(kernel_val) = payload.get("kernel") {
+                guard.kernel = if kernel_val.is_object() {
+                    Some(json!({
+                        "current": kernel_val.get("current").cloned().unwrap_or(Value::Null),
+                        "latest": kernel_val.get("latest").cloned().unwrap_or(Value::Null),
+                        "notes": kernel_val.get("notes").cloned().unwrap_or(Value::Null),
+                        "hotOk": kernel_val.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
+                    }))
+                } else {
+                    None
+                };
+            }
+            if let Some(list) = payload.get("plugins").and_then(Value::as_array) {
+                guard.plugins = list
+                    .iter()
+                    .filter(|item| item.is_object())
+                    .filter_map(|item| {
+                        let id = item.get("id").and_then(Value::as_str)?;
+                        let latest = item.get("latest").and_then(Value::as_str)?;
+                        Some(json!({
+                            "id": id,
+                            "title": item.get("title").and_then(Value::as_str).unwrap_or(id),
+                            "current": item.get("current").and_then(Value::as_str).unwrap_or_default(),
+                            "latest": latest,
+                            "minKernelOk": item.get("minKernelOk").and_then(Value::as_bool).unwrap_or(true),
+                        }))
+                    })
+                    .collect();
+            }
+            if let Some(checked_at) = payload.get("checkedAt").and_then(Value::as_i64) {
+                guard.checked_at = checked_at;
+            } else if payload.get("app").is_some()
+                || payload.get("kernel").is_some()
+                || payload.get("plugins").is_some()
+            {
+                guard.checked_at = crate::util::now_ms();
+            }
+            let changed = prev_sig != guard.signature();
+            (changed, guard.clone())
+        };
+        self.save_update_state(&snapshot);
+        if changed {
+            self.refresh_tray().await;
+        }
+        let summary = snapshot.to_json(self.app_update_busy.load(Ordering::SeqCst));
+        self.bus.emit(names::UPDATE_SUMMARY, &summary);
+        summary
+    }
+
+    /// 全通道更新摘要（只读缓存，不触发网络检查）。
+    pub fn update_summary(&self) -> Value {
+        let busy = self.app_update_busy.load(Ordering::SeqCst);
+        let cache = self.update_summary.read().ok().map(|guard| guard.clone()).unwrap_or_default();
+        cache.to_json(busy)
+    }
+
+    /// 应用更新提示的当前状态（只读缓存，不触发检查）—— 保持与既有契约一致。
     pub fn app_update_status(&self) -> Value {
         let busy = self.app_update_busy.load(Ordering::SeqCst);
-        match self.app_update.read().ok().and_then(|guard| guard.clone()) {
+        match self.update_summary.read().ok().and_then(|guard| guard.app.clone()) {
             Some(update) => {
                 let mut value = update;
                 if let Some(object) = value.as_object_mut() {
@@ -1771,8 +2161,8 @@ impl Kernel {
     /// 更新由用户在那页上决定；有新版时标签带上版本号，执行中变「正在更新…」并禁用。
     /// 这是「不自动更新」策略的提示入口之一（另一个是「关于」页的更新卡片）。
     pub async fn refresh_tray(&self) {
-        let update = self.app_update.read().ok().and_then(|guard| guard.clone());
-        let items = tray_items(update.as_ref(), self.app_update_busy.load(Ordering::SeqCst), &self.session_rows());
+        let summary = self.update_summary.read().ok().map(|guard| guard.clone()).unwrap_or_default();
+        let items = tray_items(&summary, self.app_update_busy.load(Ordering::SeqCst), &self.session_rows());
         let _ = self.primitives.set_tray_menu(Value::Array(items)).await;
     }
 
@@ -1960,7 +2350,7 @@ impl Kernel {
 ///
 /// 抽成纯函数是为了单测 —— 这是「用户手动决定更新」策略的主要提示入口，错一天用户就看不到更新；
 /// 会话区的 id 与文案同理（拼错了托盘就是死的）。
-fn tray_items(update: Option<&Value>, busy: bool, sessions: &[SessionRow]) -> Vec<Value> {
+fn tray_items(summary: &UpdateSummaryCache, busy: bool, sessions: &[SessionRow]) -> Vec<Value> {
     let mut items: Vec<Value> = Vec::new();
     for session in sessions {
         items.push(json!({
@@ -1986,11 +2376,27 @@ fn tray_items(update: Option<&Value>, busy: bool, sessions: &[SessionRow]) -> Ve
         }
         items.push(json!({ "id": format!("sep-{}", session.plugin), "label": "", "type": "separator" }));
     }
+    let total = summary.total_count();
     if busy {
         items.push(json!({ "id": "app-update", "label": "正在更新应用…（完成后自动重启）", "enabled": false }));
-    } else if let Some(update) = update {
-        let latest = update.get("latest").and_then(Value::as_str).unwrap_or_default();
+    } else if total == 1 && summary.app.is_some() {
+        let latest = summary
+            .app
+            .as_ref()
+            .and_then(|value| value.get("latest"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         items.push(json!({ "id": "app-update", "label": format!("发现新版本 v{latest} · 打开更新页…") }));
+    } else if total == 1 && summary.kernel.is_some() {
+        let latest = summary
+            .kernel
+            .as_ref()
+            .and_then(|value| value.get("latest"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        items.push(json!({ "id": "app-update", "label": format!("发现内核新版本 v{latest} · 打开更新页…") }));
+    } else if total > 0 {
+        items.push(json!({ "id": "app-update", "label": format!("发现 {total} 项更新 · 打开更新页…") }));
     } else {
         items.push(json!({ "id": "app-update", "label": "检查更新…" }));
     }
@@ -2054,22 +2460,45 @@ mod tests {
     }
 
     /// 托盘是「用户手动决定更新」策略的主入口：更新项**常驻**（点击打开更新页），
-    /// 有新版时标签带版本号，执行中禁点。
+    /// 有新版时按全通道汇总展示，执行中禁点。
     #[test]
     fn tray_items_always_surface_update_entry() {
-        let idle = tray_items(None, false, &[]);
+        let empty = UpdateSummaryCache::default();
+        let idle = tray_items(&empty, false, &[]);
         assert_eq!(idle[0].get("id").and_then(Value::as_str), Some("app-update"), "无更新时更新项也在（常驻）");
         let idle_label = idle[0].get("label").and_then(Value::as_str).unwrap_or_default();
         assert!(idle_label.contains("检查更新"), "无更新时文案要说清是「检查更新」：{idle_label}");
 
-        let hinted = tray_items(Some(&json!({ "latest": "0.2.0" })), false, &[]);
+        let app_only = UpdateSummaryCache { app: Some(json!({ "latest": "0.2.0" })), ..Default::default() };
+        let hinted = tray_items(&app_only, false, &[]);
         assert_eq!(hinted[0].get("id").and_then(Value::as_str), Some("app-update"), "有提示时更新项置顶");
         let label = hinted[0].get("label").and_then(Value::as_str).unwrap_or_default();
         assert!(label.contains("0.2.0"), "文案要带版本号：{label}");
         assert!(label.contains("更新页"), "点击是打开更新页，文案要说出来：{label}");
 
+        let kernel_only = UpdateSummaryCache { kernel: Some(json!({ "latest": "0.1.18" })), ..Default::default() };
+        let kernel_label = tray_items(&kernel_only, false, &[])[0]
+            .get("label")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        assert!(kernel_label.contains("内核") && kernel_label.contains("0.1.18"), "仅内核更新应明确写出版本号：{kernel_label}");
+
+        let multi = UpdateSummaryCache {
+            app: Some(json!({ "latest": "0.2.0" })),
+            kernel: Some(json!({ "latest": "0.1.18" })),
+            plugins: vec![json!({ "id": "json-tools", "latest": "0.4.6" })],
+            ..Default::default()
+        };
+        let multi_label = tray_items(&multi, false, &[])[0]
+            .get("label")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        assert!(multi_label.contains("3 项更新"), "多通道更新应汇总数量：{multi_label}");
+
         // 执行中：仍然常驻，但禁点（防重入）
-        let busy = tray_items(Some(&json!({ "latest": "0.2.0" })), true, &[]);
+        let busy = tray_items(&app_only, true, &[]);
         assert_eq!(busy[0].get("id").and_then(Value::as_str), Some("app-update"), "执行中该项还在");
         assert_eq!(busy[0].get("enabled").and_then(Value::as_bool), Some(false), "执行中该项要禁点（防重入）");
         for id in ["show", "settings", "plugins", "reload", "quit"] {
@@ -2092,14 +2521,15 @@ mod tests {
     /// 动作在飞时禁点；没有会话时**整个不出现**（空闲托盘保持原样）。
     #[test]
     fn tray_sessions_lead_the_menu_with_actions() {
-        let idle = tray_items(None, false, &[]);
+        let empty = UpdateSummaryCache::default();
+        let idle = tray_items(&empty, false, &[]);
         assert!(
             !ids(&idle).iter().any(|id| id.starts_with("session:")),
             "没有会话时不该出现会话项：{:?}",
             ids(&idle)
         );
 
-        let running = tray_items(None, false, &[session("screen-recorder", false, false)]);
+        let running = tray_items(&empty, false, &[session("screen-recorder", false, false)]);
         assert_eq!(
             ids(&running)[..3],
             ["session:screen-recorder:status", "session:screen-recorder:pause", "session:screen-recorder:stop"]
@@ -2115,7 +2545,7 @@ mod tests {
         assert!(ids(&running).contains(&"quit".to_string()));
 
         // 暂停中：计时停住，动作变「继续」
-        let paused = tray_items(None, false, &[session("screen-recorder", true, false)]);
+        let paused = tray_items(&empty, false, &[session("screen-recorder", true, false)]);
         assert_eq!(paused[1].get("label").and_then(Value::as_str), Some("继续"));
         assert!(paused[0]
             .get("label")
@@ -2124,7 +2554,7 @@ mod tests {
             .contains("已暂停"));
 
         // 动作在飞：两个动作都禁点（连点 = 往插件堆进程）
-        let busy = tray_items(None, false, &[session("screen-recorder", false, true)]);
+        let busy = tray_items(&empty, false, &[session("screen-recorder", false, true)]);
         assert_eq!(busy[1].get("enabled").and_then(Value::as_bool), Some(false));
         assert_eq!(busy[2].get("enabled").and_then(Value::as_bool), Some(false));
     }

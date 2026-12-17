@@ -111,6 +111,8 @@ export interface Config {
   hideOnBlur: boolean
   /** 唤出时保留上次输入 */
   keepQuery: boolean
+  /** 每 12 小时在后台静默检查更新（只提示，不自动下载或重启） */
+  autoUpdateCheck?: boolean
   language: string
   theme: 'system' | 'light' | 'dark'
   accent: string
