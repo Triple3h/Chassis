@@ -2,6 +2,24 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.25] - 2026-12-17
+
+### Added
+
+- **launcher-ui**: 接入 Phosphor 多变体图标与精密陶瓷磁贴令牌
+- **ui**: 迁移统一 Phosphor 图标字典并升级陶瓷磁贴色系
+- **icons,shell**: 重塑「精密卡槽」品牌图标与跨平台托盘徽标
+- **kernel,ui**: 升级 12 小时全通道后台更新检测与三层联动提醒
+- 插件页保活（keepAlive）与宿主主题同步
+- **launcher-ui**: 补回车防抢跑、静止指针防抢选中与启动交棒动效
+- **launcher-ui**: 窗口进出场对齐聚焦搜索（不过冲、色罩与模糊分层）
+
+### Fixed
+
+- **ui,shell**: 隐藏落地后即时复位折叠搜索态，消除重新唤出闪缩
+- **ui,shell**: 优化启动台窗口圆角裁剪与底部投影贴合
+- **ui,shell**: 优化液态玻璃表面同步与输入框点击展开态布局
+
 ## [0.1.24] - 2026-12-04
 
 ### Changed
