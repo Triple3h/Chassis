@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "../../../../packages/ui/styles/theme.css";
+
+@source "../";
+@source "../../../../packages/ui";
+
+:root {
+  --b64-checker-bg: var(--launcher-if-light, #f3f4f6) var(--launcher-if-dark, #1b1b1e);
+  --b64-checker-cell: var(--launcher-if-light, rgba(15, 23, 42, 0.06)) var(--launcher-if-dark, rgba(255, 255, 255, 0.06));
+  --b64-drop-bg: var(--launcher-if-light, rgba(47, 111, 228, 0.06)) var(--launcher-if-dark, rgba(116, 168, 255, 0.1));
+  --b64-ok-bg: var(--launcher-if-light, rgba(31, 143, 95, 0.12)) var(--launcher-if-dark, rgba(99, 214, 156, 0.14));
+  --b64-warn-bg: var(--launcher-if-light, rgba(184, 115, 21, 0.12)) var(--launcher-if-dark, rgba(240, 181, 94, 0.14));
+  --b64-err-bg: var(--launcher-if-light, rgba(214, 69, 69, 0.1)) var(--launcher-if-dark, rgba(255, 140, 140, 0.14));
+}
+
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.launcher-btn {
+  font-size: var(--launcher-text-ui);
+}
+
+.launcher-chip {
+  font-size: var(--launcher-text-caption);
+}
+
+/* 透明背景棋盘格（图片透明通道直观可见，深浅双主题成对） */
+.b64-checker {
+  background-color: var(--b64-checker-bg);
+  background-image:
+    linear-gradient(45deg, var(--b64-checker-cell) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--b64-checker-cell) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--b64-checker-cell) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--b64-checker-cell) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+.b64-dropzone {
+  border: 1px dashed var(--launcher-line-strong);
+  background: var(--launcher-panel);
+  transition:
+    border-color var(--launcher-motion-instant) var(--launcher-ease-move),
+    background var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.b64-dropzone:hover {
+  border-color: color-mix(in srgb, var(--launcher-accent) 55%, transparent);
+}
+
+.b64-dropzone.is-over {
+  border-color: var(--launcher-accent);
+  background: var(--b64-drop-bg);
+}
+
+.b64-card {
+  background: var(--launcher-panel);
+  border: 1px solid var(--launcher-line);
+}
+
+.b64-textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--launcher-fg);
+  font-family: var(--font-mono);
+  font-size: var(--launcher-text-ui);
+  line-height: 1.55;
+  padding: 12px;
+  word-break: break-all;
+}
+
+.b64-textarea::placeholder {
+  color: var(--launcher-faint);
+  font-family: var(--cx-font-ui);
+  word-break: normal;
+}
+
+.b64-textarea-wrap {
+  word-break: normal;
+  white-space: pre-wrap;
+}
+
+.b64-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-panel-2);
+  border: 1px solid var(--launcher-line);
+}
+
+.b64-seg-btn {
+  border: 0;
+  border-radius: var(--launcher-radius-sm);
+  padding: 4px 10px;
+  font-size: var(--launcher-text-caption);
+  font-weight: 500;
+  color: var(--launcher-muted);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--launcher-motion-instant) var(--launcher-ease-move),
+    color var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.b64-seg-btn:hover {
+  color: var(--launcher-fg);
+  background: var(--launcher-hover);
+}
+
+.b64-seg-btn.is-active {
+  background: var(--launcher-panel-strong);
+  color: var(--launcher-fg);
+  font-weight: 600;
+  box-shadow: var(--launcher-elev-1);
+}
+
+.b64-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--launcher-text-caption);
+  color: var(--launcher-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.b64-toggle:hover {
+  color: var(--launcher-fg);
+}
+
+.b64-badge-ok {
+  background: var(--b64-ok-bg);
+  color: var(--launcher-success);
+  border-color: transparent;
+}
+
+.b64-badge-warn {
+  background: var(--b64-warn-bg);
+  color: var(--launcher-warn);
+  border-color: transparent;
+}
+
+.b64-badge-err {
+  background: var(--b64-err-bg);
+  color: var(--launcher-danger);
+  border-color: transparent;
+}
+
+.b64-preview-stage {
+  min-height: 220px;
+}
+
+.b64-preview-img-fit {
+  max-width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+}
+
+.b64-preview-img-large {
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.b64-code-pre {
+  font-family: var(--font-mono);
+  font-size: var(--launcher-text-caption);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.b64-hexdump {
+  font-family: var(--font-mono);
+  font-size: var(--launcher-text-caption);
+  line-height: 1.55;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}

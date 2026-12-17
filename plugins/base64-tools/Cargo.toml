@@ -1,0 +1,26 @@
+[package]
+name = "launcher-plugin-base64-tools"
+version = "0.1.0"
+edition = "2021"
+description = "Base64 工具箱（base64-tools）逻辑层：跨平台分块文件读写与启动台搜索框速算"
+license = "MIT"
+publish = false
+
+[lib]
+name = "launcher_plugin_base64_tools"
+path = "src/lib.rs"
+
+# bin 名 = commands[].name（plugin-spec §2.2 的 N1 铁律）
+[[bin]]
+name = "file-io"
+path = "src/bin/file_io.rs"
+
+[[bin]]
+name = "base64-eval"
+path = "src/bin/base64_eval.rs"
+
+[dependencies]
+launcher-plugin-sdk = { path = "../../packages/plugin-sdk-rs" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"

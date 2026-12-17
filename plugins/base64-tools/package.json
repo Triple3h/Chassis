@@ -1,0 +1,85 @@
+{
+  "name": "base64-tools",
+  "title": "Base64 工具箱",
+  "author": "triple3h",
+  "description": "图片 / 任意文件与 Base64 互转（支持 Data URI、HTML/CSS/Markdown 片段、文件头识别与原样导出），内置文本与 Hex 编解码、URL-Safe、按行批处理与 JWT / Basic Auth 速查",
+  "version": "0.1.0",
+  "windowSize": {
+    "width": 1120,
+    "height": 740
+  },
+  "private": true,
+  "type": "module",
+  "apiVersion": "2",
+  "icon": "file-code",
+  "categories": [
+    "developer",
+    "tool"
+  ],
+  "capabilities": [
+    "hostUi",
+    "clipboard.read",
+    "clipboard.write",
+    "dialog.pick",
+    "dialog.save",
+    "exec.spawn"
+  ],
+  "commands": [
+    {
+      "name": "base64",
+      "title": "Base64 工具箱",
+      "subtitle": "图片 / 文件 / 文本与 Base64 互转，支持 Data URI、JWT 与速查",
+      "mode": "view",
+      "searchable": true,
+      "placeholder": "粘贴 Base64、Data URI、JWT、文件路径或文本",
+      "keywords": [
+        "base64",
+        "b64",
+        "图片转base64",
+        "base64转图片",
+        "datauri",
+        "编码",
+        "解码",
+        "jwt",
+        "文件转base64"
+      ],
+      "icon": "file-code"
+    },
+    {
+      "name": "file-io",
+      "title": "本地文件读写（脚本）",
+      "mode": "script",
+      "icon": "file"
+    },
+    {
+      "name": "base64-eval",
+      "title": "Base64 速算（脚本）",
+      "mode": "script",
+      "contributes": true,
+      "icon": "file-code"
+    }
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.json && vite build && npm run build:scripts",
+    "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "build:scripts": "cargo build --release -p launcher-plugin-base64-tools && node ../../scripts/build-plugin.mjs base64-tools --copy-scripts --keep-dist",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts",
+    "test:scripts": "cargo test -p launcher-plugin-base64-tools",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@launcher/ui": "workspace:*",
+    "@launcher/api": "workspace:*",
+    "vue": "^3.5.42"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11"
+  }
+}
