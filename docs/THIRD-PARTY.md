@@ -1,6 +1,6 @@
 # 第三方组件与许可证
 
-> 状态：随依赖与衍生实现变更维护 ｜ 最后更新：2026-11-10
+> 状态：随依赖与衍生实现变更维护 ｜ 最后更新：2026-12-17
 
 本仓库包含以下第三方组件的衍生实现或数据，均保留了原始许可证与版权声明。
 本仓库整体以 MIT 许可发布，见根目录 [LICENSE](../LICENSE)。
@@ -63,20 +63,39 @@ SOFTWARE.
 
 ---
 
-## 图标（自绘；命名沿用 lucide 习惯）
+## Phosphor Icons（MIT）
 
-- 命名参考：<https://github.com/lucide-icons/lucide>（ISC / 部分 Feather 衍生图标 MIT）
-- 用途：**仅沿用图标名称作为清单字段的兼容写法**（`terminal` / `git-compare` / `shield-check` 等），
-  便于既有插件与第三方插件继续按名字引用。
-- 2026-11-10 起，`packages/ui/lib/icons.ts` 与 `packages/ui/ui/UiIcon.vue` 的几何图形全部由本仓库
-  按统一的 Liquid Glass 线稿规范**重新绘制**（24 viewBox、1.75 描边、圆头圆角、20px 光学尺寸）。
-  **不再内联或派生 lucide 的 path 数据**，因此不再附带 ISC / Feather MIT 的许可义务；
-  该节仅保留命名对照与来源说明，不构成代码或数据分发。
-- 壳位图（`apps/shell/icons/`）同样为原创：`scripts/make-icon.mjs` 生成 squircle 玻璃盘 +
-  输入框字形 + 放大镜托盘字形。
+- 项目：<https://github.com/phosphor-icons/core>（`@phosphor-icons/core`）
+- 许可证：MIT License, Copyright (c) 2023 Phosphor Icons
+- 用途：`packages/ui/lib/icons.ts` 的 UI 图标矢量路径由 `scripts/sync-icons.mjs` 在构建期从 `@phosphor-icons/core` 按需抽取子集生成（含 `regular` / `duotone` / `fill` 三档变体，`256×256` viewBox，离线自包含），供宿主启动台、设置页及全部插件页共用。
+- 命名兼容：继续保留 lucide 命名习惯（如 `terminal` / `git-compare` / `shield-check`）作为清单字段兼容别名，仅作键名映射，不内联或分发 lucide 的 path 数据。
+- 壳位图与品牌徽标（`apps/shell/icons/` 与 `@launcher/ui` 品牌标）均为本仓库原创：`scripts/make-icon.mjs` 生成「精密卡槽 / Modular Bay」超椭圆应用图标及跨平台托盘图标。
 
-> 如果将来重新引入任何第三方图标数据，必须在本节补回对应许可证原文，并在
-> `docs/plugin-spec.md §10.4` 记录来源与替换范围。
+### MIT License 原文（Phosphor Icons）
+
+```
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ---
 

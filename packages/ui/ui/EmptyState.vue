@@ -23,7 +23,7 @@ defineProps<{
 <template>
   <div class="flex flex-col items-center gap-2 px-6 py-8 text-center">
     <slot name="icon">
-      <UiIcon v-if="icon" :name="icon" :size="40" class="text-faint" />
+      <UiIcon v-if="icon" :name="icon" :size="40" variant="duotone" class="text-faint" />
     </slot>
     <p class="text-body font-medium text-muted">{{ title }}</p>
     <p v-if="hint" class="max-w-80 text-caption leading-4 text-faint">{{ hint }}</p>

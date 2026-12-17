@@ -824,23 +824,20 @@ hostUi.setFooter([
 
 ### 10.4 图标
 
-图标分三类资产，**同一套自绘图标语言**（squircle 容器、中性表面与克制层次、明暗双版本、
-小尺寸仍可辨）；不允许用现成图标库拼凑。
+图标分三类资产，统一围绕 **Chassis「精密卡槽 / Modular Bay」品牌识别** 与 **Phosphor Icons（MIT）构建期子集** 落地，明暗双主题自动适配、小尺寸仍保持锐利可辨。
 
 | 类别 | 真源 | 产物 | 约定 |
 |---|---|---|---|
-| 壳位图 | `scripts/make-icon.mjs` 里的 SVG 源 | `apps/shell/icons/` 下 8 个文件（`icon.{svg,png,icns,ico}`、`tray.{svg,png}`、`tray-win.{svg,png}`） | 1024 画布、824 squircle（n=5）、10 档 PNG、ico 六尺寸、tray 18pt/64px；**产物必须入库**（CI 不生成）；macOS 托盘是 template icon，Windows 托盘用彩色版 |
-| 内联图标字典 | `packages/ui/lib/icons.ts` | 宿主网格、设置页、插件页共用 | 24 viewBox、1.75 描边、圆头圆角、20px 光学尺寸；名字写法不敏感（`git-compare` / `GitCompare` 等价）；`UiIcon.vue` 也消费同一字典，避免两套风格分裂 |
-| 插件与命令图标 | 清单 `icon` 字段 | 由字典渲染 | 默认写字典名（即 lucide 命名习惯）；插件私有图标只能随包相对路径或 `data:` URL，顶层 `icon.png` ≥128×128、命令私有图标 ≥40×40；**禁止远程 URL**，`dist` 必须自包含 |
+| 壳位图与品牌标 | `scripts/make-icon.mjs` 里的 SVG 源 | `apps/shell/icons/` 下 8 个文件（`icon.{svg,png,icns,ico}`、`tray.{svg,png}`、`tray-win.{svg,png}`）与 `@launcher/ui` 品牌徽标 | 1024 画布、824 squircle（n=5），C 形阳极氧化底盘 + 蓝宝石可插拔核心；10 档 PNG、ico 六尺寸；macOS 托盘为 18pt 同源剪影 template icon（不与 Spotlight 撞车），Windows 托盘为 64px 高对比徽章；**产物必须入库**（CI 不生成） |
+| 内联图标字典 | `scripts/sync-icons.mjs`（构建期自 `@phosphor-icons/core` MIT 抽取子集）→ `packages/ui/lib/icons.ts` | 宿主网格、设置页、插件页共用 | 统一 `256×256` viewBox、`fill="currentColor"`，内建 `regular` / `duotone` / `fill` 三档层次；名字写法不敏感，继续兼容既有 lucide 命名习惯（`git-compare` / `GitCompare` 等价）；`IconGlyph.vue`、`UiIcon.vue` 与 `iconSvg()` 消费同一字典，消除描边粗细分裂 |
+| 插件与命令图标 | 清单 `icon` 字段 + 语义色相磁贴表（`ICON_TONES`） | 宿主结果网格 48px 磁贴、快捷圆钮、设置/更新页列表 | 默认写字典名；磁贴模式默认使用 `duotone` 层次 + 克制的明暗双主题低饱和陶瓷色相令牌（无裸色值，0 条 `design:check` 违规）；插件私有图标只能随包相对路径或 `data:` URL，顶层 `icon.png` ≥128×128、命令私有图标 ≥40×40；**禁止远程 URL**，`dist` 必须自包含 |
 
 规则：
 
 - **不新增远程图标 URL**；CSP `img-src 'self' data:` 保持不变。
-- 字典未命中的名字退化成「名称首字母」玻璃磁贴（不报错）；需要新图标就加到字典里。
-- 图标几何为本仓库自绘（见 `docs/THIRD-PARTY.md`），**不再内联 lucide 的 path 数据**；
-  名字继续沿用 lucide 命名只为兼容既有清单，不是数据来源。
-- 磁贴图标在宿主里由 `--tile-*` 令牌着色，插件页由 `--launcher-tile-*` 着色：明暗主题自动切换，
-  插件不得在模板里写死图标底色/前景色。
+- 字典未命中的名字退化成「名称首字母」磁贴（不报错）；需要新图标时在 `scripts/sync-icons.mjs` 登记并运行 `pnpm icons:sync`。
+- 内联 UI 图标数据来自 `@phosphor-icons/core`（MIT，见 `docs/THIRD-PARTY.md`），作为根仓库 `devDependency` 在构建期按需抽取，运行时零外部依赖；名字继续兼容 lucide 命名习惯以保护既有插件清单。
+- 磁贴图标在宿主里由 `--cx-tile-*` 令牌着色，插件页由 `--launcher-tile-*` 令牌着色：明暗主题自动切换，插件不得在模板里写死图标底色/前景色。
 - 修改图标后必须检查：16px 可辨、深浅两版都成立、不与相邻图标视觉重心打架。
 
 ### 10.5 i18n

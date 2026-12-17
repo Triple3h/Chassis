@@ -69,12 +69,16 @@
   --launcher-elev-3: var(--launcher-if-light, 0 12px 32px rgba(15, 23, 42, 0.1)) var(--launcher-if-dark, 0 12px 32px rgba(0, 0, 0, 0.4));
   --launcher-shadow: var(--launcher-elev-3);
 
-  /* 图标磁贴：中性表面，明暗自动切换 */
+  /* 图标磁贴：中性表面 + 品牌标令牌，明暗自动切换 */
   --launcher-tile-from: var(--launcher-if-light, #f4f4f5) var(--launcher-if-dark, #232325);
   --launcher-tile-to: var(--launcher-if-light, #f4f4f5) var(--launcher-if-dark, #232325);
   --launcher-tile-edge: var(--launcher-if-light, rgba(15, 23, 42, 0.08)) var(--launcher-if-dark, rgba(255, 255, 255, 0.1));
   --launcher-tile-sheen: var(--launcher-if-light, transparent) var(--launcher-if-dark, transparent);
   --launcher-tile-shadow: var(--launcher-if-light, rgba(15, 23, 42, 0.1)) var(--launcher-if-dark, transparent);
+  --brand-plate-bg: linear-gradient(155deg, #222834, #0d1017);
+  --brand-plate-border: rgba(255, 255, 255, 0.16);
+  --brand-frame: #f1f5f9;
+  --brand-core: #0a84ff;
 
   /* 页面底色：一层中性底色，不再有径向光斑与纵向渐变 */
   --launcher-base: var(--launcher-if-light, #fafafa) var(--launcher-if-dark, #141415);
@@ -268,11 +272,81 @@ body {
   box-shadow: inset 0 1px 2px var(--launcher-glass-lo);
 }
 
-/* 图标磁贴：一块中性表面 + 发丝线；字形取 --launcher-icon-fg，明暗各自一档 */
+/* 图标磁贴：一块精密陶瓷表面 + 发丝线；支持 data-tone 低饱和语义色相 */
 .launcher-tile {
-  background: var(--launcher-tile-from);
-  border: 1px solid var(--launcher-tile-edge);
-  color: var(--launcher-icon-fg);
+  background: var(--launcher-tile-bg, var(--launcher-tile-from));
+  border: 1px solid var(--launcher-tile-border, var(--launcher-tile-edge));
+  box-shadow: var(--launcher-tile-box-shadow, none);
+  color: var(--launcher-tile-fg, var(--launcher-icon-fg));
+}
+.launcher-tile[data-tone='slate'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #f2f4f8, #e6e9f0)) var(--launcher-if-dark, linear-gradient(155deg, #2d3038, #1e2026));
+  --launcher-tile-border: var(--launcher-if-light, rgba(15, 23, 42, 0.1)) var(--launcher-if-dark, rgba(255, 255, 255, 0.12));
+  --launcher-tile-fg: var(--launcher-if-light, #4b5565) var(--launcher-if-dark, #cbd5e1);
+}
+.launcher-tile[data-tone='blue'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #eef5ff, #dfecff)) var(--launcher-if-dark, linear-gradient(155deg, #1f2e48, #141d2e));
+  --launcher-tile-border: var(--launcher-if-light, rgba(0, 122, 255, 0.18)) var(--launcher-if-dark, rgba(96, 165, 250, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #0b63d6) var(--launcher-if-dark, #60a5fa);
+}
+.launcher-tile[data-tone='sky'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #ecf7ff, #d9effe)) var(--launcher-if-dark, linear-gradient(155deg, #1b3144, #12202c));
+  --launcher-tile-border: var(--launcher-if-light, rgba(14, 165, 233, 0.2)) var(--launcher-if-dark, rgba(56, 189, 248, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #0369a1) var(--launcher-if-dark, #38bdf8);
+}
+.launcher-tile[data-tone='indigo'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #f0f2ff, #e2e6ff)) var(--launcher-if-dark, linear-gradient(155deg, #252847, #17192e));
+  --launcher-tile-border: var(--launcher-if-light, rgba(99, 102, 241, 0.18)) var(--launcher-if-dark, rgba(129, 140, 248, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #4338ca) var(--launcher-if-dark, #818cf8);
+}
+.launcher-tile[data-tone='violet'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #f4f0ff, #e9e0ff)) var(--launcher-if-dark, linear-gradient(155deg, #2c2444, #1b162b));
+  --launcher-tile-border: var(--launcher-if-light, rgba(139, 92, 246, 0.2)) var(--launcher-if-dark, rgba(167, 139, 250, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #6d28d9) var(--launcher-if-dark, #a78bfa);
+}
+.launcher-tile[data-tone='purple'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #f7f0ff, #eddfff)) var(--launcher-if-dark, linear-gradient(155deg, #312344, #1e152b));
+  --launcher-tile-border: var(--launcher-if-light, rgba(168, 85, 247, 0.2)) var(--launcher-if-dark, rgba(192, 132, 252, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #7e22ce) var(--launcher-if-dark, #c084fc);
+}
+.launcher-tile[data-tone='teal'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #eafaf7, #d6f3ee)) var(--launcher-if-dark, linear-gradient(155deg, #193433, #102221));
+  --launcher-tile-border: var(--launcher-if-light, rgba(20, 184, 166, 0.2)) var(--launcher-if-dark, rgba(45, 212, 191, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #0f766e) var(--launcher-if-dark, #2dd4bf);
+}
+.launcher-tile[data-tone='cyan'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #eaf9fc, #d5f2f8)) var(--launcher-if-dark, linear-gradient(155deg, #19333c, #102127));
+  --launcher-tile-border: var(--launcher-if-light, rgba(6, 182, 212, 0.2)) var(--launcher-if-dark, rgba(34, 211, 238, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #0e7490) var(--launcher-if-dark, #22d3ee);
+}
+.launcher-tile[data-tone='emerald'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #eafaf2, #d6f3e5)) var(--launcher-if-dark, linear-gradient(155deg, #1b342b, #11221c));
+  --launcher-tile-border: var(--launcher-if-light, rgba(16, 185, 129, 0.2)) var(--launcher-if-dark, rgba(52, 211, 153, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #047857) var(--launcher-if-dark, #34d399);
+}
+.launcher-tile[data-tone='green'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #eefbf0, #dcf5e0)) var(--launcher-if-dark, linear-gradient(155deg, #1d3525, #122218));
+  --launcher-tile-border: var(--launcher-if-light, rgba(34, 197, 94, 0.2)) var(--launcher-if-dark, rgba(74, 222, 128, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #15803d) var(--launcher-if-dark, #4ade80);
+}
+.launcher-tile[data-tone='amber'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #fef7e6, #fcecd0)) var(--launcher-if-dark, linear-gradient(155deg, #372d1b, #231c11));
+  --launcher-tile-border: var(--launcher-if-light, rgba(245, 158, 11, 0.22)) var(--launcher-if-dark, rgba(251, 191, 36, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #b45309) var(--launcher-if-dark, #fbbf24);
+}
+.launcher-tile[data-tone='orange'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #fff4eb, #fde6d4)) var(--launcher-if-dark, linear-gradient(155deg, #39281c, #241911));
+  --launcher-tile-border: var(--launcher-if-light, rgba(249, 115, 22, 0.22)) var(--launcher-if-dark, rgba(251, 146, 60, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #c2410c) var(--launcher-if-dark, #fb923c);
+}
+.launcher-tile[data-tone='rose'] {
+  --launcher-tile-bg: var(--launcher-if-light, linear-gradient(155deg, #fff0f2, #fde0e5)) var(--launcher-if-dark, linear-gradient(155deg, #3b2027, #251318));
+  --launcher-tile-border: var(--launcher-if-light, rgba(244, 63, 94, 0.2)) var(--launcher-if-dark, rgba(251, 113, 133, 0.24));
+  --launcher-tile-fg: var(--launcher-if-light, #be123c) var(--launcher-if-dark, #fb7185);
+}
+.launcher-brand-mark {
+  background: var(--brand-plate-bg);
+  border: 1px solid var(--brand-plate-border);
 }
 
 /* 页面级顶栏 / 底栏：一条发丝线划出层级，不再叠镜面高光 */
