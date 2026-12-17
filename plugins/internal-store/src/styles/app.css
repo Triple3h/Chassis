@@ -85,11 +85,14 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
+}
+
+.store-card-icon:not(.launcher-tile):not(.launcher-brand-mark) {
   background: var(--launcher-hover);
   color: var(--launcher-muted);
 }
 
-.store-bento-card.is-updatable .store-card-icon {
+.store-bento-card.is-updatable .store-card-icon:not(.launcher-tile):not(.launcher-brand-mark) {
   background: color-mix(in srgb, var(--launcher-accent) 14%, transparent);
   color: var(--launcher-accent);
 }
@@ -120,6 +123,9 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   flex: none;
+}
+
+.store-plugin-icon:not(.launcher-tile) {
   background: var(--launcher-panel-strong);
   border: 1px solid color-mix(in srgb, var(--launcher-border) 80%, transparent);
   color: var(--launcher-muted);

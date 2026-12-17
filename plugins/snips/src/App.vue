@@ -314,7 +314,7 @@ const tick = computed(() => now.value)
 <template>
   <AppShell>
     <PageHeader>
-      <UiIcon name="clipboard" :size="16" class="text-accentink" />
+      <UiIcon name="code" :size="16" variant="duotone" class="text-accentink" />
       <span class="text-body font-semibold">备忘快贴</span>
       <span class="launcher-chip">{{ items.length }} 条 · 用过 {{ totalUses }} 次</span>
       <div class="ml-auto flex items-center gap-2">
@@ -427,7 +427,7 @@ const tick = computed(() => now.value)
         </template>
         <div v-else class="flex flex-1 items-center justify-center">
           <EmptyState
-            icon="clipboard"
+            icon="code"
             :title="loaded ? '还没有快贴' : '正在读取…'"
             :hint="loaded ? `按 ${modLabel}+N 新建一条；在搜索框里敲的内容可以一键存下来` : ''"
           >

@@ -5,7 +5,7 @@
 import { host, settings } from '@launcher/api'
 import type { LogExportResult } from '@launcher/api'
 import { changelogHtml } from '@launcher/ui/changelog'
-import { iconSvg } from '@launcher/ui/icons'
+import { brandMarkSvg, iconSvg, iconTone } from '@launcher/ui/icons'
 
 interface ConfigLike {
   hotkey: { accelerator: string }
@@ -847,8 +847,8 @@ function pluginLogo(plugin: PluginLike, size: number): string {
   if (icon && /^(https?:|data:)/.test(icon)) {
     return `<span class="plogo" style="${box}"><img src="${escapeHtml(icon)}" alt="" draggable="false" /></span>`
   }
-  const svg = iconSvg(icon, Math.round(size * 0.54))
-  if (svg) return `<span class="plogo" style="${box}">${svg}</span>`
+  const svg = iconSvg(icon, Math.round(size * 0.56), 'duotone')
+  if (svg) return `<span class="plogo" data-tone="${iconTone(icon)}" style="${box}">${svg}</span>`
   const initial = (plugin.title || plugin.id).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '').slice(0, 1).toUpperCase() || '·'
   return `<span class="plogo letter" style="${box};font-size:${Math.round(size * 0.42)}px">${escapeHtml(initial)}</span>`
 }
@@ -1415,7 +1415,7 @@ function renderAbout(): string {
   return `
     <div class="panel-inner">
       <div class="about-hero">
-        <div class="about-mark" aria-hidden="true">${iconSvg('command', 24, 1.75) ?? ''}</div>
+        <div class="about-mark" aria-hidden="true">${brandMarkSvg(26)}</div>
         <div class="about-meta">
           <h2 class="about-name">Chassis</h2>
           <p class="about-desc">跨平台插件化启动台 · 运行时零 Node 依赖</p>
@@ -1636,7 +1636,7 @@ function renderSidebar(): void {
                 data-tab="${item.id}"
                 aria-current="${item.id === activeTab ? 'page' : 'false'}"
               >
-                <span class="tab-icon">${iconSvg(item.icon, 15, 1.65) ?? ''}</span>
+                <span class="tab-icon">${iconSvg(item.icon, 15, item.id === activeTab ? 'duotone' : 'regular') ?? ''}</span>
                 <span class="tab-label">${escapeHtml(item.label)}</span>
                 ${navBadgeHtml(item.id)}
               </button>`,

@@ -14,7 +14,10 @@ import PageHeader from '@launcher/ui/PageHeader.vue'
 import ChangelogNotes from '@launcher/ui/ChangelogNotes.vue'
 import UiDialog from '@launcher/ui/UiDialog.vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
+import { brandMarkSvg, iconTone } from '@launcher/ui/icons'
 import { exec, host, hostUi, settings } from '@launcher/api'
+
+const brandLogoMarkup = brandMarkSvg(17)
 
 interface PluginInfo {
   id: string
@@ -580,7 +583,7 @@ onMounted(async () => {
     <div class="flex h-full flex-col">
       <PageHeader>
         <div class="flex min-w-0 items-center gap-2">
-          <UiIcon name="refresh" :size="15" class="text-muted" :class="checkingAll ? 'animate-spin' : ''" />
+          <UiIcon name="package" :size="16" variant="duotone" class="text-accentink" />
           <h1 class="text-body font-semibold">更新中心</h1>
         </div>
 
@@ -722,9 +725,7 @@ onMounted(async () => {
                   >
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex min-w-0 items-center gap-2.5">
-                        <span class="store-card-icon">
-                          <UiIcon name="app-window" :size="15" />
-                        </span>
+                        <span class="store-card-icon launcher-brand-mark" aria-hidden="true" v-html="brandLogoMarkup" />
                         <div class="min-w-0">
                           <div class="truncate text-body font-semibold text-fg">应用（Chassis）</div>
                           <div class="mt-0.5 flex items-baseline gap-1.5 text-caption text-muted tabular-nums">
@@ -790,8 +791,8 @@ onMounted(async () => {
                   >
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex min-w-0 items-center gap-2.5">
-                        <span class="store-card-icon">
-                          <UiIcon name="cpu" :size="15" />
+                        <span class="store-card-icon launcher-tile" data-tone="rose">
+                          <UiIcon name="cpu" :size="15" variant="duotone" />
                         </span>
                         <div class="min-w-0">
                           <div class="truncate text-body font-semibold text-fg">内核与主界面</div>
@@ -903,8 +904,8 @@ onMounted(async () => {
                     <div v-for="item in updatablePlugins" :key="item.id" class="px-4 py-3">
                       <div class="flex items-center justify-between gap-3">
                         <div class="flex min-w-0 items-center gap-2.5">
-                          <span class="store-card-icon">
-                            <UiIcon :name="item.icon" :size="14" />
+                          <span class="store-card-icon launcher-tile" :data-tone="iconTone(item.icon)">
+                            <UiIcon :name="item.icon" :size="15" variant="duotone" />
                           </span>
                           <div class="min-w-0">
                             <div class="flex items-center gap-2">
@@ -976,8 +977,8 @@ onMounted(async () => {
                         class="store-plugin-tile"
                       >
                         <div class="flex min-w-0 items-center gap-2.5">
-                          <span class="store-plugin-icon">
-                            <UiIcon :name="item.icon" :size="13" />
+                          <span class="store-plugin-icon launcher-tile" :data-tone="iconTone(item.icon)">
+                            <UiIcon :name="item.icon" :size="14" variant="duotone" />
                           </span>
                           <span class="truncate text-ui font-medium text-fg">{{ item.title }}</span>
                           <span v-if="item.overridden" class="launcher-chip shrink-0 text-caption">热更新</span>

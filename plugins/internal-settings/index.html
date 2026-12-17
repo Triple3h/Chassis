@@ -52,6 +52,11 @@
         --tile-from: #f4f4f6;
         --tile-to: #eceef2;
         --tile-sheen: rgba(255, 255, 255, 0.9);
+        --brand-plate-bg: linear-gradient(155deg, #222834, #0d1017);
+        --brand-plate-border: rgba(255, 255, 255, 0.16);
+        --brand-plate-shadow: 0 6px 16px -4px rgba(10, 132, 255, 0.22), 0 2px 6px rgba(15, 23, 42, 0.24);
+        --brand-frame: #f1f5f9;
+        --brand-core: #0a84ff;
         /* 刻度与字体 */
         --font-ui: -apple-system, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
         --font-display: 'SF Pro Display', -apple-system, 'SF Pro Text', 'PingFang SC', 'Segoe UI', sans-serif;
@@ -705,10 +710,9 @@
         width: 48px; height: 48px; flex: none;
         display: inline-flex; align-items: center; justify-content: center;
         border-radius: 12px;
-        background: linear-gradient(155deg, var(--tile-from), var(--tile-to));
-        border: 1px solid var(--border);
-        color: var(--accent-ink);
-        box-shadow: var(--shadow-tile);
+        background: var(--brand-plate-bg);
+        border: 1px solid var(--brand-plate-border);
+        box-shadow: var(--brand-plate-shadow);
       }
       .about-meta { flex: 1; min-width: 0; }
       .about-name {
@@ -886,13 +890,143 @@
         color: var(--faint); font-size: 11px;
         font-family: var(--font-mono); font-variant-numeric: tabular-nums;
       }
-      /* 插件 logo 磁贴 */
+      /* 插件 logo 磁贴（与宿主 7 列网格共用 13 档低饱和精密陶瓷色系） */
       .plogo {
         display: inline-flex; align-items: center; justify-content: center; flex: none;
-        background: linear-gradient(155deg, var(--tile-from), var(--tile-to));
-        border: 1px solid var(--border);
+        background: var(--plogo-bg, linear-gradient(155deg, var(--tile-from), var(--tile-to)));
+        border: 1px solid var(--plogo-border, var(--border));
         box-shadow: var(--shadow-tile);
-        color: var(--muted); overflow: hidden;
+        color: var(--plogo-fg, var(--muted)); overflow: hidden;
+      }
+      .plogo[data-tone='slate'] {
+        --plogo-bg: linear-gradient(155deg, #f2f4f8, #e6e9f0);
+        --plogo-border: rgba(15, 23, 42, 0.1);
+        --plogo-fg: #4b5565;
+      }
+      .plogo[data-tone='blue'] {
+        --plogo-bg: linear-gradient(155deg, #eef5ff, #dfecff);
+        --plogo-border: rgba(0, 122, 255, 0.18);
+        --plogo-fg: #0b63d6;
+      }
+      .plogo[data-tone='sky'] {
+        --plogo-bg: linear-gradient(155deg, #ecf7ff, #d9effe);
+        --plogo-border: rgba(14, 165, 233, 0.2);
+        --plogo-fg: #0369a1;
+      }
+      .plogo[data-tone='indigo'] {
+        --plogo-bg: linear-gradient(155deg, #f0f2ff, #e2e6ff);
+        --plogo-border: rgba(99, 102, 241, 0.18);
+        --plogo-fg: #4338ca;
+      }
+      .plogo[data-tone='violet'] {
+        --plogo-bg: linear-gradient(155deg, #f4f0ff, #e9e0ff);
+        --plogo-border: rgba(139, 92, 246, 0.2);
+        --plogo-fg: #6d28d9;
+      }
+      .plogo[data-tone='purple'] {
+        --plogo-bg: linear-gradient(155deg, #f7f0ff, #eddfff);
+        --plogo-border: rgba(168, 85, 247, 0.2);
+        --plogo-fg: #7e22ce;
+      }
+      .plogo[data-tone='teal'] {
+        --plogo-bg: linear-gradient(155deg, #eafaf7, #d6f3ee);
+        --plogo-border: rgba(20, 184, 166, 0.2);
+        --plogo-fg: #0f766e;
+      }
+      .plogo[data-tone='cyan'] {
+        --plogo-bg: linear-gradient(155deg, #eaf9fc, #d5f2f8);
+        --plogo-border: rgba(6, 182, 212, 0.2);
+        --plogo-fg: #0e7490;
+      }
+      .plogo[data-tone='emerald'] {
+        --plogo-bg: linear-gradient(155deg, #eafaf2, #d6f3e5);
+        --plogo-border: rgba(16, 185, 129, 0.2);
+        --plogo-fg: #047857;
+      }
+      .plogo[data-tone='green'] {
+        --plogo-bg: linear-gradient(155deg, #eefbf0, #dcf5e0);
+        --plogo-border: rgba(34, 197, 94, 0.2);
+        --plogo-fg: #15803d;
+      }
+      .plogo[data-tone='amber'] {
+        --plogo-bg: linear-gradient(155deg, #fef7e6, #fcecd0);
+        --plogo-border: rgba(245, 158, 11, 0.22);
+        --plogo-fg: #b45309;
+      }
+      .plogo[data-tone='orange'] {
+        --plogo-bg: linear-gradient(155deg, #fff4eb, #fde6d4);
+        --plogo-border: rgba(249, 115, 22, 0.22);
+        --plogo-fg: #c2410c;
+      }
+      .plogo[data-tone='rose'] {
+        --plogo-bg: linear-gradient(155deg, #fff0f2, #fde0e5);
+        --plogo-border: rgba(244, 63, 94, 0.2);
+        --plogo-fg: #be123c;
+      }
+      [data-theme='dark'] .plogo[data-tone='slate'] {
+        --plogo-bg: linear-gradient(155deg, #2d3038, #1e2026);
+        --plogo-border: rgba(255, 255, 255, 0.12);
+        --plogo-fg: #cbd5e1;
+      }
+      [data-theme='dark'] .plogo[data-tone='blue'] {
+        --plogo-bg: linear-gradient(155deg, #1f2e48, #141d2e);
+        --plogo-border: rgba(96, 165, 250, 0.24);
+        --plogo-fg: #60a5fa;
+      }
+      [data-theme='dark'] .plogo[data-tone='sky'] {
+        --plogo-bg: linear-gradient(155deg, #1b3144, #12202c);
+        --plogo-border: rgba(56, 189, 248, 0.24);
+        --plogo-fg: #38bdf8;
+      }
+      [data-theme='dark'] .plogo[data-tone='indigo'] {
+        --plogo-bg: linear-gradient(155deg, #252847, #17192e);
+        --plogo-border: rgba(129, 140, 248, 0.24);
+        --plogo-fg: #818cf8;
+      }
+      [data-theme='dark'] .plogo[data-tone='violet'] {
+        --plogo-bg: linear-gradient(155deg, #2c2444, #1b162b);
+        --plogo-border: rgba(167, 139, 250, 0.24);
+        --plogo-fg: #a78bfa;
+      }
+      [data-theme='dark'] .plogo[data-tone='purple'] {
+        --plogo-bg: linear-gradient(155deg, #312344, #1e152b);
+        --plogo-border: rgba(192, 132, 252, 0.24);
+        --plogo-fg: #c084fc;
+      }
+      [data-theme='dark'] .plogo[data-tone='teal'] {
+        --plogo-bg: linear-gradient(155deg, #193433, #102221);
+        --plogo-border: rgba(45, 212, 191, 0.24);
+        --plogo-fg: #2dd4bf;
+      }
+      [data-theme='dark'] .plogo[data-tone='cyan'] {
+        --plogo-bg: linear-gradient(155deg, #19333c, #102127);
+        --plogo-border: rgba(34, 211, 238, 0.24);
+        --plogo-fg: #22d3ee;
+      }
+      [data-theme='dark'] .plogo[data-tone='emerald'] {
+        --plogo-bg: linear-gradient(155deg, #1b342b, #11221c);
+        --plogo-border: rgba(52, 211, 153, 0.24);
+        --plogo-fg: #34d399;
+      }
+      [data-theme='dark'] .plogo[data-tone='green'] {
+        --plogo-bg: linear-gradient(155deg, #1d3525, #122218);
+        --plogo-border: rgba(74, 222, 128, 0.24);
+        --plogo-fg: #4ade80;
+      }
+      [data-theme='dark'] .plogo[data-tone='amber'] {
+        --plogo-bg: linear-gradient(155deg, #372d1b, #231c11);
+        --plogo-border: rgba(251, 191, 36, 0.24);
+        --plogo-fg: #fbbf24;
+      }
+      [data-theme='dark'] .plogo[data-tone='orange'] {
+        --plogo-bg: linear-gradient(155deg, #39281c, #241911);
+        --plogo-border: rgba(251, 146, 60, 0.24);
+        --plogo-fg: #fb923c;
+      }
+      [data-theme='dark'] .plogo[data-tone='rose'] {
+        --plogo-bg: linear-gradient(155deg, #3b2027, #251318);
+        --plogo-border: rgba(251, 113, 133, 0.24);
+        --plogo-fg: #fb7185;
       }
       .plogo.letter { font-weight: 600; }
       .plogo img { width: 100%; height: 100%; object-fit: contain; }

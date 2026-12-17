@@ -11,7 +11,7 @@
   "private": true,
   "type": "module",
   "apiVersion": "2",
-  "icon": "clipboard",
+  "icon": "code",
   "categories": [
     "tool"
   ],
@@ -39,7 +39,7 @@
         "clipboard",
         "常用文本"
       ],
-      "icon": "clipboard"
+      "icon": "code"
     }
   ],
   "scripts": {

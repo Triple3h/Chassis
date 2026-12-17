@@ -11,7 +11,7 @@
   "private": true,
   "type": "module",
   "apiVersion": "2",
-  "icon": "terminal",
+  "icon": "activity",
   "categories": [
     "developer",
     "tool"
@@ -45,7 +45,7 @@
         "pid",
         "谁在用"
       ],
-      "icon": "terminal"
+      "icon": "activity"
     },
     {
       "name": "port-list",

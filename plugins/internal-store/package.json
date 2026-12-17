@@ -11,7 +11,7 @@
   "private": true,
   "type": "module",
   "apiVersion": "2",
-  "icon": "refresh",
+  "icon": "package",
   "keywords": [
     "update",
     "更新",
@@ -48,13 +48,13 @@
         "新版本",
         "gengxin"
       ],
-      "icon": "refresh"
+      "icon": "package"
     },
     {
       "name": "update",
       "title": "更新命令（脚本）",
       "mode": "script",
-      "icon": "refresh"
+      "icon": "package"
     }
   ],
   "scripts": {
