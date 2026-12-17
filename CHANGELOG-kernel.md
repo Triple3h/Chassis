@@ -2,6 +2,16 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.17] - 2026-12-17
+
+### Added
+
+- **kernel,ui**: 升级 12 小时全通道后台更新检测与三层联动提醒
+
+### Fixed
+
+- **ui,shell**: 优化液态玻璃表面同步与输入框点击展开态布局
+
 ## [0.1.16] - 2026-12-16
 
 ### Changed
