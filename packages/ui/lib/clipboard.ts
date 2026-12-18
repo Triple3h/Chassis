@@ -67,27 +67,38 @@ export function pickFile(accept = '*/*'): Promise<File | null> {
     input.type = 'file'
     input.accept = accept
     input.style.display = 'none'
-    input.onchange = () => {
-      resolve(input.files?.[0] ?? null)
+    let settled = false
+    const finish = (file: File | null) => {
+      if (settled) return
+      settled = true
       input.remove()
+      resolve(file)
     }
-    // 用户取消时不会触发 change，这里不阻塞流程
+    input.addEventListener('change', () => finish(input.files?.[0] ?? null), { once: true })
+    input.addEventListener('cancel', () => finish(null), { once: true })
     document.body.appendChild(input)
     input.click()
   })
 }
 
+const IMAGE_FILE_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|heic|heif|svg|avif)$/i
+
+function isImageFile(file: Pick<File, 'type'> & { name?: string }): boolean {
+  if (file.type.startsWith('image/')) return true
+  // Windows WebView2 / Chromium 拖入本地图片时偶发 file.type 为空串，按扩展名兜底
+  return !file.type && Boolean(file.name && IMAGE_FILE_EXT_RE.test(file.name))
+}
+
 /** 从拖拽事件里取出第一个文件；imageOnly 时只接受图片 */
 export function fileFromDataTransfer(dt: DataTransfer | null, imageOnly = false): File | Blob | null {
   if (!dt) return null
-  const ok = (type: string) => !imageOnly || type.startsWith('image/')
   for (const file of Array.from(dt.files ?? [])) {
-    if (ok(file.type)) return file
+    if (!imageOnly || isImageFile(file)) return file
   }
   for (const item of Array.from(dt.items ?? [])) {
-    if (item.kind === 'file' && ok(item.type)) {
+    if (item.kind === 'file') {
       const f = item.getAsFile()
-      if (f) return f
+      if (f && (!imageOnly || isImageFile(f) || item.type.startsWith('image/'))) return f
     }
   }
   return null

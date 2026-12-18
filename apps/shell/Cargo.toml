@@ -44,6 +44,7 @@ objc2-core-foundation = "0.3"
 # Windows 平台原语：选中文本（UI Automation）/ 自身占用（PSAPI + ToolHelp 进程枚举）。
 # 版本与 tauri 依赖树里的 windows 对齐（0.61），避免同一 crate 编译两份。
 [target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
 windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",

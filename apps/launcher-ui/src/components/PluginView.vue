@@ -131,7 +131,7 @@ onUnmounted(() => {
       class="plugin-frame"
       :class="loaded ? 'is-ready' : ''"
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-      allow="clipboard-read; clipboard-write"
+      allow="clipboard-read; clipboard-write; camera"
       @load="onLoad"
       @error="onError"
     />

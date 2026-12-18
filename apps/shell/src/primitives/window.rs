@@ -547,11 +547,64 @@ pub fn detach(app: &AppHandle, params: &Value) -> Result<Value, String> {
         .skip_taskbar(false)
         .build()
         .map_err(|err| err.to_string())?;
+    configure_webview_permissions(&window);
     center_on_cursor_screen(app, &window);
     let _ = window.show();
     let _ = window.set_focus();
     log(&format!("[window] 独立窗口已打开：{label}（{width:.0}×{height:.0}）"));
     Ok(json!({ "label": label }))
+}
+
+/// Windows WebView2 权限桥：对本机 `127.0.0.1` / `localhost`（启动台 UI 与插件端口）
+/// 发起的摄像头与剪贴板权限请求直接放行，避免 WebView2 弹出原生气泡抢走无边框窗口焦点
+/// 导致失焦自动隐藏或静默拒绝；非本机来源一律不放行，系统层仍受 Windows 隐私开关约束。
+pub fn configure_webview_permissions(window: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        let _ = window.with_webview(|webview| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+                COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+            };
+            use webview2_com::{take_pwstr, PermissionRequestedEventHandler};
+            use windows::core::PWSTR;
+
+            unsafe {
+                let Ok(core) = webview.controller().CoreWebView2() else {
+                    return;
+                };
+                let mut token: i64 = 0;
+                let _ = core.add_PermissionRequested(
+                    &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                        args.PermissionKind(&mut kind)?;
+                        if kind != COREWEBVIEW2_PERMISSION_KIND_CAMERA
+                            && kind != COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ
+                        {
+                            return Ok(());
+                        }
+                        let mut raw_uri = PWSTR::null();
+                        args.Uri(&mut raw_uri)?;
+                        let uri = take_pwstr(raw_uri);
+                        let is_local = uri.starts_with("http://127.0.0.1:")
+                            || uri.starts_with("http://localhost:")
+                            || uri.starts_with("https://127.0.0.1:")
+                            || uri.starts_with("https://localhost:");
+                        if is_local {
+                            args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+    }
 }
 
 /// 关掉某个会话的独立窗口（幂等：窗口不存在 = 已经关了）。

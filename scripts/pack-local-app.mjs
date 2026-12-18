@@ -168,6 +168,7 @@ function infoPlist() {
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>仅在需要管理员权限写入 hosts 文件时使用（弹出系统提权对话框）</string>
   <key>NSMicrophoneUsageDescription</key><string>录制屏幕时按需采集麦克风声音（录屏助手插件里打开「麦克风」开关才会用到）</string>
+  <key>NSCameraUsageDescription</key><string>扫描两步验证二维码时按需使用摄像头（仅在双重验证器里主动开启摄像头扫码时才会调用）</string>
 </dict>
 </plist>
 `

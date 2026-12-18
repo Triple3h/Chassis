@@ -275,6 +275,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     // Windows 另有 DWM 给透明无边框窗口描 1px 白边的问题，所以全平台都从 false 起。
     let builder = builder.shadow(false);
     let window = builder.build()?;
+    primitives::window::configure_webview_permissions(&window);
     let _ = window.set_always_on_top(true);
     Ok(())
 }

@@ -29,6 +29,7 @@
 | **屏幕录制** | 壳 `apps/shell/src/primitives/screenshot.rs` 调 `screencapture`（内核只做能力校验、审计与转发）：`screenshot` 能力（TOTP 扫码的前置） | 截图只有壁纸、扫不出码 |
 | **自动化 / Apple 事件**（弹窗文案：「想控制此 Mac 并访问你的数据」） | `host-manager` 的提权写入：`osascript -e 'do shell script … with administrator privileges'` 把托管区写进 hosts | **只有**「写入托管区」这一个动作失败；读、预览与其它插件都不受影响 |
 | 通知 | `notify` 能力（操作完成提示） | 少提示，不影响功能 |
+| **摄像头**（`NSCameraUsageDescription`） | 插件页内按需扫码（如 TOTP 双重验证器开启摄像头扫描二维码） | 摄像头扫码不可用，截图/图片/手动导入照常 |
 | 文件与文件夹（桌面 / 图片等） | TOTP 扫截图目录、文件搜索命中受保护目录 | 对应范围搜不到 |
 
 前置说明：
@@ -49,5 +50,6 @@
 ## 5. Windows 侧对照
 
 - **上面这些授权一个都不需要**：读选中文本走 UI Automation（系统 API，无需授权；只对实现了 TextPattern 的控件有效，其余静默跳过）；hosts 写入走 UAC 授权框（「是否允许此应用对你的设备进行更改？」，与 macOS 的提权框对应）；区域截图唤起系统截图（等同 `Win+Shift+S`）。
+- **摄像头扫码**：壳对本机 `http://127.0.0.1:*` 插件页在 WebView2 中自动放行摄像头与剪贴板权限请求（避免弹出系统权限气泡抢走无边框窗口焦点导致窗口自动隐藏），最终仍受 Windows「设置 → 隐私和安全性 → 相机」开关约束。
 - **未签名包**：首次运行会有 SmartScreen 提示，点「更多信息 → 仍要运行」。
 - **缺 WebView2** 时启动会提示安装（Win11 已自带）。
