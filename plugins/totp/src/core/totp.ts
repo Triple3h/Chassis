@@ -112,17 +112,18 @@ export async function totpAt(params: OtpParams, timeMs: number = Date.now()): Pr
   }
 }
 
-/** 带窗口缓存的批量生成器 */
+/** 带窗口缓存的批量生成器（按参数指纹 + 时间步缓存，改密钥/算法/位数/周期后立刻重算） */
 export class TotpCache {
-  private cache = new Map<string, { step: number; code: string }>()
+  private cache = new Map<string, { fp: string; step: number; code: string }>()
 
   async code(id: string, params: OtpParams, timeMs: number = Date.now()): Promise<{ code: string; step: number }> {
     const period = params.period ?? 30
     const step = Math.floor(timeMs / (period * 1000))
+    const fp = `${params.secret}|${params.algorithm ?? 'SHA1'}|${params.digits ?? 6}|${period}`
     const hit = this.cache.get(id)
-    if (hit && hit.step === step) return hit
+    if (hit && hit.step === step && hit.fp === fp) return { code: hit.code, step: hit.step }
     const code = await hotp(params, step)
-    this.cache.set(id, { step, code })
+    this.cache.set(id, { fp, step, code })
     return { code, step }
   }
 

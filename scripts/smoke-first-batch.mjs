@@ -33,7 +33,7 @@ const pluginsRoot = path.join(repoRoot, 'plugins')
 const PLUGINS = [
   { id: 'json-tools', command: 'json', query: 'JSON', capability: ['hostUi'] },
   { id: 'text-diff', command: 'diff', query: '比对', capability: ['hostUi'] },
-  { id: 'totp', command: 'totp', query: '验证码', capability: ['storage', 'hostUi', 'screenshot', 'exec.spawn'] },
+  { id: 'totp', command: 'totp', query: '验证码', capability: ['storage', 'hostUi', 'screenshot', 'exec.spawn', 'dialog.pick', 'dialog.save'] },
   { id: 'host-manager', command: 'hosts', query: 'hosts', capability: ['storage', 'hostUi', 'exec.spawn'] },
 ]
 

@@ -1,3 +1,5 @@
+import { cleanSecret } from './base32'
+
 export type Algorithm = 'SHA1' | 'SHA256' | 'SHA512'
 export type OtpType = 'totp' | 'hotp'
 
@@ -53,18 +55,19 @@ export function newId(): string {
 export function normalizeAccount(input: Partial<Account>): Account {
   const digits = Number(input.digits)
   const period = Number(input.period)
+  const counter = Number(input.counter)
   return {
     id: input.id || newId(),
     type: input.type === 'hotp' ? 'hotp' : 'totp',
-    secret: (input.secret || '').replace(/[\s=]/g, '').toUpperCase(),
-    issuer: input.issuer || '',
-    name: input.name || '',
+    secret: cleanSecret(input.secret || ''),
+    issuer: (input.issuer || '').trim(),
+    name: (input.name || '').trim(),
     algorithm: ALGORITHMS.includes(input.algorithm as Algorithm) ? (input.algorithm as Algorithm) : 'SHA1',
     digits: digits === 8 ? 8 : 6,
-    period: Number.isFinite(period) && period > 0 ? period : 30,
-    counter: Number.isFinite(Number(input.counter)) ? Number(input.counter) : 0,
-    group: input.group || '',
-    note: input.note || '',
+    period: Number.isFinite(period) && period > 0 ? Math.max(1, Math.round(period)) : 30,
+    counter: Number.isFinite(counter) && counter >= 0 ? Math.floor(counter) : 0,
+    group: (input.group || '').trim(),
+    note: (input.note || '').trim(),
     createdAt: input.createdAt || Date.now(),
   }
 }

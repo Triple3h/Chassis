@@ -54,14 +54,19 @@ export function base32Encode(bytes: Uint8Array): string {
   return out
 }
 
+/** 统一清洗 Base32 密钥：去空白、连字符与尾部填充并转大写 */
+export function cleanSecret(input: string): string {
+  return (input || '').replace(/[\s-=]/g, '').toUpperCase()
+}
+
 /** 展示用：每 4 位一组，便于人工核对 */
 export function formatSecret(secret: string): string {
-  return secret.replace(/(.{4})/g, '$1 ').trim()
+  return cleanSecret(secret).replace(/(.{4})/g, '$1 ').trim()
 }
 
 /** 校验密钥是否可用 */
 export function validateSecret(secret: string): string | null {
-  const clean = secret.replace(/[\s-]/g, '')
+  const clean = cleanSecret(secret)
   if (!clean) return '密钥不能为空'
   try {
     const bytes = base32Decode(clean)

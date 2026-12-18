@@ -1,4 +1,4 @@
-import { base32Encode } from './base32'
+import { base32Encode, cleanSecret } from './base32'
 import type { Account, Algorithm, OtpType } from './types'
 
 /**
@@ -30,15 +30,23 @@ function toAlgorithm(v: string | null): Algorithm {
   return upper === 'SHA256' || upper === 'SHA512' ? upper : 'SHA1'
 }
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 export function parseOtpAuthUri(uri: string): ParsedOtpAuth {
   const url = new URL(uri.trim())
   const type: OtpType = url.host.toLowerCase() === 'hotp' ? 'hotp' : 'totp'
   const params = url.searchParams
 
-  const secret = (params.get('secret') ?? '').replace(/[\s-]/g, '').toUpperCase()
+  const secret = cleanSecret(params.get('secret') ?? '')
   if (!secret) throw new Error('链接里没有 secret 参数')
 
-  const label = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  const label = safeDecodeURIComponent(url.pathname.replace(/^\/+/, ''))
   let issuer = params.get('issuer') ?? ''
   let name = label
   const colon = label.indexOf(':')
@@ -60,22 +68,24 @@ export function parseOtpAuthUri(uri: string): ParsedOtpAuth {
     name: name.trim(),
     algorithm: toAlgorithm(params.get('algorithm')),
     digits: digits === 8 ? 8 : 6,
-    period: Number.isFinite(period) && period > 0 ? period : 30,
-    counter: Number.isFinite(counter) && counter > 0 ? counter : 0,
+    period: Number.isFinite(period) && period > 0 ? Math.max(1, Math.round(period)) : 30,
+    counter: Number.isFinite(counter) && counter >= 0 ? Math.floor(counter) : 0,
   }
 }
 
 export function buildOtpAuthUri(account: Pick<Account, 'type' | 'secret' | 'issuer' | 'name' | 'algorithm' | 'digits' | 'period' | 'counter'>): string {
-  const label = account.issuer ? `${account.issuer}:${account.name || account.issuer}` : account.name
+  const issuer = account.issuer.trim()
+  const name = account.name.trim()
+  const label = issuer ? `${issuer}:${name || issuer}` : name || 'Account'
   const params = new URLSearchParams()
-  params.set('secret', account.secret)
-  if (account.issuer) params.set('issuer', account.issuer)
+  params.set('secret', cleanSecret(account.secret))
+  if (issuer) params.set('issuer', issuer)
+  if (account.algorithm !== 'SHA1') params.set('algorithm', account.algorithm)
+  if (account.digits !== 6) params.set('digits', String(account.digits))
   if (account.type === 'hotp') {
-    params.set('counter', String(account.counter || 0))
-  } else {
-    if (account.algorithm !== 'SHA1') params.set('algorithm', account.algorithm)
-    if (account.digits !== 6) params.set('digits', String(account.digits))
-    if (account.period !== 30) params.set('period', String(account.period))
+    params.set('counter', String(Math.max(0, Math.floor(account.counter || 0))))
+  } else if (account.period !== 30) {
+    params.set('period', String(Math.max(1, Math.round(account.period))))
   }
   return `otpauth://${account.type}/${encodeURIComponent(label)}?${params.toString()}`
 }
@@ -88,10 +98,10 @@ export function parseAccountInput(text: string): Partial<Account> | null {
     const parsed = parseOtpAuthUri(trimmed)
     return { ...parsed }
   }
-  // 纯 Base32 密钥：允许空格与连字符。
+  // 纯 Base32 密钥：允许空格、连字符与尾部填充。
   // 阈值定在 16 位是刻意的——任意一句纯英文（如 HELLOWORLD）都符合 Base32 字母表，
   // 太宽松的话「把随便一段文字粘进来」就会被误当成密钥。
-  const clean = trimmed.replace(/[\s-]/g, '').toUpperCase()
+  const clean = cleanSecret(trimmed)
   if (/^[A-Z2-7]{16,}$/.test(clean)) return { secret: clean }
   return null
 }

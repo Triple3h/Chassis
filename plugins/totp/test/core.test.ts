@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { base32Decode, base32Encode, formatSecret, validateSecret } from '../src/core/base32'
+import { base32Decode, base32Encode, cleanSecret, formatSecret, validateSecret } from '../src/core/base32'
 import { hotp, totpAt, TotpCache } from '../src/core/totp'
 import { parseOtpAuthUri, buildOtpAuthUri, parseAccountInput } from '../src/core/otpauth'
-import { decodeMigration, extractMigrationData, parseMigrationUri } from '../src/core/migration'
+import { decodeMigration, encodeMigrationUris, extractMigrationData, parseMigrationUri } from '../src/core/migration'
+import { buildEncryptedBackupJson, buildOtpAuthLines, buildPlainBackupJson, decryptBackup, parseBackupText } from '../src/core/backup'
 import { decryptJson, encryptJson, isVaultBlob, passwordHint, WrongPasswordError } from '../src/core/vault'
 import { normalizeAccount, accountTitle, byName, moveAccount, shiftedSlot, type Account } from '../src/core/types'
 
@@ -88,12 +89,20 @@ await test('倒计时与进度', async () => {
   assert.ok(Math.abs(res.progress - 1 / 30) < 1e-9)
 })
 
-await test('同一时间窗口内复用结果，跨窗口才重算', async () => {
+await test('同一时间窗口内复用结果，跨窗口或参数变化时立即重算', async () => {
   const cache = new TotpCache()
   const a = await cache.code('x', { secret: RFC_SECRET }, 59_000)
   const same = await cache.code('x', { secret: RFC_SECRET }, 59_999)
   assert.equal(a.code, same.code)
   assert.equal(a.step, 1)
+
+  // 同一个账户 id 在同一时间步内改了密钥 / 位数 / 算法，不得命中旧缓存
+  const editedDigits = await cache.code('x', { secret: RFC_SECRET, digits: 8 }, 59_500)
+  assert.equal(editedDigits.code.length, 8)
+  assert.notEqual(editedDigits.code, a.code)
+
+  const editedAlgo = await cache.code('x', { secret: RFC_SECRET, algorithm: 'SHA256' }, 59_500)
+  assert.notEqual(editedAlgo.code, a.code)
 
   const next = await cache.code('x', { secret: RFC_SECRET }, 60_000)
   assert.equal(next.step, 2)
@@ -163,6 +172,29 @@ await test('生成链接可被再次解析', () => {
   assert.equal(back.issuer, 'Acme 中文')
   assert.equal(back.name, 'user@x.com')
   assert.equal(back.algorithm, 'SHA512')
+})
+
+await test('HOTP 生成链接保留 algorithm 与 digits，非法百分号标签不崩溃', () => {
+  const uri = buildOtpAuthUri({
+    type: 'hotp',
+    secret: `${RFC_SECRET}====`,
+    issuer: 'Corp',
+    name: 'ops',
+    algorithm: 'SHA256',
+    digits: 8,
+    period: 30,
+    counter: 12,
+  })
+  const back = parseOtpAuthUri(uri)
+  assert.equal(back.type, 'hotp')
+  assert.equal(back.algorithm, 'SHA256')
+  assert.equal(back.digits, 8)
+  assert.equal(back.counter, 12)
+  assert.equal(back.secret, RFC_SECRET)
+
+  const badPercent = parseOtpAuthUri('otpauth://totp/100%Test:user?secret=GEZDGNBVGY3TQOJQ====')
+  assert.equal(badPercent.issuer, '100%Test')
+  assert.equal(badPercent.secret, 'GEZDGNBVGY3TQOJQ')
 })
 
 await test('parseAccountInput 识别纯密钥与链接', () => {
@@ -279,6 +311,98 @@ await test('100 个账户的迁移二维码解析 < 50ms', () => {
   assert.equal(accounts.length, 100)
   console.log(`    100 账户解析耗时 ${dt.toFixed(1)}ms`)
   assert.ok(dt < 50, `耗时 ${dt.toFixed(0)}ms`)
+})
+
+await test('导出迁移二维码往返编解码（含分批、HOTP、8 位与非 30s 周期提示）', () => {
+  const list: Account[] = Array.from({ length: 23 }, (_, i) =>
+    normalizeAccount({
+      id: `id-${i}`,
+      type: i === 2 ? 'hotp' : 'totp',
+      secret: i % 2 === 0 ? 'GEZDGNBVGY3TQOJQ' : 'MZXW6YTBOI',
+      issuer: i === 0 ? '中文服务' : `Svc${i}`,
+      name: `user${i}@example.com`,
+      algorithm: i === 1 ? 'SHA512' : i === 3 ? 'SHA256' : 'SHA1',
+      digits: i === 1 ? 8 : 6,
+      period: i === 4 ? 60 : 30,
+      counter: i === 2 ? 9 : 0,
+    }),
+  )
+  const exported = encodeMigrationUris(list, 10)
+  assert.equal(exported.batches.length, 3)
+  assert.equal(exported.customPeriodAccounts.length, 1)
+  assert.equal(exported.customPeriodAccounts[0].id, 'id-4')
+
+  const recovered: Partial<Account>[] = []
+  const batchIds = new Set<number>()
+  for (const [idx, batch] of exported.batches.entries()) {
+    const parsed = parseMigrationUri(batch.uri)
+    assert.equal(parsed.batchSize, 3)
+    assert.equal(parsed.batchIndex, idx)
+    batchIds.add(parsed.batchId)
+    recovered.push(...parsed.accounts)
+  }
+  assert.equal(batchIds.size, 1, '同一批导出共享同一个 batchId')
+  assert.equal(recovered.length, 23)
+  assert.equal(recovered[0].issuer, '中文服务')
+  assert.equal(recovered[1].algorithm, 'SHA512')
+  assert.equal(recovered[1].digits, 8)
+  assert.equal(recovered[2].type, 'hotp')
+  assert.equal(recovered[2].counter, 9)
+  assert.equal(recovered[3].algorithm, 'SHA256')
+})
+
+/* --------------------------------------------------------------- 备份编解码 */
+
+console.log('backup 导出与导入')
+
+await test('明文 JSON 备份导出与导入往返', () => {
+  const sample = [
+    normalizeAccount({ issuer: 'GitHub', name: 'ada', secret: 'GEZD-GNBV-GY3T-QOJQ====', group: '工作', note: '主号' }),
+    normalizeAccount({ type: 'hotp', issuer: 'VPN', name: 'ops', secret: 'MZXW6YTBOI', counter: 4, digits: 8 }),
+  ]
+  const json = buildPlainBackupJson(sample)
+  const parsed = parseBackupText(json)
+  assert.equal(parsed.kind, 'accounts')
+  if (parsed.kind === 'accounts') {
+    assert.equal(parsed.accounts.length, 2)
+    assert.equal(parsed.accounts[0].secret, 'GEZDGNBVGY3TQOJQ')
+    assert.equal(parsed.accounts[0].group, '工作')
+    assert.equal(parsed.accounts[1].counter, 4)
+  }
+})
+
+await test('口令加密 JSON 备份导出与解密往返', async () => {
+  const sample = [normalizeAccount({ issuer: 'Cloudflare', name: 'admin', secret: RFC_SECRET })]
+  const json = await buildEncryptedBackupJson(sample, 'StrongPass123!')
+  assert.ok(!json.includes(RFC_SECRET), '加密导出文件中绝不能出现明文密钥')
+  const parsed = parseBackupText(json)
+  assert.equal(parsed.kind, 'encrypted')
+  if (parsed.kind === 'encrypted') {
+    await assert.rejects(() => decryptBackup(parsed.vault, 'wrong-password'), WrongPasswordError)
+    const back = await decryptBackup(parsed.vault, 'StrongPass123!')
+    assert.equal(back.length, 1)
+    assert.equal(back[0].issuer, 'Cloudflare')
+    assert.equal(back[0].secret, RFC_SECRET)
+  }
+})
+
+await test('otpauth 文本清单导出与导入（含注释/空行/无效行容错）', () => {
+  const sample = [
+    normalizeAccount({ issuer: 'A', name: 'a@x.com', secret: 'GEZDGNBVGY3TQOJQ', period: 60 }),
+    normalizeAccount({ type: 'hotp', issuer: 'B', name: 'b@x.com', secret: 'MZXW6YTBOI', counter: 3, algorithm: 'SHA256' }),
+  ]
+  const lines = `# 注释行\n\n${buildOtpAuthLines(sample)}\nnot-a-valid-line`
+  const parsed = parseBackupText(lines)
+  assert.equal(parsed.kind, 'accounts')
+  if (parsed.kind === 'accounts') {
+    assert.equal(parsed.accounts.length, 2)
+    assert.equal(parsed.skipped, 1)
+    assert.equal(parsed.accounts[0].period, 60)
+    assert.equal(parsed.accounts[1].algorithm, 'SHA256')
+    assert.equal(parsed.accounts[1].counter, 3)
+  }
+  assert.equal(parseBackupText('   ').kind, 'invalid')
+  assert.equal(cleanSecret(' gezd-gnbv==== '), 'GEZDGNBV')
 })
 
 /* ----------------------------------------------------------------- vault */

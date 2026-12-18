@@ -1,4 +1,4 @@
-import { base32Encode } from './base32'
+import { base32Decode, base32Encode } from './base32'
 import type { Account, Algorithm } from './types'
 
 /**
@@ -223,4 +223,118 @@ export function migrationToAccounts(payload: MigrationPayload): MigrationResult 
 /** 一步到位：链接 → 账户草稿 */
 export function parseMigrationUri(uri: string): MigrationResult {
   return migrationToAccounts(decodeMigration(extractMigrationData(uri)))
+}
+
+/* ----------------------------------------------------------- 迁移二维码编码 */
+
+/** 单张 Google Authenticator 迁移二维码承载的默认账户上限（兼顾扫码密度与分批页数） */
+export const MAX_MIGRATION_BATCH = 10
+
+const ALGORITHM_TO_PROTO: Record<Algorithm, number> = { SHA1: 1, SHA256: 2, SHA512: 3 }
+const textEncoder = new TextEncoder()
+
+function writeVarint(out: number[], value: number): void {
+  let n = Math.max(0, Math.floor(value))
+  while (n > 0x7f) {
+    out.push((n & 0x7f) | 0x80)
+    n = Math.floor(n / 128)
+  }
+  out.push(n)
+}
+
+function writeBytesField(out: number[], field: number, bytes: Uint8Array): void {
+  if (!bytes.length) return
+  writeVarint(out, (field << 3) | 2)
+  writeVarint(out, bytes.length)
+  for (let i = 0; i < bytes.length; i++) out.push(bytes[i])
+}
+
+function writeStringField(out: number[], field: number, value: string): void {
+  if (!value) return
+  writeBytesField(out, field, textEncoder.encode(value))
+}
+
+function writeVarintField(out: number[], field: number, value: number): void {
+  writeVarint(out, (field << 3) | 0)
+  writeVarint(out, value)
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  return btoa(binary)
+}
+
+function encodeSingleOtp(account: Pick<Account, 'type' | 'secret' | 'issuer' | 'name' | 'algorithm' | 'digits' | 'counter'>): Uint8Array {
+  const out: number[] = []
+  const secretBytes = base32Decode(account.secret)
+  writeBytesField(out, 1, secretBytes)
+  const labelName = account.name || account.issuer || 'Account'
+  writeStringField(out, 2, labelName)
+  if (account.issuer) writeStringField(out, 3, account.issuer)
+  writeVarintField(out, 4, ALGORITHM_TO_PROTO[account.algorithm] ?? 1)
+  writeVarintField(out, 5, account.digits === 8 ? 2 : 1)
+  writeVarintField(out, 6, account.type === 'hotp' ? 1 : 2)
+  if (account.type === 'hotp' && account.counter > 0) {
+    writeVarintField(out, 7, account.counter)
+  }
+  return Uint8Array.from(out)
+}
+
+/** 编码单批 MigrationPayload 为标准 base64 */
+export function encodeMigrationPayload(
+  accounts: Array<Pick<Account, 'type' | 'secret' | 'issuer' | 'name' | 'algorithm' | 'digits' | 'counter'>>,
+  options: { batchSize?: number; batchIndex?: number; batchId?: number } = {},
+): string {
+  const out: number[] = []
+  for (const account of accounts) {
+    writeBytesField(out, 1, encodeSingleOtp(account))
+  }
+  writeVarintField(out, 2, 1) // version = 1
+  writeVarintField(out, 3, options.batchSize ?? 1)
+  writeVarintField(out, 4, options.batchIndex ?? 0)
+  writeVarintField(out, 5, options.batchId ?? 1)
+  return bytesToBase64(Uint8Array.from(out))
+}
+
+export interface MigrationExportBatch {
+  uri: string
+  batchIndex: number
+  batchSize: number
+  accounts: Account[]
+}
+
+export interface MigrationExportResult {
+  batches: MigrationExportBatch[]
+  /** Google Authenticator 迁移协议不含 period 字段：非 30s 周期的 TOTP 需提示用户 */
+  customPeriodAccounts: Account[]
+}
+
+/**
+ * 将选中的账户列表拆批编码为一组 `otpauth-migration://offline?data=...` 链接，
+ * 可直接生成二维码供 Google Authenticator / 2FAS / Aegis / Chassis 扫码导入。
+ */
+export function encodeMigrationUris(accounts: Account[], maxPerBatch = MAX_MIGRATION_BATCH): MigrationExportResult {
+  const perBatch = Math.max(1, Math.min(20, Math.floor(maxPerBatch)))
+  const customPeriodAccounts = accounts.filter((a) => a.type === 'totp' && a.period !== 30)
+  if (!accounts.length) return { batches: [], customPeriodAccounts }
+
+  const batchSize = Math.ceil(accounts.length / perBatch)
+  // 31 位正整数 batchId，避免 Protobuf int32 负数补码差异
+  const rand = new Uint32Array(1)
+  crypto.getRandomValues(rand)
+  const batchId = (rand[0] & 0x7fff_ffff) || 1
+
+  const batches: MigrationExportBatch[] = []
+  for (let i = 0; i < batchSize; i++) {
+    const slice = accounts.slice(i * perBatch, (i + 1) * perBatch)
+    const data = encodeMigrationPayload(slice, { batchSize, batchIndex: i, batchId })
+    batches.push({
+      uri: `otpauth-migration://offline?data=${encodeURIComponent(data)}`,
+      batchIndex: i,
+      batchSize,
+      accounts: slice,
+    })
+  }
+  return { batches, customPeriodAccounts }
 }

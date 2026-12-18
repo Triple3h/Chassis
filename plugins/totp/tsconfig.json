@@ -11,6 +11,9 @@
       ],
       "zxing-wasm/reader": [
         "./node_modules/zxing-wasm/dist/es/reader/index.d.ts"
+      ],
+      "zxing-wasm/writer": [
+        "./node_modules/zxing-wasm/dist/es/writer/index.d.ts"
       ]
     }
   },
