@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chassis — 跨平台插件化桌面启动台</title>
+    <meta
+      name="description"
+      content="Chassis 是一款采用零能力内核设计的跨平台插件化桌面启动台，全局热键唤出，输入即搜，19 个出厂 Rust / Vue 插件，原生支持 macOS 11+ 与 Windows 10+，运行时零 Node 依赖。"
+    />
+    <meta name="theme-color" content="#0b0c10" />
+    <meta property="og:title" content="Chassis — 跨平台插件化桌面启动台" />
+    <meta
+      property="og:description"
+      content="全局热键秒级唤出、零能力 Rust 内核、能力即权限裁剪、19 个出厂插件，支持 macOS 与 Windows。"
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <link rel="apple-touch-icon" href="./assets/icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script>
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('chassis-site-theme')
+          var theme =
+            saved === 'light' || saved === 'dark'
+              ? saved
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark'
+          document.documentElement.setAttribute('data-theme', theme)
+        } catch (_) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div class="ambient-canvas" aria-hidden="true">
+      <div class="ambient-orb ambient-orb-primary"></div>
+      <div class="ambient-orb ambient-orb-secondary"></div>
+      <div class="ambient-grid"></div>
+    </div>
+
+    <header class="topbar" role="banner">
+      <div class="container topbar-inner">
+        <a class="brand" href="#top" aria-label="Chassis Home">
+          <img class="brand-icon" src="./assets/icon.svg" alt="" width="30" height="30" />
+          <span class="brand-name">Chassis</span>
+          <span class="version-pill" id="nav-version">v0.1.25</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#features" data-i18n="nav.features">特性</a>
+          <a href="#plugins" data-i18n="nav.plugins">插件生态</a>
+          <a href="#architecture" data-i18n="nav.architecture">架构与安全</a>
+          <a href="#download" data-i18n="nav.download">下载</a>
+        </nav>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="lang-toggle"
+            aria-label="Switch language"
+            title="切换语言 / Switch Language"
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="theme-toggle"
+            aria-label="Toggle theme"
+            title="切换亮色 / 暗色主题"
+          >
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <a
+            class="gh-btn"
+            href="https://github.com/Triple3h/Chassis"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.98 10.98 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-copy">
+            <a class="hero-eyebrow" href="#download">
+              <span class="dot-status" aria-hidden="true"></span>
+              <span data-i18n="hero.badge">macOS 11+ · Windows 10+ · 运行时零 Node · MIT 开源</span>
+              <span class="eyebrow-arrow" aria-hidden="true">→</span>
+            </a>
+
+            <h1 class="hero-title" data-i18n="hero.title">极简底座，插件即一切</h1>
+
+            <p class="hero-subtitle" data-i18n="hero.subtitle">
+              全局热键秒级唤出，输入即搜。壳、内核与逻辑层插件全部由 Rust 原生编译，出厂即带 19 个可禁用可卸载的独立插件；内核零具体能力，权限装配期裁剪，数据全落本机。
+            </p>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-glow" id="hero-primary-download" href="#download">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span data-i18n="hero.downloadCta">下载最新版</span>
+                <span class="btn-meta" id="hero-os-label">macOS / Windows</span>
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/Triple3h/Chassis"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span data-i18n="hero.githubCta">浏览源码仓库</span>
+              </a>
+            </div>
+
+            <div class="hero-shortcut-hint">
+              <span data-i18n="hero.hotkeyLabel">默认唤出热键</span>
+              <span class="hotkey-pair"><kbd>⌥</kbd><kbd>Space</kbd> <span class="muted">macOS</span></span>
+              <span class="sep" aria-hidden="true">·</span>
+              <span class="hotkey-pair"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd> <span class="muted">Windows</span></span>
+            </div>
+          </div>
+
+          <!-- Flagship Interactive Stage -->
+          <div class="showcase-shell">
+            <div class="showcase-tabs" role="tablist" aria-label="预览模式">
+              <button
+                type="button"
+                class="segmented-btn is-active"
+                role="tab"
+                aria-selected="true"
+                data-showcase-tab="interactive"
+                data-i18n="showcase.tabInteractive"
+              >
+                交互式启动台
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                role="tab"
+                aria-selected="false"
+                data-showcase-tab="collapsed"
+                data-i18n="showcase.tabCollapsed"
+              >
+                折叠单行唤出态
+              </button>
+              <button
+                type="button"
+                class="segmented-btn"
+                role="tab"
+                aria-selected="false"
+                data-showcase-tab="screenshots"
+                data-i18n="showcase.tabScreenshots"
+              >
+                实机插件界面
+              </button>
+            </div>
+
+            <!-- Panel 1: Expanded Interactive Launcher -->
+            <div class="showcase-panel" id="panel-interactive">
+              <div class="wallpaper-stage">
+                <div class="stage-menubar" aria-hidden="true">
+                  <div class="menubar-left">
+                    <span class="menubar-dot"></span>
+                    <span>Chassis</span>
+                    <span class="menubar-muted">Finder · Workspace</span>
+                  </div>
+                  <div class="menubar-right">
+                    <span>⌥ Space</span>
+                    <span>100%</span>
+                  </div>
+                </div>
+
+                <div class="chassis-window" aria-label="Chassis 启动台交互演示">
+                  <div class="launcher-searchbar">
+                    <img class="search-brand-mini" src="./assets/icon.svg" alt="" width="22" height="22" />
+                    <input
+                      id="demo-search-input"
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder="输入应用名、拼音首字母、算式（如 24 * 60）或插件关键词…"
+                      data-i18n-placeholder="demo.placeholder"
+                      aria-label="试着输入搜索词或算式"
+                    />
+                    <button type="button" class="demo-clear-btn" id="demo-clear-btn" hidden aria-label="清空">✕</button>
+                    <span class="search-mode-pill" id="demo-mode-pill">Ready</span>
+                  </div>
+
+                  <div class="demo-quick-chips" aria-label="快捷示例输入">
+                    <span class="chips-label" data-i18n="demo.tryLabel">体验输入：</span>
+                    <button type="button" class="chip is-active" data-query="">首页</button>
+                    <button type="button" class="chip" data-query="24 * 60">24 * 60</button>
+                    <button type="button" class="chip" data-query="fy">fy（拼音）</button>
+                    <button type="button" class="chip" data-query="json">json</button>
+                    <button type="button" class="chip" data-query="totp">totp</button>
+                    <button type="button" class="chip" data-query="hosts">hosts</button>
+                  </div>
+
+                  <div class="launcher-body" id="demo-results"></div>
+
+                  <div class="launcher-footer">
+                    <div class="footer-left" id="demo-footer-status">已固定 · 19 个出厂插件就绪</div>
+                    <div class="footer-hints">
+                      <span><kbd>↑↓←→</kbd> <span data-i18n="demo.hintNav">导航</span></span>
+                      <span><kbd>Enter</kbd> <span data-i18n="demo.hintRun">打开</span></span>
+                      <span><kbd>⌘K</kbd> <span data-i18n="demo.hintMenu">动作</span></span>
+                      <span><kbd>Esc</kbd> <span data-i18n="demo.hintEsc">收起</span></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2: Collapsed Pill & Quick Reveal -->
+            <div class="showcase-panel" id="panel-collapsed" hidden>
+              <div class="wallpaper-stage wallpaper-stage-collapsed">
+                <div class="collapsed-preview-stack">
+                  <div class="collapsed-pill-wrap">
+                    <div class="collapsed-pill">
+                      <img src="./assets/icon.svg" alt="" width="24" height="24" />
+                      <span class="collapsed-prompt" data-i18n="collapsed.prompt">搜索应用、文件、网址或输入算式…</span>
+                      <span class="collapsed-hotkey"><kbd>⌘↓</kbd></span>
+                    </div>
+                    <div class="collapsed-reveal-row" aria-label="快捷揭示圆钮">
+                      <div class="reveal-orb" title="聚合翻译">
+                        <span class="reveal-icon" data-icon="translate"></span>
+                        <span data-i18n="collapsed.r1">翻译</span>
+                      </div>
+                      <div class="reveal-orb" title="计算稿纸">
+                        <span class="reveal-icon" data-icon="calc-pad"></span>
+                        <span data-i18n="collapsed.r2">计算</span>
+                      </div>
+                      <div class="reveal-orb" title="TOTP 验证码">
+                        <span class="reveal-icon" data-icon="totp"></span>
+                        <span data-i18n="collapsed.r3">验证码</span>
+                      </div>
+                      <div class="reveal-orb" title="JSON 工具">
+                        <span class="reveal-icon" data-icon="json-tools"></span>
+                        <span data-i18n="collapsed.r4">JSON</span>
+                      </div>
+                      <div class="reveal-orb" title="录屏助手">
+                        <span class="reveal-icon" data-icon="screen-recorder"></span>
+                        <span data-i18n="collapsed.r5">录屏</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="collapsed-caption" data-i18n="collapsed.caption">
+                    每次唤出默认保持极简折叠态居中于鼠标所在屏，不遮挡桌面视线；空闲 320ms 轻柔揭示常用快捷圆钮，输入即无缝展开。
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3: Real Screenshots -->
+            <div class="showcase-panel" id="panel-screenshots" hidden>
+              <div class="shots-layout">
+                <div class="shots-sidebar" id="shots-tabs" role="tablist" aria-label="真实界面截图"></div>
+                <div class="shots-stage">
+                  <div class="shot-window-chrome">
+                    <div class="shot-chrome-dots" aria-hidden="true">
+                      <span></span><span></span><span></span>
+                    </div>
+                    <span class="shot-chrome-title" id="shot-chrome-title">calc-pad · Chassis</span>
+                    <span class="shot-chrome-theme" id="shot-chrome-theme">Dark Surface</span>
+                  </div>
+                  <div class="shot-frame">
+                    <img id="shot-preview-img" src="./assets/shots/dark-calc-pad-main-after.png" alt="Chassis 插件实机截图" loading="lazy" />
+                  </div>
+                  <div class="shot-caption">
+                    <span id="shot-caption-title" class="shot-title">计算稿纸（calc-pad）</span>
+                    <span id="shot-caption-desc" class="shot-desc">多行变量续算与实时求值，与搜索框算式直出无缝衔接。</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Architectural Spec Strip -->
+      <section class="metrics-strip" aria-label="核心规格参数">
+        <div class="container">
+          <div class="metrics-grid">
+            <div class="metric-item" data-reveal>
+              <div class="metric-value">0 <span class="metric-unit">Node</span></div>
+              <div class="metric-label" data-i18n="metrics.m1">运行时零 Node 依赖，全 Rust 原生链路</div>
+            </div>
+            <div class="metric-item" data-reveal>
+              <div class="metric-value">19 <span class="metric-unit" data-i18n="metrics.u2">款</span></div>
+              <div class="metric-label" data-i18n="metrics.m2">出厂预装独立插件，全部可禁用 / 卸载</div>
+            </div>
+            <div class="metric-item" data-reveal>
+              <div class="metric-value">4 <span class="metric-unit" data-i18n="metrics.u3">层</span></div>
+              <div class="metric-label" data-i18n="metrics.m3">壳 · 内核 · UI · 沙箱彻底解耦隔离</div>
+            </div>
+            <div class="metric-item" data-reveal>
+              <div class="metric-value">3 <span class="metric-unit" data-i18n="metrics.u4">通道</span></div>
+              <div class="metric-label" data-i18n="metrics.m4">应用 / 内核 / 插件独立校验热更新</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bento Grid Features -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker" data-i18n="features.kicker">核心理念与工程质感</p>
+            <h2 class="section-title" data-i18n="features.title">快在响应，克制在边界</h2>
+            <p class="section-desc" data-i18n="features.desc">
+              不只是把桌面搜索框做漂亮——Chassis 从进程拓扑到权限模型都在为「轻量、可审计、可扩展」服务。
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <!-- Bento 1 (Wide): Zero-capability & Capability Trimming -->
+            <article class="bento-card bento-wide spotlight-card" data-reveal>
+              <div class="bento-copy">
+                <div class="card-badge">01 · CAPABILITY AS PERMISSION</div>
+                <h3 data-i18n="features.p1Title">底座零能力，权限在装配期直接裁剪</h3>
+                <p data-i18n="features.p1Desc">
+                  Rust 内核只负责插件运行时、总线调度与跨进程审计。插件未在清单声明的 capability 在装配期直接被裁剪——在沙箱里表现为「方法不存在」，而非运行时才报错拦截。
+                </p>
+              </div>
+              <div class="bento-visual manifest-sim" aria-hidden="true">
+                <div class="manifest-head">
+                  <span>package.json → capabilities</span>
+                  <span class="sim-pill-ok">Assembly Verified</span>
+                </div>
+                <div class="manifest-rows">
+                  <div class="manifest-row is-allowed">
+                    <code>storage</code>
+                    <span class="row-status ok" data-i18n="sim.mounted">已挂载 · 仅限 dataPath</span>
+                  </div>
+                  <div class="manifest-row is-allowed">
+                    <code>clipboard.write</code>
+                    <span class="row-status ok" data-i18n="sim.audited">已挂载 · 过审计入口</span>
+                  </div>
+                  <div class="manifest-row is-stripped">
+                    <code>screenshot / exec.spawn</code>
+                    <span class="row-status blocked" data-i18n="sim.stripped">未声明 · 装配期已裁剪</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Bento 2: Zero-Node Runtime -->
+            <article class="bento-card spotlight-card" data-reveal>
+              <div class="card-badge">02 · ZERO-NODE RUNTIME</div>
+              <h3 data-i18n="features.p3Title">纯正 Rust 原生编译</h3>
+              <p data-i18n="features.p3Desc">
+                Tauri 2 壳、Rust 内核与所有逻辑层子进程均编译为独立原生可执行文件，Windows 静态链接 CRT，彻底告别常驻 Node 进程。
+              </p>
+              <div class="stack-badges" aria-hidden="true">
+                <span>Tauri 2</span>
+                <span>Rust stable</span>
+                <span>Vue 3</span>
+                <span>Swift Engine</span>
+              </div>
+            </article>
+
+            <!-- Bento 3: Pinyin & Auto Selection -->
+            <article class="bento-card spotlight-card" data-reveal>
+              <div class="card-badge">03 · INSTANT CONTEXT</div>
+              <h3 data-i18n="features.h1Title">全拼模糊与自动选区带入</h3>
+              <p data-i18n="features.h1Desc">
+                支持全拼、首字母与多音字直搜，并支持算式直出与 Calc Pad 续算；唤出时自动捕获前台选中文本，翻译与编解码一步直达。
+              </p>
+              <div class="selection-flow" aria-hidden="true">
+                <span class="flow-chip">"kubernetes"</span>
+                <span class="flow-arrow">→</span>
+                <span class="flow-chip accent">⌥ Space</span>
+                <span class="flow-arrow">→</span>
+                <span class="flow-chip">Translate</span>
+              </div>
+            </article>
+
+            <!-- Bento 4: Keyboard-First & Detached Windows -->
+            <article class="bento-card spotlight-card" data-reveal>
+              <div class="card-badge">04 · KEYBOARD WORKFLOW</div>
+              <h3 data-i18n="features.h3Title">全键盘网格与独立原生窗口</h3>
+              <p data-i18n="features.h3Desc">
+                7 列图标网格跨分区方向导航，⌘K 动作菜单、⌘I 二级详情与 Esc 分步退出；任意插件页可拆出为独立原生窗口并记住尺寸。
+              </p>
+              <div class="kbd-matrix" aria-hidden="true">
+                <span><kbd>⌘K</kbd> 动作</span>
+                <span><kbd>⌘I</kbd> 详情</span>
+                <span><kbd>⇧↵</kbd> 续算</span>
+                <span><kbd>Esc</kbd> 分步退</span>
+              </div>
+            </article>
+
+            <!-- Bento 5 (Wide): 3-Channel Hot Update -->
+            <article class="bento-card bento-wide spotlight-card" data-reveal>
+              <div class="bento-copy">
+                <div class="card-badge">05 · 3-CHANNEL HOT UPDATE</div>
+                <h3 data-i18n="features.h4Title">应用 · 内核 · 插件三通道独立热更新</h3>
+                <p data-i18n="features.h4Desc">
+                  改一行插件不必重装整包。应用、内核与 19 个插件各自独立版本演进，优先读取 npmmirror ed25519 签名索引并自动回落 GitHub 直链，sha256 校验、失败自动回滚。
+                </p>
+              </div>
+              <div class="bento-visual channels-sim" aria-hidden="true">
+                <div class="channel-row">
+                  <span class="ch-name">app-latest</span>
+                  <span class="ch-bar"><span></span></span>
+                  <span class="ch-meta">Shell + TCC Identity</span>
+                </div>
+                <div class="channel-row">
+                  <span class="ch-name">kernel-latest</span>
+                  <span class="ch-bar"><span></span></span>
+                  <span class="ch-meta">Hot-Swap · No Restart</span>
+                </div>
+                <div class="channel-row">
+                  <span class="ch-name">plugins-latest</span>
+                  <span class="ch-bar"><span></span></span>
+                  <span class="ch-meta">sha256 · Per-Plugin</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 19 Built-in Plugins -->
+      <section class="section section-alt" id="plugins">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker" data-i18n="plugins.kicker">出厂预装 · 全部可禁用 / 卸载</p>
+            <h2 class="section-title" data-i18n="plugins.title">19 个开箱即用的出厂插件</h2>
+            <p class="section-desc" data-i18n="plugins.desc">
+              出厂自带不等于硬编码进内核。除管理面插件外，每一个都与第三方插件走同一套清单与沙箱规范，按需留用。
+            </p>
+          </div>
+
+          <div class="plugin-filters" id="plugin-filters" role="tablist" aria-label="插件分类"></div>
+          <div class="plugins-grid" id="plugins-grid"></div>
+        </div>
+      </section>
+
+      <!-- Interactive Architecture & Security -->
+      <section class="section" id="architecture">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker" data-i18n="arch.kicker">四层隔离拓扑</p>
+            <h2 class="section-title" data-i18n="arch.title">把系统原语、内核调度与插件彻底拆开</h2>
+          </div>
+
+          <div class="arch-interactive" data-reveal>
+            <div class="arch-diagram" id="arch-layers" role="tablist" aria-label="Chassis 四层架构图"></div>
+            <div class="arch-inspector card" id="arch-inspector" aria-live="polite"></div>
+          </div>
+
+          <div class="ext-callout" data-reveal>
+            <div>
+              <h3 data-i18n="arch.sdkTitle">想自己写一个插件？</h3>
+              <p data-i18n="arch.sdkDesc">
+                仓库自带 <code>pnpm create:plugin</code> 脚手架、<code>@launcher/api</code> 前端 SDK、<code>@launcher/ui</code> 组件库与 Rust <code>launcher-plugin-sdk</code>，还有 <code>pnpm spec-check</code> 静态规范守卫。
+              </p>
+            </div>
+            <div class="ext-links">
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/Triple3h/Chassis/blob/main/docs/plugin-dev-guide.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="arch.devGuide"
+              >
+                插件开发手册
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/Triple3h/Chassis/blob/main/docs/plugin-spec.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="arch.specDoc"
+              >
+                插件规范契约
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download & First Run -->
+      <section class="section section-alt" id="download">
+        <div class="container">
+          <div class="section-head" data-reveal>
+            <p class="section-kicker" data-i18n="dl.kicker">原生构建 · 开箱即用</p>
+            <h2 class="section-title" data-i18n="dl.title">下载 Chassis</h2>
+            <p class="section-desc" id="release-meta-text" data-i18n="dl.metaLoading">
+              正在从 GitHub Releases 获取最新版本信息…
+            </p>
+          </div>
+
+          <div class="download-grid" data-reveal>
+            <article class="card download-card spotlight-card" id="card-macos">
+              <div class="dl-head">
+                <div>
+                  <div class="dl-platform">macOS</div>
+                  <div class="dl-req" data-i18n="dl.macReq">macOS 11+ · Apple Silicon (arm64)</div>
+                </div>
+                <span class="dl-tag" id="mac-badge">Chassis-macos-arm64.zip</span>
+              </div>
+              <p class="dl-body" data-i18n="dl.macDesc">
+                原生 Tauri 2 + Rust 构建。解压后将 <code>Chassis.app</code> 拖入「应用程序」即可使用；后续支持内置三通道自更新。
+              </p>
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  id="dl-mac-link"
+                  href="https://github.com/Triple3h/Chassis/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span data-i18n="dl.macBtn">下载 macOS 版</span>
+                </a>
+                <span class="dl-size" id="dl-mac-size"></span>
+              </div>
+            </article>
+
+            <article class="card download-card spotlight-card" id="card-windows">
+              <div class="dl-head">
+                <div>
+                  <div class="dl-platform">Windows</div>
+                  <div class="dl-req" data-i18n="dl.winReq">Windows 10 / 11 · x64 绿色便携版</div>
+                </div>
+                <span class="dl-tag" id="win-badge">Chassis-win-x64.zip</span>
+              </div>
+              <p class="dl-body" data-i18n="dl.winDesc">
+                静态链接 CRT，零运行时依赖，解压即可运行 <code>Chassis.exe</code>（Windows 10 若缺 WebView2 启动时会自动引导安装）。
+              </p>
+              <div class="dl-actions">
+                <a
+                  class="btn btn-primary"
+                  id="dl-win-link"
+                  href="https://github.com/Triple3h/Chassis/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span data-i18n="dl.winBtn">下载 Windows 版</span>
+                </a>
+                <span class="dl-size" id="dl-win-size"></span>
+              </div>
+            </article>
+          </div>
+
+          <div class="card first-run-card" data-reveal>
+            <div class="first-run-head">
+              <h3 data-i18n="dl.guideTitle">首次运行与系统权限提示</h3>
+              <a
+                class="text-link"
+                href="https://github.com/Triple3h/Chassis/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="dl.allReleases"
+              >
+                查看全部历史版本 →
+              </a>
+            </div>
+            <div class="first-run-cols">
+              <div>
+                <h4 data-i18n="dl.macGuideTitle">macOS 未公证隔离提示</h4>
+                <p data-i18n="dl.macGuideDesc">
+                  当前 Release 产物未做 Apple 公证，首次打开请<strong>右键点击 Chassis.app → 打开</strong>，或在终端执行以下命令移除隔离属性：
+                </p>
+                <div class="code-copy-box">
+                  <code id="quarantine-cmd">xattr -dr com.apple.quarantine Chassis.app</code>
+                  <button type="button" class="copy-btn" data-copy-target="quarantine-cmd" data-i18n="common.copy">复制</button>
+                </div>
+                <p class="muted-note" data-i18n="dl.macPermNote">
+                  辅助功能（读取选中文本）与屏幕录制（TOTP 扫码 / 录屏）仅在用到对应功能时按需授权；host-manager 支持在顶栏一键开启免授权写入。
+                </p>
+              </div>
+              <div>
+                <h4 data-i18n="dl.winGuideTitle">Windows SmartScreen 与源码构建</h4>
+                <p data-i18n="dl.winGuideDesc">
+                  绿色版未附带商业代码签名证书，首次运行若出现 Windows SmartScreen 拦截，点击「<strong>更多信息 → 仍要运行</strong>」即可放行。
+                </p>
+                <div class="code-copy-box">
+                  <code id="build-cmd">git clone https://github.com/Triple3h/Chassis.git &amp;&amp; cd Chassis &amp;&amp; pnpm install &amp;&amp; pnpm app:local</code>
+                  <button type="button" class="copy-btn" data-copy-target="build-cmd" data-i18n="common.copy">复制</button>
+                </div>
+                <p class="muted-note" data-i18n="dl.winPermNote">
+                  也欢迎从源码本地打包（需 Rust stable、Node.js ≥ 22、pnpm 10），详见仓库 README 与 permissions 文档。
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-left-col">
+          <div class="footer-brand">
+            <img src="./assets/icon.svg" alt="" width="22" height="22" />
+            <span>Chassis</span>
+            <span class="muted">· MIT License</span>
+          </div>
+          <p class="footer-note" data-i18n="footer.note">
+            跨平台插件化启动台 · 数据全落本机 · Hosted on GitHub Pages
+          </p>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Triple3h/Chassis" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Triple3h/Chassis/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/Triple3h/Chassis/blob/main/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
+          <a href="https://github.com/Triple3h/Chassis/blob/main/docs/permissions.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.permissions">权限说明</a>
+          <a href="https://github.com/Triple3h/Chassis/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        </div>
+      </div>
+    </footer>
+
+    <div class="toast" id="site-toast" role="status" aria-live="polite" hidden></div>
+    <script src="./app.js" type="module"></script>
+  </body>
+</html>
