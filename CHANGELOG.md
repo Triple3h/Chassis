@@ -2,6 +2,17 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.26] - 2026-12-18
+
+### Added
+
+- **base64-tools**: 新增 Base64 工具出厂插件
+
+### Fixed
+
+- **shell,ui**: 支持插件页本地摄像头权限并完善 Windows 文件与拖拽兼容
+- **shell**: 窗口按屏幕工作区自适应大小并默认居中
+
 ## [0.1.25] - 2026-12-17
 
 ### Added
