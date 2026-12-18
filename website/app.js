@@ -106,9 +106,10 @@ const I18N = {
     'dl.macReq': 'macOS 11+ · Apple Silicon (arm64)',
     'dl.macDesc': '原生 Tauri 2 + Rust 构建。解压后将 Chassis.app 拖入「应用程序」即可使用；后续支持内置三通道自更新。',
     'dl.macBtn': '下载 macOS 版',
-    'dl.winReq': 'Windows 10 / 11 · x64 绿色便携版',
-    'dl.winDesc': '静态链接 CRT，零运行时依赖，解压即可运行 Chassis.exe（Windows 10 若缺 WebView2 启动时会自动引导安装）。',
-    'dl.winBtn': '下载 Windows 版',
+    'dl.winReq': 'Windows 10 / 11 · x64 安装版 / 绿色版',
+    'dl.winDesc': '安装版运行即可，已装旧版本会自动覆盖更新、数据保留；绿色版解压即用（覆盖旧版请先退出并整体替换 resources）。静态链接 CRT，零运行时依赖（Windows 10 若缺 WebView2 启动时会自动引导安装）。',
+    'dl.winBtn': '下载安装版（.exe）',
+    'dl.winZipBtn': '下载绿色版（.zip）',
     'dl.guideTitle': '首次运行与系统权限提示',
     'dl.allReleases': '查看全部历史版本 →',
     'dl.macGuideTitle': 'macOS 未公证隔离提示',
@@ -199,9 +200,10 @@ const I18N = {
     'dl.macReq': 'macOS 11+ · Apple Silicon (arm64)',
     'dl.macDesc': 'Native Tauri 2 + Rust build. Unzip and drag Chassis.app into Applications; supports 3-channel self-updates.',
     'dl.macBtn': 'Download for macOS',
-    'dl.winReq': 'Windows 10 / 11 · x64 Portable Zip',
-    'dl.winDesc': 'Statically linked CRT with zero runtime dependencies. Unzip and launch Chassis.exe directly.',
-    'dl.winBtn': 'Download for Windows',
+    'dl.winReq': 'Windows 10 / 11 · x64 Installer / Portable',
+    'dl.winDesc': 'Run the installer to upgrade an existing install in place (user data kept), or unzip the portable build (quit the app and replace the whole folder incl. resources to upgrade). Statically linked CRT, zero runtime dependencies.',
+    'dl.winBtn': 'Download installer (.exe)',
+    'dl.winZipBtn': 'Download portable (.zip)',
     'dl.guideTitle': 'First Run & System Permissions',
     'dl.allReleases': 'View all releases →',
     'dl.macGuideTitle': 'macOS Gatekeeper Quarantine',
@@ -967,8 +969,9 @@ function extractReleaseInfo(releases) {
   const enriched = appReleases.map((rel) => {
     const assets = Array.isArray(rel.assets) ? rel.assets : []
     const macAsset = assets.find((a) => /macos.*\.zip$/i.test(a.name)) || null
-    const winAsset = assets.find((a) => /win.*\.zip$/i.test(a.name)) || null
-    const timestamps = [macAsset?.updated_at, winAsset?.updated_at, rel.published_at]
+    const winAsset = assets.find((a) => /win.*-setup\.exe$/i.test(a.name)) || null
+    const winZipAsset = assets.find((a) => /win(?!.*-setup).*\.zip$/i.test(a.name)) || null
+    const timestamps = [macAsset?.updated_at, winAsset?.updated_at, winZipAsset?.updated_at, rel.published_at]
       .filter(Boolean)
       .map((iso) => Date.parse(iso))
       .filter((ms) => Number.isFinite(ms))
@@ -976,12 +979,12 @@ function extractReleaseInfo(releases) {
     const updatedDate = latestMs > 0 ? new Date(latestMs).toISOString().slice(0, 10) : ''
 
     const tagMatch = String(rel.tag_name || '').match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)
-    const assetName = macAsset?.name || winAsset?.name || ''
+    const assetName = macAsset?.name || winAsset?.name || winZipAsset?.name || ''
     const assetMatch = assetName.match(/^Chassis-(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[0-9A-Za-z.]*)?)-(?:macos|win|linux)/i)
     const verRaw = tagMatch?.[1] || assetMatch?.[1] || ''
     const version = verRaw ? `v${verRaw}` : rel.tag_name || FALLBACK_VERSION
 
-    return { version, updatedDate, latestMs, macAsset, winAsset }
+    return { version, updatedDate, latestMs, macAsset, winAsset, winZipAsset }
   })
 
   enriched.sort((a, b) => b.latestMs - a.latestMs)
@@ -993,6 +996,7 @@ function applyReleaseUI(info, detected) {
   const metaText = document.getElementById('release-meta-text')
   const macLink = document.getElementById('dl-mac-link')
   const winLink = document.getElementById('dl-win-link')
+  const winZipLink = document.getElementById('dl-win-zip-link')
   const macSize = document.getElementById('dl-mac-size')
   const winSize = document.getElementById('dl-win-size')
   const macBadge = document.getElementById('mac-badge')
@@ -1009,10 +1013,11 @@ function applyReleaseUI(info, detected) {
     }
     if (macLink) macLink.href = `${RELEASES_PAGE}/tag/app-latest`
     if (winLink) winLink.href = `${RELEASES_PAGE}/tag/app-latest`
+    if (winZipLink) winZipLink.href = `${RELEASES_PAGE}/tag/app-latest`
     return
   }
 
-  const { version, updatedDate, macAsset, winAsset } = info
+  const { version, updatedDate, macAsset, winAsset, winZipAsset } = info
   if (navVersion) navVersion.textContent = version
   if (metaText) {
     metaText.textContent =
@@ -1031,6 +1036,7 @@ function applyReleaseUI(info, detected) {
     if (winBadge) winBadge.textContent = winAsset.name
     if (winSize) winSize.textContent = formatSize(winAsset.size)
   }
+  if (winZipAsset && winZipLink) winZipLink.href = winZipAsset.browser_download_url
 
   if (heroPrimary) {
     if (detected === 'macos' && macAsset) {

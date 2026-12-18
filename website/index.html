@@ -542,12 +542,12 @@
               <div class="dl-head">
                 <div>
                   <div class="dl-platform">Windows</div>
-                  <div class="dl-req" data-i18n="dl.winReq">Windows 10 / 11 · x64 绿色便携版</div>
+                  <div class="dl-req" data-i18n="dl.winReq">Windows 10 / 11 · x64 安装版 / 绿色版</div>
                 </div>
-                <span class="dl-tag" id="win-badge">Chassis-win-x64.zip</span>
+                <span class="dl-tag" id="win-badge">Chassis-win-x64-setup.exe</span>
               </div>
               <p class="dl-body" data-i18n="dl.winDesc">
-                静态链接 CRT，零运行时依赖，解压即可运行 <code>Chassis.exe</code>（Windows 10 若缺 WebView2 启动时会自动引导安装）。
+                安装版运行即可，已装旧版本会自动覆盖更新、数据保留；绿色版解压即用（覆盖旧版请先退出并整体替换 <code>resources</code>）。静态链接 CRT，零运行时依赖（Windows 10 若缺 WebView2 启动时会自动引导安装）。
               </p>
               <div class="dl-actions">
                 <a
@@ -557,7 +557,16 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <span data-i18n="dl.winBtn">下载 Windows 版</span>
+                  <span data-i18n="dl.winBtn">下载安装版（.exe）</span>
+                </a>
+                <a
+                  class="btn btn-secondary"
+                  id="dl-win-zip-link"
+                  href="https://github.com/Triple3h/Chassis/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span data-i18n="dl.winZipBtn">下载绿色版（.zip）</span>
                 </a>
                 <span class="dl-size" id="dl-win-size"></span>
               </div>
