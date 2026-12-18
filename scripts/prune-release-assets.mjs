@@ -95,7 +95,12 @@ function collectKeepNames(node, out = new Set()) {
 
 /** 远程资产里该删的：`.zip` 且不在保留集合里。 */
 function planPrune(keep, remoteNames) {
-  return remoteNames.filter((name) => name.endsWith('.zip') && !keep.has(name))
+  // 安装器 `<包名>-setup.exe` 不在索引里，跟随同名 zip 的去留
+  return remoteNames.filter((name) => {
+    if (name.endsWith('.zip')) return !keep.has(name)
+    if (name.endsWith('-setup.exe')) return !keep.has(name.replace(/-setup\.exe$/, '.zip'))
+    return false
+  })
 }
 
 function baseName(url) {

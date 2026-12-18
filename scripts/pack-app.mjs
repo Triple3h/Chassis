@@ -91,6 +91,11 @@ function packWindows() {
   fs.rmSync(zipPath, { force: true })
   fs.copyFileSync(source, zipPath)
   writeShard({ version, platform: 'windows', arch, file, zipPath })
+  // 安装器（给首次安装 / 手动覆盖更新）随 release 一起发；不进索引（自更新仍走 zip）
+  const setup = `${APP_NAME}-${version}-win-${arch}-setup.exe`
+  const setupSrc = path.join(repoRoot, 'dist-app', setup)
+  if (fs.existsSync(setupSrc)) fs.copyFileSync(setupSrc, path.join(releaseDir, setup))
+  else if (process.env.CI) fail(`找不到安装器 ${path.relative(repoRoot, setupSrc)}`)
 }
 
 /** 写分片（两个平台共用）：gen-app-registry.mjs 只认 `app-shard-*.json` */

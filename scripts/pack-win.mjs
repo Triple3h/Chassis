@@ -3,10 +3,9 @@
  * Windows 自用打包（绿色版目录 + zip，对齐 macOS 的 `app:local` 思路）：
  *   1. cargo build --release（壳；内核与插件由 build-all.mjs 编好）
  *   2. 组装 dist-app/Chassis-win/（Chassis.exe + resources/{kernel,ui,builtin-plugins}）
- *   3. 压成 dist-app/Chassis-<version>-win-<arch>.zip
- *
- * 为什么是绿色版而不是直接出 NSIS：自用优先「解压即用」；NSIS 安装器留给
- * `cargo tauri build --bundles nsis`（需要 tauri-cli）。
+ *   3. 压成 dist-app/Chassis-<version>-win-<arch>.zip（壳自更新通道用）
+ *   4. makensis 打 dist-app/Chassis-<version>-win-<arch>-setup.exe（对外分发主形态，
+ *      每用户安装、覆盖更新旧版本，见 scripts/installer.nsi；需要 NSIS）
  *
  * 资源布局与**壳的查找顺序**一一对应（`apps/shell/src/sidecar.rs::kernel_entry`）：
  *   <exe 目录>/resources/kernel/launcher-kernel.exe
@@ -118,11 +117,56 @@ const compress = spawnSync(
 )
 if (compress.status !== 0) fail('Compress-Archive 失败')
 
+// 4) 安装器（NSIS）：对外分发的主形态，覆盖安装旧版本；zip 保留给壳自更新通道
+const setupPath = path.join(repoRoot, 'dist-app', `${APP_NAME}-${version}-win-${arch}-setup.exe`)
+buildInstaller(setupPath)
+
 line('')
-line(`✓ 打包完成：${path.relative(repoRoot, zipPath)}`)
-line(`  使用：解压后双击 ${APP_NAME}.exe（首次会提示安装 WebView2，系统通常已自带）`)
+line(`✓ 打包完成：${path.relative(repoRoot, setupPath)}（安装器，覆盖更新旧版本；静默安装加 /S）`)
+line(`  自更新包：${path.relative(repoRoot, zipPath)}`)
+line(`  使用：运行安装器；或解压 zip 后双击 ${APP_NAME}.exe（首次会提示安装 WebView2，系统通常已自带）`)
 line(`  数据目录：%APPDATA%\\${APP_NAME}`)
 line('  权限：截取选中文本用 UI Automation（无需授权）；hosts 写入走 UAC 授权框')
+
+function findMakensis() {
+  const candidates = [
+    ...String(process.env.PATH ?? '').split(path.delimiter).map((dir) => path.join(dir, 'makensis.exe')),
+    ...['ProgramFiles(x86)', 'ProgramFiles'].map((key) =>
+      path.join(process.env[key] ?? '', 'NSIS', 'makensis.exe'),
+    ),
+  ]
+  return candidates.find((file) => file && fs.existsSync(file)) ?? null
+}
+
+function buildInstaller(outFile) {
+  const makensis = findMakensis()
+  if (!makensis) {
+    // CI 必须产出安装器；本地缺 NSIS 只提示（choco install nsis）
+    if (process.env.CI) fail('找不到 makensis（NSIS）：CI 上先 choco install nsis -y')
+    line('! 未找到 NSIS（makensis），跳过安装器；安装后重跑：choco install nsis -y')
+    return
+  }
+  const [core] = version.split('-')
+  const quad = `${core}.0`.split('.').slice(0, 4).join('.')
+  fs.rmSync(outFile, { force: true })
+  const iconFile = path.join(outDir, 'icon.ico')
+  run(
+    makensis,
+    [
+      '/V2',
+      `/DVERSION=${version}`,
+      `/DVERSION_QUAD=${quad}`,
+      `/DARCH=${arch}`,
+      `/DSRC_DIR=${outDir}`,
+      `/DOUT_FILE=${outFile}`,
+      `/DICON_FILE=${iconFile}`,
+      path.join(repoRoot, 'scripts', 'installer.nsi'),
+    ],
+    repoRoot,
+  )
+  if (!fs.existsSync(outFile)) fail('makensis 未产出安装器')
+  line(`✓ 安装器：${path.relative(repoRoot, outFile)}`)
+}
 
 /**
  * 壳版本：**唯一维护点是根 `version.json`**（根 `package.json` 的 version 是内部包版本、不发布、会漂移 ——

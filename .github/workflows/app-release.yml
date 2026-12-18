@@ -121,6 +121,7 @@ jobs:
         run: node scripts/version.mjs check
 
       - run: pnpm install --frozen-lockfile
+      - run: choco install nsis -y --no-progress
       - run: node scripts/pack-win.mjs
       # 只搬运 pack-win 的 zip 并写分片（压缩逻辑不重复第二份）
       - run: node scripts/pack-app.mjs --platform windows
@@ -179,6 +180,7 @@ jobs:
             - `app-registry.json`：索引（schema 1，含各平台产物的 sha256 与最低壳自更新机制版本）
             - `Chassis-<版本>-macos-<架构>.zip`：完整 `.app`（解压结构 = `Chassis.app/Contents/…`）
             - `Chassis-<版本>-win-<架构>.zip`：Windows 绿色版（解压结构 = `Chassis.exe` + `resources/`）
+            - `Chassis-<版本>-win-<架构>-setup.exe`：Windows 安装器（每用户安装，覆盖更新旧版本；静默安装加 `/S`）
 
             安装由 `internal-store` 的「更新应用」发起：下载 → sha256 校验 → 解压 →
             `pluginAction('applyShellUpdate')` → 壳校验候选包（`--hot-probe`）→ 备份 → 独立 helper 替换 →

@@ -43,13 +43,18 @@ jobs:
 
       # 构建 + 组装绿色版 + 压 zip 全在 pack-win 里（build-all → 资源就位 → cargo build 壳 → 打包）。
       # 之前分两步且给 --skip-build，壳从未被编过 ⇒ 「找不到壳产物」失败（首次 CI 抓到）。
-      - name: package（构建 + 绿色版 zip）
+      - name: 安装 NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: package（构建 + 绿色版 zip + 安装器）
         run: node scripts/pack-win.mjs
 
       - uses: actions/upload-artifact@v4
         with:
           name: Chassis-win
-          path: dist-app/*.zip
+          path: |
+            dist-app/*.zip
+            dist-app/*-setup.exe
           if-no-files-found: error
 
       # TODO（M6 收尾）：把 TS 侧测试（pnpm test，harness spawn 真内核二进制）也搬到 Windows 上；
