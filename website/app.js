@@ -1,7 +1,8 @@
 const REPO = 'Triple3h/Chassis'
 const FALLBACK_VERSION = 'v0.1.25'
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`
-const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`
+const RELEASES_LIST_API = `https://api.github.com/repos/${REPO}/releases?per_page=15`
+let cachedReleaseInfo = null
 
 function svg(body) {
   return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
@@ -956,17 +957,92 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-async function hydrateLatestRelease() {
+function extractReleaseInfo(releases) {
+  const appReleases = (Array.isArray(releases) ? releases : []).filter((rel) => {
+    const assets = Array.isArray(rel.assets) ? rel.assets : []
+    return assets.some((a) => /^Chassis-.*\.(?:zip|dmg|exe)$/i.test(a.name))
+  })
+  if (appReleases.length === 0) return null
+
+  const enriched = appReleases.map((rel) => {
+    const assets = Array.isArray(rel.assets) ? rel.assets : []
+    const macAsset = assets.find((a) => /macos.*\.zip$/i.test(a.name)) || null
+    const winAsset = assets.find((a) => /win.*\.zip$/i.test(a.name)) || null
+    const timestamps = [macAsset?.updated_at, winAsset?.updated_at, rel.published_at]
+      .filter(Boolean)
+      .map((iso) => Date.parse(iso))
+      .filter((ms) => Number.isFinite(ms))
+    const latestMs = timestamps.length > 0 ? Math.max(...timestamps) : 0
+    const updatedDate = latestMs > 0 ? new Date(latestMs).toISOString().slice(0, 10) : ''
+
+    const tagMatch = String(rel.tag_name || '').match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)
+    const assetName = macAsset?.name || winAsset?.name || ''
+    const assetMatch = assetName.match(/^Chassis-(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[0-9A-Za-z.]*)?)-(?:macos|win|linux)/i)
+    const verRaw = tagMatch?.[1] || assetMatch?.[1] || ''
+    const version = verRaw ? `v${verRaw}` : rel.tag_name || FALLBACK_VERSION
+
+    return { version, updatedDate, latestMs, macAsset, winAsset }
+  })
+
+  enriched.sort((a, b) => b.latestMs - a.latestMs)
+  return enriched[0]
+}
+
+function applyReleaseUI(info, detected) {
   const navVersion = document.getElementById('nav-version')
   const metaText = document.getElementById('release-meta-text')
   const macLink = document.getElementById('dl-mac-link')
   const winLink = document.getElementById('dl-win-link')
   const macSize = document.getElementById('dl-mac-size')
   const winSize = document.getElementById('dl-win-size')
+  const macBadge = document.getElementById('mac-badge')
   const winBadge = document.getElementById('win-badge')
   const heroPrimary = document.getElementById('hero-primary-download')
-  const heroOs = document.getElementById('hero-os-label')
 
+  if (!info) {
+    if (navVersion) navVersion.textContent = FALLBACK_VERSION
+    if (metaText) {
+      metaText.textContent =
+        state.lang === 'en'
+          ? `GitHub Releases (${FALLBACK_VERSION}+) — click below to open the latest release page.`
+          : `已链接至 GitHub Releases（${FALLBACK_VERSION}+），点击下方按钮前往下载。`
+    }
+    if (macLink) macLink.href = `${RELEASES_PAGE}/tag/app-latest`
+    if (winLink) winLink.href = `${RELEASES_PAGE}/tag/app-latest`
+    return
+  }
+
+  const { version, updatedDate, macAsset, winAsset } = info
+  if (navVersion) navVersion.textContent = version
+  if (metaText) {
+    metaText.textContent =
+      state.lang === 'en'
+        ? `Latest release ${version}${updatedDate ? ` · Updated ${updatedDate}` : ''} via GitHub Releases.`
+        : `当前最新版本 ${version}${updatedDate ? ` · 更新于 ${updatedDate}` : ''}（直链来自 GitHub Releases）。`
+  }
+
+  if (macAsset && macLink) {
+    macLink.href = macAsset.browser_download_url
+    if (macBadge) macBadge.textContent = macAsset.name
+    if (macSize) macSize.textContent = formatSize(macAsset.size)
+  }
+  if (winAsset && winLink) {
+    winLink.href = winAsset.browser_download_url
+    if (winBadge) winBadge.textContent = winAsset.name
+    if (winSize) winSize.textContent = formatSize(winAsset.size)
+  }
+
+  if (heroPrimary) {
+    if (detected === 'macos' && macAsset) {
+      heroPrimary.href = macAsset.browser_download_url
+    } else if (detected === 'windows' && winAsset) {
+      heroPrimary.href = winAsset.browser_download_url
+    }
+  }
+}
+
+async function hydrateLatestRelease() {
+  const heroOs = document.getElementById('hero-os-label')
   const detected = detectPlatform()
   if (detected === 'macos') {
     document.getElementById('card-macos')?.classList.add('is-detected')
@@ -976,53 +1052,21 @@ async function hydrateLatestRelease() {
     if (heroOs) heroOs.textContent = 'Windows x64'
   }
 
+  if (cachedReleaseInfo) {
+    applyReleaseUI(cachedReleaseInfo, detected)
+    return
+  }
+
   try {
-    const res = await fetch(LATEST_RELEASE_API, {
+    const res = await fetch(RELEASES_LIST_API, {
       headers: { Accept: 'application/vnd.github+json' },
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const data = await res.json()
-    const tag = data.tag_name || FALLBACK_VERSION
-    const published = data.published_at ? data.published_at.slice(0, 10) : ''
-    const assets = Array.isArray(data.assets) ? data.assets : []
-    const macAsset = assets.find((a) => /macos.*\.zip$/i.test(a.name))
-    const winAsset = assets.find((a) => /win.*\.zip$/i.test(a.name))
-
-    if (navVersion) navVersion.textContent = tag
-    if (metaText) {
-      metaText.textContent =
-        state.lang === 'en'
-          ? `Latest release ${tag}${published ? ` · Published ${published}` : ''} via GitHub Releases.`
-          : `当前最新版本 ${tag}${published ? ` · 发布于 ${published}` : ''}（直链来自 GitHub Releases）。`
-    }
-
-    if (macAsset && macLink) {
-      macLink.href = macAsset.browser_download_url
-      if (macSize) macSize.textContent = formatSize(macAsset.size)
-    }
-    if (winAsset && winLink) {
-      winLink.href = winAsset.browser_download_url
-      if (winBadge) winBadge.textContent = winAsset.name
-      if (winSize) winSize.textContent = formatSize(winAsset.size)
-    }
-
-    if (heroPrimary) {
-      if (detected === 'macos' && macAsset) {
-        heroPrimary.href = macAsset.browser_download_url
-      } else if (detected === 'windows' && winAsset) {
-        heroPrimary.href = winAsset.browser_download_url
-      }
-    }
+    const releases = await res.json()
+    cachedReleaseInfo = extractReleaseInfo(releases)
+    applyReleaseUI(cachedReleaseInfo, detected)
   } catch {
-    if (navVersion) navVersion.textContent = FALLBACK_VERSION
-    if (metaText) {
-      metaText.textContent =
-        state.lang === 'en'
-          ? `GitHub Releases (${FALLBACK_VERSION}+) — click below to open the latest release page.`
-          : `已链接至 GitHub Releases（${FALLBACK_VERSION}+），点击下方按钮前往下载。`
-    }
-    if (macLink) macLink.href = `${RELEASES_PAGE}/latest`
-    if (winLink) winLink.href = `${RELEASES_PAGE}/latest`
+    applyReleaseUI(null, detected)
   }
 }
 
