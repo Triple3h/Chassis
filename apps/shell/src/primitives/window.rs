@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, Position, Size, WebviewWindow};
+use tauri::{AppHandle, LogicalSize, Manager, Monitor, PhysicalPosition, Position, Size, WebviewWindow};
 // `start_resize_dragging` 只长在 `Window` 上（`WebviewWindow` 没有），方向类型住在 tauri-runtime
 use tauri_runtime::ResizeDirection;
 
@@ -69,30 +69,84 @@ pub fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window("main").ok_or_else(|| "主窗口不存在".to_string())
 }
 
-/// 多屏：读鼠标坐标 → 选最近屏 → 该屏工作区居中（y 取 1/4 高度处更符合习惯）
-pub fn center_on_cursor_screen(app: &AppHandle, window: &WebviewWindow) {
-    let Ok(cursor) = app.cursor_position() else { return };
-    let monitor = app
-        .monitor_from_point(cursor.x, cursor.y)
+/// 窗口占工作区（扣掉任务栏 / Dock / 菜单栏）的最大比例：小屏 / 高缩放比下窗口不能顶满屏幕。
+const MAX_WORK_AREA_RATIO: f64 = 0.94;
+
+/// 该屏工作区能容纳的最大窗口尺寸（逻辑像素）。
+fn max_logical_size(monitor: &Monitor) -> (f64, f64) {
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor().max(0.5);
+    (
+        area.size.width as f64 / scale * MAX_WORK_AREA_RATIO,
+        area.size.height as f64 / scale * MAX_WORK_AREA_RATIO,
+    )
+}
+
+/// 窗口当前所在屏（拿不到时退回主屏）。
+fn window_monitor(app: &AppHandle, window: &WebviewWindow) -> Option<Monitor> {
+    window
+        .current_monitor()
         .ok()
         .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
 
-    let scale = monitor.scale_factor();
-    let monitor_pos = monitor.position();
-    let monitor_size = monitor.size();
+/// 鼠标所在屏（拿不到时退回主屏）。
+fn cursor_monitor(app: &AppHandle) -> Option<Monitor> {
+    let from_cursor = app
+        .cursor_position()
+        .ok()
+        .and_then(|cursor| app.monitor_from_point(cursor.x, cursor.y).ok().flatten());
+    from_cursor.or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// 把窗口整个挪进某屏工作区（只平移、不改尺寸；窗口比工作区还大时贴左上角）。
+fn shift_into_work_area(window: &WebviewWindow, monitor: &Monitor) {
+    let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else { return };
+    let area = monitor.work_area();
+    let clamp_axis = |value: i32, len: u32, start: i32, span: u32| -> i32 {
+        if len >= span {
+            start
+        } else {
+            value.clamp(start, start + (span - len) as i32)
+        }
+    };
+    let x = clamp_axis(pos.x, size.width, area.position.x, area.size.width);
+    let y = clamp_axis(pos.y, size.height, area.position.y, area.size.height);
+    if x != pos.x || y != pos.y {
+        let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    }
+}
+
+/// 窗口超出该屏工作区时缩到放得下为止（逻辑像素；只缩不放）。
+fn shrink_to_fit(window: &WebviewWindow, monitor: &Monitor) {
+    let (max_w, max_h) = max_logical_size(monitor);
+    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+    let Ok(size) = window.inner_size() else { return };
+    let (w, h) = (size.width as f64 / scale, size.height as f64 / scale);
+    if w > max_w || h > max_h {
+        let _ = window.set_size(Size::Logical(LogicalSize::new(w.min(max_w).round(), h.min(max_h).round())));
+    }
+}
+
+/// 多屏：读鼠标坐标 → 选最近屏 → 该屏**工作区**居中。
+/// 窗口比工作区大就先缩到放得下；高度只占一小部分时偏上（1/4 处更符合习惯），否则正中。
+pub fn center_on_cursor_screen(app: &AppHandle, window: &WebviewWindow) {
+    let Some(monitor) = cursor_monitor(app) else { return };
+    shrink_to_fit(window, &monitor);
     let Ok(window_size) = window.outer_size() else { return };
 
+    let area = monitor.work_area();
     let width = window_size.width as f64;
     let height = window_size.height as f64;
-    let monitor_width = monitor_size.width as f64;
-    let monitor_height = monitor_size.height as f64;
+    let area_w = area.size.width as f64;
+    let area_h = area.size.height as f64;
 
-    let x = monitor_pos.x as f64 + (monitor_width - width) / 2.0;
-    let y = monitor_pos.y as f64 + (monitor_height - height) / 4.0;
-    let _ = scale;
+    let divisor = if height > area_h * 0.5 { 2.0 } else { 4.0 };
+    let x = area.position.x as f64 + (area_w - width) / 2.0;
+    let y = area.position.y as f64 + (area_h - height) / divisor;
     let _ = window.set_position(Position::Physical(PhysicalPosition::new(x.round() as i32, y.round() as i32)));
+    shift_into_work_area(window, &monitor);
 }
 
 /// 唤出前把窗口放到位（requirements §3.1「唤出表现」）。
@@ -344,17 +398,43 @@ pub fn set_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> {
             .filter(|value| value.is_finite())
             .map(|value| value.round())
     };
-    if let (Some(x), Some(y)) = (number("x"), number("y")) {
-        window
-            .set_position(Position::Physical(PhysicalPosition::new(x as i32, y as i32)))
-            .map_err(|err| err.to_string())?;
-    }
+    // 记忆的几何可能来自另一块屏 / 另一个分辨率（换小屏、改缩放比、拔了外接屏）：
+    // 尺寸按目标屏工作区夹住，位置不在任何屏上就回到居中，最后整体挪进工作区。
+    let position = match (number("x"), number("y")) {
+        (Some(x), Some(y)) => Some((x as i32, y as i32)),
+        _ => None,
+    };
+    let target_monitor = position
+        .and_then(|(x, y)| app.monitor_from_point(x as f64, y as f64).ok().flatten())
+        .or_else(|| window_monitor(app, &window));
+    let off_screen = position.is_some()
+        && position
+            .and_then(|(x, y)| app.monitor_from_point(x as f64, y as f64).ok().flatten())
+            .is_none();
+
     if let (Some(width), Some(height)) = (number("width"), number("height")) {
         if width > 0.0 && height > 0.0 {
+            let (width, height) = match &target_monitor {
+                Some(monitor) => {
+                    let (max_w, max_h) = max_logical_size(monitor);
+                    (width.min(max_w).round(), height.min(max_h).round())
+                }
+                None => (width, height),
+            };
             window
                 .set_size(Size::Logical(LogicalSize::new(width, height)))
                 .map_err(|err| err.to_string())?;
             crate::primitives::surface::sync_bounds(&window);
+        }
+    }
+    if let Some((x, y)) = position {
+        window
+            .set_position(Position::Physical(PhysicalPosition::new(x, y)))
+            .map_err(|err| err.to_string())?;
+        if off_screen {
+            center_on_cursor_screen(app, &window);
+        } else if let Some(monitor) = &target_monitor {
+            shift_into_work_area(&window, monitor);
         }
     }
     log(&format!("[window] set_bounds {params}（用户记忆几何）"));
@@ -402,10 +482,20 @@ pub fn set_resizable(app: &AppHandle, params: &Value) -> Result<Value, String> {
 pub fn set_height(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let window = main_window(app)?;
     let requested = params.get("height").and_then(|v| v.as_f64()).unwrap_or(MIN_HEIGHT);
-    let height = requested.clamp(MIN_HEIGHT, MAX_HEIGHT);
+    let monitor = window_monitor(app, &window);
+    // 小屏 / 高缩放比：宽高都不能超过工作区（720×640 在 1366×768 @150% 的屏上就是满屏）
+    let (max_w, max_h) = monitor
+        .as_ref()
+        .map(max_logical_size)
+        .unwrap_or((DEFAULT_WIDTH, MAX_HEIGHT));
+    let width = DEFAULT_WIDTH.min(max_w.max(480.0)).round();
+    let height = requested.clamp(MIN_HEIGHT, MAX_HEIGHT).min(max_h.max(MIN_HEIGHT)).round();
     window
-        .set_size(Size::Logical(LogicalSize::new(DEFAULT_WIDTH, height)))
+        .set_size(Size::Logical(LogicalSize::new(width, height)))
         .map_err(|err| err.to_string())?;
+    if let Some(monitor) = &monitor {
+        shift_into_work_area(&window, monitor);
+    }
     crate::primitives::surface::sync_bounds(&window);
     // 诊断（临时）：窗口尺寸 vs 页面自报的视口（UI 把它写在窗口标题里）
     log(&format!(
@@ -430,8 +520,14 @@ pub fn detach(app: &AppHandle, params: &Value) -> Result<Value, String> {
         .ok_or_else(|| "sid 必填".to_string())?;
     let url = params.get("url").and_then(Value::as_str).ok_or_else(|| "url 必填".to_string())?;
     let title = params.get("title").and_then(Value::as_str).unwrap_or("Chassis");
-    let width = params.get("width").and_then(Value::as_f64).unwrap_or(720.0).clamp(480.0, 2000.0);
-    let height = params.get("height").and_then(Value::as_f64).unwrap_or(560.0).clamp(240.0, 1400.0);
+    let mut width = params.get("width").and_then(Value::as_f64).unwrap_or(720.0).clamp(480.0, 2000.0);
+    let mut height = params.get("height").and_then(Value::as_f64).unwrap_or(560.0).clamp(240.0, 1400.0);
+    // 独立窗口有原生标题栏（占额外高度），按鼠标所在屏工作区再留余量
+    if let Some(monitor) = cursor_monitor(app) {
+        let (max_w, max_h) = max_logical_size(&monitor);
+        width = width.min(max_w.max(480.0)).round();
+        height = height.min((max_h - 40.0).max(240.0)).round();
+    }
     let label = format!("{DETACHED_PREFIX}{sid}");
     if let Some(existing) = app.get_webview_window(&label) {
         let _ = existing.set_focus();
