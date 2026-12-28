@@ -25,6 +25,10 @@ const ALLOWED = new Set(['--skip-verify', '--dry-run'])
 const flags = new Set()
 
 function run(cmd, args) {
+  // Windows 的 pnpm.cmd 不能交给 execFileSync 直接启动。复用发版命令自身的 pnpm 入口。
+  if (process.platform === 'win32' && cmd === 'pnpm' && process.env.npm_execpath) {
+    return execFileSync(process.execPath, [process.env.npm_execpath, ...args], { stdio: 'inherit', cwd: repoRoot })
+  }
   execFileSync(cmd, args, { stdio: 'inherit', cwd: repoRoot })
 }
 

@@ -573,6 +573,8 @@ fn spawn_helper_with(kind: InstallKind, data_root: &Path, args: &[String]) -> Re
         }
         InstallKind::WindowsDir => {
             let mut command = Command::new("powershell");
+            // 从安装目录启动时，继承 cwd 会让助手自己占用待换走的目录。
+            command.current_dir(shell_hot_dir(data_root));
             command.arg("-NoProfile").arg("-ExecutionPolicy").arg("Bypass").arg("-File").arg(&script);
             #[cfg(windows)]
             {

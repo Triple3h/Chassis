@@ -9,7 +9,7 @@ function read(file) {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
 }
 
-async function until(label, probe, timeout = 45000) {
+export async function until(label, probe, timeout = 45000) {
   const end = Date.now() + timeout
   do {
     const result = await probe()
@@ -19,7 +19,7 @@ async function until(label, probe, timeout = 45000) {
   throw new Error(label + '超时')
 }
 
-async function request(base, url, payload) {
+export async function request(base, url, payload) {
   const res = await fetch(base + '/api/' + url, {
     method: payload ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json' },
@@ -34,8 +34,8 @@ async function request(base, url, payload) {
 }
 
 const shellLog = data => path.join(data, 'logs', 'shell.log')
-async function ready(data, offset, child) {
-  return until('启动调试壳，查看 ' + shellLog(data), async () => {
+export async function ready(data, offset, child) {
+  return until('等待桌面壳就绪，查看 ' + shellLog(data), async () => {
     if (child?.exitCode != null) throw new Error('调试壳已退出，请先关闭同一调试实例。退出码 ' + child.exitCode)
     const log = read(shellLog(data)).slice(offset)
     const port = [...log.matchAll(/\[shell\] 内核就绪：UI 端口 (\d+)/g)].at(-1)?.[1]
@@ -43,13 +43,14 @@ async function ready(data, offset, child) {
     const base = 'http://127.0.0.1:' + port
     const boot = await request(base, 'bootstrap').catch(() => null)
     if (!boot) return
-    assert.equal(path.relative(data, boot.dataRoot), '', '数据目录不属于本次测试，已停止操作')
+    assert.equal(path.relative(data, boot.dataRoot), '', '数据目录与预期不符，已停止操作')
     return base
   })
 }
 
 function launch(exe, env) {
-  const child = spawn(exe, [], { cwd: path.dirname(env.LAUNCHER_DATA_ROOT), env, windowsHide: true, detached: true, stdio: 'ignore' })
+  // 模拟从安装目录双击，覆盖更新助手继承工作目录导致换包失败的回归。
+  const child = spawn(exe, [], { cwd: path.dirname(exe), env, windowsHide: true, detached: true, stdio: 'ignore' })
   child.unref()
   return child
 }
@@ -68,20 +69,26 @@ export async function startInstance(exe, data, overrides = {}) {
   return { base, env }
 }
 
-async function management(base, install) {
-  const view = await request(base, 'invoke', { id: 'internal-settings:settings' })
+export async function sessionBridge(base, command) {
+  const view = await request(base, 'invoke', { id: command })
+  if (!view.result?.ok || !view.result.data?.url) throw new Error('无法打开会话：' + command)
   const url = new URL(view.result.data.url)
   let id = 0
-  const call = async (action, payload = {}) => {
+  return async (method, params = {}) => {
     const answer = await request(base, 'bridge', {
       sid: url.searchParams.get('sid'), token: url.searchParams.get('token'), id: ++id,
-      method: 'ctx.settings.pluginAction', params: { action, payload },
+      method, params,
     })
     return answer.result
   }
+}
+
+export async function management(base, install) {
+  const bridge = await sessionBridge(base, 'internal-settings:settings')
+  const call = (action, payload = {}) => bridge('ctx.settings.pluginAction', { action, payload })
   const info = await call('shellInfo')
-  assert.equal(info.canSelfUpdate, true, '测试目录不支持整包自更新')
-  assert.equal(path.relative(install, info.bundlePath), '', '拒绝修改测试目录以外的安装')
+  assert.equal(info.canSelfUpdate, true, '安装目录不支持整包自更新')
+  assert.equal(path.relative(install, info.bundlePath), '', '运行中的安装位置与预期不符')
   return call
 }
 

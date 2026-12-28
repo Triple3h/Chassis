@@ -40,6 +40,7 @@
     "win:doctor": "node scripts/windows.mjs doctor",
     "win:dev": "node scripts/windows.mjs dev",
     "win:build": "node scripts/windows.mjs build",
+    "win:deploy": "node scripts/windows.mjs deploy",
     "win:logs": "node scripts/windows.mjs logs",
     "win:update-test": "node scripts/windows.mjs update-test",
     "shell:dev": "cargo run --manifest-path apps/shell/Cargo.toml",

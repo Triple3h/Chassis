@@ -49,6 +49,7 @@ pnpm win:doctor   # Windows x64 编译环境诊断
 pnpm win:dev      # 隔离的 Windows 调试版，可加 --local 快速调试本地启动
 pnpm win:logs     # 调试版日志
 pnpm win:build    # 本地打包，不发布
+pnpm win:deploy   # 构建并更新本机安装版，可加 --migrate-local 合并调试版手工启动项
 pnpm win:update-test # 隔离目录中的整包替换、重启和回滚
 ```
 

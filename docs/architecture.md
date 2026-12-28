@@ -251,6 +251,7 @@ active → degraded（脚本连续失败 3 次）
 | `pnpm win:dev --local` | 仅构建调试所需的内核、UI、应用启动器和设置，用于快速验证本地启动 |
 | `pnpm win:logs` | 显示调试实例最近的壳、内核和替换日志 |
 | `pnpm win:build` | 使用已有 Windows 打包流程生成本地绿色版和 ZIP，NSIS 可用时生成安装包。不会推送或发版 |
+| `pnpm win:deploy` | 重新构建并更新当前用户安装的 Windows 版。可用 `--migrate-local` 合并调试版手工启动项，用 `--skip-build` 部署已构建且版本一致的包 |
 | `pnpm win:update-test` | 在独立临时目录执行本地替换及回滚，见 shell-hot-update.md |
 
 Windows 打包在压缩前逐项核对源清单和组装结果。缺少出厂插件清单、视图入口或任意逻辑命令的 EXE 时应失败，避免与其他构建并发时生成缺件的更新包。

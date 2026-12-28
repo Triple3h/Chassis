@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { configure, lab, root } from './lib/windowsEnv.mjs'
 import { startInstance, runUpdateTest } from './lib/windowsUpdateTest.mjs'
+import { deploy } from './lib/windowsDeploy.mjs'
 
 const [command, ...flags] = process.argv.slice(2)
 const devDir = path.join(lab, 'dev')
@@ -85,19 +86,27 @@ function logs() {
 }
 
 async function main() {
-  const allowed = command === 'dev' ? ['--local', '--prepare-only'] : command === 'update-test' ? ['--prepare-only'] : []
+  const allowed = {
+    dev: ['--local', '--prepare-only'],
+    'update-test': ['--prepare-only'],
+    deploy: ['--skip-build', '--migrate-local'],
+  }[command] ?? []
   if (flags.some(flag => !allowed.includes(flag))) throw new Error('不支持的参数：' + flags.join(' '))
   if (command === 'logs') return logs()
   configure()
   if (command === 'doctor') return
   if (command === 'build') return run(process.execPath, 'scripts/pack-win.mjs')
+  if (command === 'deploy') {
+    if (!flags.includes('--skip-build')) run(process.execPath, 'scripts/pack-win.mjs')
+    return deploy({ migrate: flags.includes('--migrate-local') })
+  }
   if (command === 'dev') return dev()
   if (command === 'update-test') {
     buildLocal(true)
     buildShell('app.launcher.desktop.update-lab')
     return runUpdateTest({ shell, kernel: path.join(debug, 'launcher-kernel.exe'), ui, prepareOnly })
   }
-  throw new Error('用法：pnpm win:doctor / win:dev [--local] / win:logs / win:build / win:update-test')
+  throw new Error('用法：pnpm win:doctor / win:dev [--local] / win:logs / win:build / win:deploy [--migrate-local] / win:update-test')
 }
 
 main().catch(error => {
