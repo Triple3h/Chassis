@@ -1,0 +1,44 @@
+[package]
+name = "launcher-plugin-ocr"
+version = "0.1.0"
+edition = "2021"
+description = "文字识别（ocr）逻辑层：macOS Vision、Windows WinRT OCR，本地离线识别图片 / 剪贴板 / 截图文字"
+license = "MIT"
+publish = false
+
+[lib]
+name = "launcher_plugin_ocr"
+path = "src/lib.rs"
+
+# bin 名 = commands[].name（plugin-spec §2.2 的 N1 铁律）
+[[bin]]
+name = "recognize"
+path = "src/bin/recognize.rs"
+
+[[bin]]
+name = "grab-clip"
+path = "src/bin/grab_clip.rs"
+
+[dependencies]
+launcher-plugin-sdk = { path = "../../packages/plugin-sdk-rs" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 预览 data URL（缩略图）与临时图片编码
+base64 = "0.22"
+# 两端共用的图片校验、解码、缩放与预览缩略图（不引入任何 OCR 模型）
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "gif"] }
+
+# Windows：WinRT OCR + 剪贴板读取（DIB / PNG）。版本与仓内其它插件对齐（0.61）。
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+] }

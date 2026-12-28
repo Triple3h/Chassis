@@ -244,6 +244,10 @@ interface SettingDecl {
        停止靠停止文件通知录制子进程（`rec-start --worker`），暂停挂起 ffmpeg 线程（暂停段不进视频），并可在检测到
        ffmpeg 时支持 `rec-export` 裁剪与 GIF 导出。
      - 平台能力差异由 `rec-permission` 回报的 `features` 矩阵驱动 UI 呈现，**命令、状态文件与托盘 `session` 契约两端一致**。
+   - `ocr`：`platforms: ["macos", "windows"]`，本地离线 OCR 两端后端二选一（编译期决定，见 `src/macos.rs` / `src/windows.rs`）：
+     - macOS：随插件编译独立原生 Swift 辅助程序 `dist/ocr-engine`（Vision `VNRecognizeTextRequest` + AppKit `NSPasteboard` + CoreGraphics 屏幕录制预检），不随包携带模型或语言数据；
+     - Windows：直接调用 WinRT `Windows.Media.Ocr.OcrEngine`（`windows` crate），按系统已安装的 OCR 语言识别；
+     - 两端共用同一套结果结构（`engine` / `language` / `text` / `lines` / `metadata`）与错误码；语言包缺失、引擎缺失、权限被拒、剪贴板无图均以结构化失败返回并由 UI 引导，不静默失败。
 
 **执行时机与不匹配时的处理**（两处，语义不同）：
 

@@ -1,6 +1,6 @@
 # 出厂插件（plugins/）
 
-出厂**预装**的 19 个插件。内核一视同仁：同一份「出厂 bundle」、可禁用、可卸载
+出厂**预装**的 20 个插件。内核一视同仁：同一份「出厂 bundle」、可禁用、可卸载
 （只有 `internal-*` 属管理面不可卸载），产物形态与 `docs/plugin-spec.md` 完全一致。
 
 | 插件 | 命令 | 视图层 | 逻辑层 |
@@ -24,6 +24,7 @@
 | `screen-recorder`（macOS / Windows） | `recorder`（view） + `rec-start` / `rec-stop` / `rec-status` / `rec-pause` / `rec-shot` / `rec-permission` / `rec-list` / `rec-export`（script） | Vite + Vue | Rust（macOS 伴随原生 Swift 引擎 `rec-engine`） |
 | `process-manager`（macOS / Windows） | `panel`（view） + `port-list` / `proc-list` / `proc-detail` / `proc-kill`（script） | Vite + Vue | Rust |
 | `base64-tools`（macOS / Windows） | `base64`（view） + `file-io` / `base64-eval`（script，含贡献型） | Vite + Vue | Rust |
+| `ocr`（macOS / Windows） | `ocr`（view） + `recognize` / `grab-clip`（script） | Vite + Vue | Rust（macOS 伴随原生 Swift 辅助程序 `ocr-engine`） |
 
 ## 工程形态：视图层两套工具链，逻辑层统一 Rust
 

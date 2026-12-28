@@ -19,6 +19,7 @@ members = [
     "plugins/host-manager",
     "plugins/internal-store",
     "plugins/keepass",
+    "plugins/ocr",
     "plugins/process-manager",
     "plugins/screen-recorder",
     "plugins/totp",
