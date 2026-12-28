@@ -9,6 +9,7 @@ const props = defineProps<{
   hasHistory: boolean
   engineText: string
   languageText: string
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -55,8 +56,9 @@ function onClearHistory(): void {
           class="ocr-switch"
           :class="{ 'is-on': saveHistory }"
           role="switch"
-          :aria-checked="saveHistory"
+          :aria-checked="props.saveHistory"
           :aria-label="APP.settings.saveHistory"
+          :disabled="props.busy"
           @click="toggleHistory"
         >
           <span class="ocr-switch-thumb" />
@@ -82,7 +84,7 @@ function onClearHistory(): void {
           <div class="text-ui font-medium text-fg">{{ APP.settings.cleanTemp }}</div>
           <div class="mt-1 text-caption leading-4 text-muted">{{ APP.settings.cleanTempHint }}</div>
         </div>
-        <button class="launcher-btn" @click="emit('cleanTemp')">
+        <button class="launcher-btn" :disabled="props.busy" @click="emit('cleanTemp')">
           <UiIcon name="trash" :size="14" />
           {{ APP.settings.cleanTemp }}
         </button>
@@ -90,7 +92,7 @@ function onClearHistory(): void {
     </div>
 
     <template #footer>
-      <button class="launcher-btn ghost danger" :disabled="!hasHistory" @click="onClearHistory">
+      <button class="launcher-btn ghost danger" :disabled="!props.hasHistory || props.busy" @click="onClearHistory">
         <UiIcon name="trash" :size="14" />
         {{ armed ? APP.history.clearArmed : APP.settings.clearHistory }}
       </button>

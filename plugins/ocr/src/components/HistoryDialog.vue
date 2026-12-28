@@ -13,6 +13,7 @@ const ROW_HEIGHT = 72
 const props = defineProps<{
   entries: HistoryEntry[]
   saveHistory: boolean
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -81,8 +82,9 @@ function onSelect(entry: HistoryEntry): void {
           class="ocr-switch"
           :class="{ 'is-on': saveHistory }"
           role="switch"
-          :aria-checked="saveHistory"
+          :aria-checked="props.saveHistory"
           :aria-label="APP.history.toggleLabel"
+          :disabled="props.busy"
           @click="toggleHistory"
         >
           <span class="ocr-switch-thumb" />
@@ -114,10 +116,11 @@ function onSelect(entry: HistoryEntry): void {
                 </span>
               </button>
               <button
-                class="launcher-btn ghost"
-                :title="APP.history.deleteOne"
-                :aria-label="APP.history.deleteOne"
-                @click="emit('remove', entry.id)"
+        class="launcher-btn ghost"
+        :title="APP.history.deleteOne"
+        :aria-label="APP.history.deleteOne"
+        :disabled="props.busy"
+        @click="emit('remove', entry.id)"
               >
                 <UiIcon name="trash" :size="14" />
               </button>
@@ -133,7 +136,7 @@ function onSelect(entry: HistoryEntry): void {
       <button
         v-if="entries.length > 0"
         class="launcher-btn ghost danger"
-        :disabled="!canClear"
+        :disabled="!canClear || props.busy"
         @click="onClear"
       >
         <UiIcon name="trash" :size="14" />

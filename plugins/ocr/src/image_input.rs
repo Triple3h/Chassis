@@ -158,6 +158,25 @@ pub fn load_image_file(path: &Path) -> Result<LoadedImage, OcrError> {
     load_image_bytes(&bytes)
 }
 
+/// 剪贴板 PNG 解码：先查尺寸/像素上限再解码，避免损坏文件或解压炸弹。
+pub fn decode_png_image(bytes: &[u8]) -> Result<DynamicImage, OcrError> {
+    if bytes.is_empty() {
+        return Err(err(ERR_INVALID_IMAGE, "PNG 内容为空"));
+    }
+    let reader = ImageReader::with_format(Cursor::new(bytes), ImageFormat::Png);
+    let (width, height) = reader
+        .into_dimensions()
+        .map_err(|e| err(ERR_INVALID_IMAGE, format!("PNG 文件头损坏或无法读取：{e}")))?;
+    if width == 0 || height == 0 {
+        return Err(err(ERR_INVALID_IMAGE, "PNG 尺寸无效"));
+    }
+    if (width as u64).saturating_mul(height as u64) > MAX_PIXELS {
+        return Err(err(ERR_INVALID_IMAGE, "PNG 像素尺寸过大"));
+    }
+    image::load_from_memory_with_format(bytes, ImageFormat::Png)
+        .map_err(|e| err(ERR_INVALID_IMAGE, format!("PNG 解码失败：{e}")))
+}
+
 fn encode_preview(image: &DynamicImage, edge: u32, quality: u8) -> Option<String> {
     let thumb = image.thumbnail(edge, edge);
     let rgb = thumb.to_rgb8();

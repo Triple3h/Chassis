@@ -429,7 +429,10 @@ function clearHiddenByFocus(): void {
   if (wasHidden) setWindowVisible(true)
   // 壳在窗口可见后约 150ms 才真正把 Accessory App 激活；reveal 路径里的首次 focus 会落空。
   // 窗口成为 key 后补输入焦点，保证唤出即可直接打字。
-  if (!ui.inPluginView && !ui.actionsOpen && !ui.detailOpen) {
+  if (ui.inPluginView) {
+    // 系统对话框 / 系统截图结束后窗口重新聚焦：把焦点还给当前插件页（尤其是 OCR 截图后恢复原界面）
+    focusActivePluginView()
+  } else if (!ui.actionsOpen && !ui.detailOpen) {
     if (wasHidden) focusSearchAfterShow()
     else searchBox.value?.focus()
   }

@@ -217,11 +217,18 @@ pub fn run() {
                             logging::log("[shell] 忽略失焦（本次显示后从未获得焦点）");
                             return;
                         }
-                        // 原生选择框（sheet）开着时启动台本来就不是 key window：
-                        // 藏掉母窗口会把面板一起带走，选文件的线程再也等不到结果。
-                        if primitives::dialog::is_open() {
-                            logging::log("[shell] 忽略失焦（文件选择框开着）");
+                        // 原生文件选择框 / 系统截图会话开着时启动台本来就不是 key window：
+                        // 藏掉母窗口会把面板/截图覆盖层一起带走，交互线程再也等不到结果。
+                        if primitives::interaction::is_active() {
+                            logging::log("[shell] 忽略失焦（系统交互会话进行中）");
                             return;
+                        }
+                        // 交互已结束且窗口已恢复/聚焦（例如截图很快完成）：迟到的失焦回调不能再隐藏
+                        if let Some(window) = handle.get_webview_window("main") {
+                            if window.is_focused().unwrap_or(false) {
+                                logging::log("[shell] 忽略失焦（窗口当前已聚焦）");
+                                return;
+                            }
                         }
                         logging::log("[shell] 失焦 → 通知内核隐藏");
                         if let Some(link) = handle.try_state::<Arc<Link>>() {

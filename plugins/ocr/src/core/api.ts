@@ -1,5 +1,6 @@
 import { exec } from '@launcher/api'
 import type {
+  CleanupReport,
   GrabResult,
   LanguageOption,
   OcrEngine,
@@ -153,14 +154,14 @@ async function recognize(args: Record<string, unknown>): Promise<OcrResult | Scr
   return ocr
 }
 
-export function recognizeFile(path: string, language: string): Promise<OcrResult | ScriptFailure> {
-  const args: Record<string, unknown> = { source: 'file', path }
+export function recognizeFile(path: string, language: string, session: string): Promise<OcrResult | ScriptFailure> {
+  const args: Record<string, unknown> = { source: 'file', path, session }
   if (language) args.language = language
   return recognize(args)
 }
 
-export function recognizeClipboard(language: string): Promise<OcrResult | ScriptFailure> {
-  const args: Record<string, unknown> = { source: 'clipboard' }
+export function recognizeClipboard(language: string, session: string): Promise<OcrResult | ScriptFailure> {
+  const args: Record<string, unknown> = { source: 'clipboard', session }
   if (language) args.language = language
   return recognize(args)
 }
@@ -175,8 +176,12 @@ export async function grabToken(): Promise<number | ScriptFailure> {
 }
 
 /** 读取剪贴板 / 等待新截图落盘；`since` 为空表示立即读取当前剪贴板。 */
-export async function grabClipboard(since: number | null, waitMs: number): Promise<GrabResult | ScriptFailure> {
-  const args: Record<string, unknown> = { op: 'grab', waitMs }
+export async function grabClipboard(
+  since: number | null,
+  waitMs: number,
+  session: string,
+): Promise<GrabResult | ScriptFailure> {
+  const args: Record<string, unknown> = { op: 'grab', waitMs, session }
   if (since != null) args.since = since
   const result = await call('grab-clip', args, Math.max(10_000, waitMs + 10_000))
   if (isScriptFailure(result)) return result
@@ -202,8 +207,34 @@ export async function grabClipboard(since: number | null, waitMs: number): Promi
   return grab
 }
 
-export async function cleanTempFiles(): Promise<{ removed: number } | ScriptFailure> {
-  const result = await call('grab-clip', { op: 'clean' }, CLEAN_TIMEOUT)
+async function tempReportOperation(args: Record<string, unknown>): Promise<CleanupReport | ScriptFailure> {
+  const result = await call('grab-clip', args, CLEAN_TIMEOUT)
   if (isScriptFailure(result)) return result
-  return { removed: typeof result.removed === 'number' ? result.removed : 0 }
+  return {
+    removed: typeof result.removed === 'number' ? result.removed : 0,
+    failed: typeof result.failed === 'number' ? result.failed : 0,
+  }
+}
+
+/** 只清理当前会话的临时图：不传 keep 时清理本会话全部临时图；传 keep 时保留该图（须为同会话合法临时图）。 */
+export function cleanupSessionTemp(session: string, keep?: string): Promise<CleanupReport | ScriptFailure> {
+  const args: Record<string, unknown> = { op: 'cleanup', session }
+  if (keep) args.keep = keep
+  return tempReportOperation(args)
+}
+
+/** 启动清理：清当前会话 + 过期/异常残留 + 失联会话，不误删其它活跃会话。 */
+export function sweepTempFiles(session: string): Promise<CleanupReport | ScriptFailure> {
+  return tempReportOperation({ op: 'sweep', session })
+}
+
+/** 手动清理：同 sweep 语义，返回成功/失败数量。 */
+export function cleanTempFiles(session: string): Promise<CleanupReport | ScriptFailure> {
+  return tempReportOperation({ op: 'clean', session })
+}
+
+/** 刷新会话心跳（临时图按会话保留，避免被其它会话的清理误删）。 */
+export async function touchTempSession(session: string): Promise<boolean> {
+  const result = await call('grab-clip', { op: 'touch', session }, CLEAN_TIMEOUT)
+  return !isScriptFailure(result)
 }

@@ -4,6 +4,7 @@
 pub mod clipboard;
 pub mod dialog;
 pub mod hotkey;
+pub mod interaction;
 pub mod notify;
 pub mod opener;
 pub mod screenshot;

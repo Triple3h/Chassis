@@ -12,37 +12,15 @@
 //! 面板必须**挂在启动台窗口下**（macOS 上是 sheet）：不设父窗口时 rfd 走
 //! `runModal` 的 app-modal 循环，面板一开着启动台就跟着失焦被隐藏，之后所有
 //! `window.show` 都排不进模态会话 —— 表现是「选完 / 取消都回不来，启动台再也打不开」。
-//! 面板开着期间失焦隐藏也必须避让（见 `is_open` 的调用方）：sheet 抢走 key window
-//! 是正常的，不代表用户离开了启动台。
+//! 面板开着期间失焦隐藏也必须避让：统一登记到通用系统交互会话
+//! （`primitives::interaction`），与系统截图 / 保存框共用同一份保护。
 
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-/// 打开中的原生面板数量（正常只会是 0 / 1）
-static OPEN: AtomicUsize = AtomicUsize::new(0);
-
-/// 原生面板是否正开着：失焦隐藏与热键 toggle 都要避让
-pub fn is_open() -> bool {
-    OPEN.load(Ordering::Relaxed) > 0
-}
-
-struct OpenGuard;
-
-impl OpenGuard {
-    fn new() -> Self {
-        OPEN.fetch_add(1, Ordering::Relaxed);
-        Self
-    }
-}
-
-impl Drop for OpenGuard {
-    fn drop(&mut self) {
-        OPEN.fetch_sub(1, Ordering::Relaxed);
-    }
-}
+use super::interaction;
 
 /// 弹出选择单个文件的原生面板。立刻返回完成信号（结果在 `Receiver` 里）。
 pub fn pick_file(app: &AppHandle, params: &Value) -> Receiver<Result<Value, String>> {
@@ -68,7 +46,7 @@ pub fn save_file(app: &AppHandle, params: &Value) -> Receiver<Result<Value, Stri
 }
 
 fn run_save(app: &AppHandle, params: &Value) -> Result<Value, String> {
-    let _guard = OpenGuard::new();
+    let _guard = interaction::begin();
     let title = params.get("title").and_then(Value::as_str).unwrap_or("保存文件");
     let mut dialog = app.dialog().file().set_title(title);
 
@@ -99,7 +77,7 @@ fn run_save(app: &AppHandle, params: &Value) -> Result<Value, String> {
 }
 
 fn run(app: &AppHandle, params: &Value) -> Result<Value, String> {
-    let _guard = OpenGuard::new();
+    let _guard = interaction::begin();
     let title = params.get("title").and_then(Value::as_str).unwrap_or("选择文件");
     let mut dialog = app.dialog().file().set_title(title);
 

@@ -245,8 +245,8 @@ pub fn start_resize_dragging(app: &AppHandle, params: &Value) -> Result<Value, S
 pub fn hide(app: &AppHandle) -> Result<Value, String> {
     // 文件选择框（sheet）开着时不落地：藏母窗口会把面板一起带走，
     // 选文件的线程永远等不到结果。回执语义照旧（已应答），下一次 toggle/show 照常。
-    if crate::primitives::dialog::is_open() {
-        log("[window] hide 忽略（文件选择框开着）");
+    if crate::primitives::interaction::is_active() {
+        log("[window] hide 忽略（系统交互会话进行中）");
         return Ok(json!(null));
     }
     let window = main_window(app)?;
@@ -306,8 +306,8 @@ pub fn arm_hide_fallback(app: &AppHandle) {
 pub fn toggle(app: &AppHandle) {
     // 文件选择框（sheet）开着时按键要留给面板（Esc 取消等）：这时藏母窗口会把面板
     // 一起带走，选文件的线程永远等不到结果 —— 这一次切换直接忽略。
-    if crate::primitives::dialog::is_open() {
-        log("[window] toggle 忽略（文件选择框开着）");
+    if crate::primitives::interaction::is_active() {
+        log("[window] toggle 忽略（系统交互会话进行中）");
         return;
     }
     if has_pending_hide() {

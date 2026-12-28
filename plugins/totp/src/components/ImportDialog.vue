@@ -277,7 +277,7 @@ async function hostScreenshot() {
   hint.value = '正在唤起系统截图…'
   const startedAt = performance.now()
   try {
-    const ok = await screenshot.start()
+    const ok = await screenshot.start({ timeoutMs: 180_000 })
     if (!ok) {
       hint.value = '已取消截图'
       return

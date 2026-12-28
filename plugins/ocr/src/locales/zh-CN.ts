@@ -75,6 +75,8 @@ export const APP = {
     savedToast: '已保存到识别历史',
     clearedToast: '已清空识别历史',
     saveFailed: '历史保存失败（识别结果不受影响）',
+    deleteFailed: '删除历史记录失败，已保留原记录',
+    clearFailed: '清空识别历史失败，已保留原列表',
   },
 
   settings: {
@@ -94,6 +96,8 @@ export const APP = {
     close: '关闭',
     cleanedTempToast: '已清理 {n} 张临时图片',
     cleanTempFailedToast: '清理临时图片失败',
+    cleanTempPartialToast: '已清理 {removed} 张，{failed} 张删除失败',
+    prefsSaveFailed: '设置保存失败，已恢复原配置',
     noHistoryToast: '当前没有可清空的历史',
   },
 
@@ -209,9 +213,9 @@ export const ERROR_TEXT: Record<string, ErrorCopy> = {
     hint: '请换一张图片重试。',
   },
   CANCELLED: {
-    title: '操作已取消',
-    message: '本次识别已取消。',
-    hint: '可以重新发起截图或选择图片。',
+    title: '截图已取消',
+    message: '本次截图已取消，原有识别结果已保留。',
+    hint: '可以重新点击「截图识字」，或改用「选择图片 / 读取剪贴板图片」。',
   },
   TIMEOUT: {
     title: '操作超时',

@@ -1,9 +1,9 @@
 //! Windows 后端：WinRT `Windows.Media.Ocr` + Win32 剪贴板读取（PNG / CF_DIB）。
 //!
 //! - OCR 语言来自系统已安装的 OCR 语言包（`OcrEngine::AvailableRecognizerLanguages`）；
-//! - WinRT 异步用 `IAsyncOperation::join()` 同步等待，外层由 UI `exec.run` 超时兜底；
+//! - WinRT 异步用 `IAsyncOperation::get()` 阻塞等待，外层由 UI `exec.run` 超时兜底；
 //! - WinRT OCR 不提供置信度，`lines[].confidence` 省略；
-//! - 剪贴板只读图片（PNG 注册格式优先，其次 CF_DIBV5 / CF_DIB），结果落 `dataPath/tmp`。
+//! - 剪贴板按 PNG → CF_DIBV5 → CF_DIB 顺序逐级降级解码（任一格式损坏都会继续尝试下一种），结果落 `dataPath/tmp`。
 
 use std::cell::Cell;
 use std::io::Cursor;
@@ -25,10 +25,11 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 
 use crate::{
-    choose_language, dib_to_bmp, err, make_language_option, with_hint, BackendOcr, BackendStatus,
-    BoundingBox, ClipboardGrab, LanguageOption, OcrError, RawLine, ScreenPermission, ENGINE_WINRT,
-    ERR_BITMAP_FAILED, ERR_CLIPBOARD_NO_IMAGE, ERR_CLIPBOARD_UNCHANGED, ERR_ENGINE_MISSING,
-    ERR_INVALID_IMAGE, ERR_LANGUAGE_MISSING, ERR_OCR_FAILED, ERR_TEMP_FAILED,
+    choose_language, decode_clipboard_image_candidates, err, make_language_option, with_hint,
+    BackendOcr, BackendStatus, BoundingBox, ClipboardGrab, LanguageOption, OcrError, RawLine,
+    ScreenPermission, ENGINE_WINRT, ERR_BITMAP_FAILED, ERR_CLIPBOARD_NO_IMAGE,
+    ERR_CLIPBOARD_UNCHANGED, ERR_ENGINE_MISSING, ERR_INVALID_IMAGE, ERR_LANGUAGE_MISSING,
+    ERR_OCR_FAILED, ERR_TEMP_FAILED,
 };
 
 const CF_DIB: u32 = 8;
@@ -148,17 +149,18 @@ fn to_bgra_premultiplied(source: &image::DynamicImage, width: u32, height: u32) 
     let resized = (source.width() != width || source.height() != height)
         .then(|| source.resize_exact(width, height, image::imageops::FilterType::Lanczos3));
     let image = resized.as_ref().unwrap_or(source);
-    let rgba = image.to_rgba8();
-    let mut out = Vec::with_capacity(rgba.as_raw().len());
-    for pixel in rgba.pixels() {
-        let [r, g, b, a] = pixel.0;
-        let alpha = a as u32;
-        out.push(((b as u32 * alpha + 127) / 255) as u8);
-        out.push(((g as u32 * alpha + 127) / 255) as u8);
-        out.push(((r as u32 * alpha + 127) / 255) as u8);
-        out.push(a);
+    // 只做一次像素缓冲分配：to_rgba8 得到 RGBA，再原地重排为预乘 BGRA（省掉一份完整拷贝）
+    let mut raw = image.to_rgba8().into_raw();
+    for pixel in raw.chunks_exact_mut(4) {
+        let r = pixel[0] as u32;
+        let g = pixel[1] as u32;
+        let b = pixel[2] as u32;
+        let a = pixel[3] as u32;
+        pixel[0] = ((b * a + 127) / 255) as u8;
+        pixel[1] = ((g * a + 127) / 255) as u8;
+        pixel[2] = ((r * a + 127) / 255) as u8;
     }
-    out
+    raw
 }
 
 fn create_engine(tag: &str) -> Result<OcrEngine, OcrError> {
@@ -349,28 +351,29 @@ unsafe fn clipboard_bytes(format: u32) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-enum ClipboardRaw {
-    Png(Vec<u8>),
-    Dib(Vec<u8>),
+#[derive(Default)]
+struct ClipboardCandidates {
+    png: Option<Vec<u8>>,
+    dibv5: Option<Vec<u8>>,
+    dib: Option<Vec<u8>>,
 }
 
-fn read_clipboard_raw() -> Result<Option<ClipboardRaw>, OcrError> {
+impl ClipboardCandidates {
+    fn is_empty(&self) -> bool {
+        self.png.is_none() && self.dibv5.is_none() && self.dib.is_none()
+    }
+}
+
+/// 一次性在剪贴板打开期间抓取所有可用候选格式，关闭后再逐个尝试解码。
+/// 不能只看「某格式存在」就返回：内容可能损坏，必须在解码层逐级降级。
+fn read_clipboard_raw() -> Result<ClipboardCandidates, OcrError> {
     open_clipboard()?;
     let raw = unsafe {
         let png_format = RegisterClipboardFormatW(w!("PNG"));
-        let png = clipboard_bytes(png_format);
-        if let Some(bytes) = png {
-            if bytes.len() > 8
-                && bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A])
-            {
-                Some(ClipboardRaw::Png(bytes))
-            } else {
-                None
-            }
-        } else if let Some(bytes) = clipboard_bytes(CF_DIBV5).or_else(|| clipboard_bytes(CF_DIB)) {
-            Some(ClipboardRaw::Dib(bytes))
-        } else {
-            None
+        ClipboardCandidates {
+            png: clipboard_bytes(png_format),
+            dibv5: clipboard_bytes(CF_DIBV5),
+            dib: clipboard_bytes(CF_DIB),
         }
     };
     unsafe {
@@ -380,24 +383,21 @@ fn read_clipboard_raw() -> Result<Option<ClipboardRaw>, OcrError> {
 }
 
 fn read_clipboard_png() -> Result<Option<Vec<u8>>, OcrError> {
-    match read_clipboard_raw()? {
-        None => Ok(None),
-        Some(ClipboardRaw::Png(bytes)) => Ok(Some(bytes)),
-        Some(ClipboardRaw::Dib(dib)) => {
-            let Some(bmp) = dib_to_bmp(&dib) else {
-                return Err(err(ERR_BITMAP_FAILED, "剪贴板位图格式无法解析"));
-            };
-            let image = image::load_from_memory_with_format(&bmp, image::ImageFormat::Bmp)
-                .map_err(|error| err(ERR_BITMAP_FAILED, format!("剪贴板位图解码失败：{error}")))?;
-            let mut png = Vec::new();
-            image
-                .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
-                .map_err(|error| {
-                    err(ERR_BITMAP_FAILED, format!("剪贴板位图转 PNG 失败：{error}"))
-                })?;
-            Ok(Some(png))
-        }
+    let raw = read_clipboard_raw()?;
+    if raw.is_empty() {
+        return Ok(None);
     }
+    let image = decode_clipboard_image_candidates(
+        raw.png.as_deref(),
+        raw.dibv5.as_deref(),
+        raw.dib.as_deref(),
+    )?;
+    let Some(image) = image else { return Ok(None) };
+    let mut png = Vec::new();
+    image
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|error| err(ERR_BITMAP_FAILED, format!("剪贴板图片转 PNG 失败：{error}")))?;
+    Ok(Some(png))
 }
 
 /// 读取剪贴板图片并写入 `out`（PNG）。

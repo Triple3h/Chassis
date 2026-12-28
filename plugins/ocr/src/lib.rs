@@ -21,7 +21,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+pub mod dib;
 pub mod image_input;
+pub use dib::{decode_dib, dib_to_bmp, dib_to_image};
 pub use image_input::load_image_file;
 
 #[cfg(target_os = "macos")]
@@ -53,10 +55,12 @@ pub const PREVIEW_MAX_EDGE: u32 = 640;
 pub const PREVIEW_JPEG_QUALITY: u8 = 78;
 /// 预览 data URL 的硬上限（字符数），避免挤占识别结果预算。
 pub const MAX_PREVIEW_CHARS: usize = 180_000;
-/// 生成的临时图最长保留 24 小时，最多保留 32 张。
+/// 生成的临时图最长保留 24 小时；会话心跳超过 5 分钟视为已退出（可被下次启动清理）。
 pub const TEMP_TTL_MS: u128 = 24 * 60 * 60 * 1000;
-pub const MAX_TEMP_FILES: usize = 32;
+pub const TEMP_SESSION_STALE_MS: u128 = 5 * 60 * 1000;
 pub const TEMP_PREFIX: &str = "ocr-";
+const TEMP_MARKER_PREFIX: &str = "ocr-session-";
+const TEMP_MARKER_SUFFIX: &str = ".json";
 
 pub const ERR_BAD_ARGS: &str = "BAD_ARGS";
 pub const ERR_ENGINE_MISSING: &str = "ENGINE_MISSING";
@@ -706,20 +710,34 @@ pub fn join_canonical_languages(tags: &[String]) -> String {
     out.join("+")
 }
 
-// ── 临时文件（只写 dataPath/tmp）───────────────────────────────────
+// ── 临时文件（只写 dataPath/tmp，按会话隔离）──────────────────────
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-pub fn temp_dir(data_path: &Path) -> PathBuf {
-    data_path.join("tmp")
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TempCleanupMode {
+    /// 只清理当前会话：无 keep 时清理本会话全部临时图与会话标记；有 keep 时只保留该图。
+    Session,
+    /// 启动/手动清理：清理当前会话、异常残留、过期文件；保留其它活跃会话正在使用的图片。
+    Sweep,
 }
 
-pub fn is_temp_png_name(name: &str) -> bool {
-    name.strip_prefix(TEMP_PREFIX)
-        .and_then(|rest| rest.strip_suffix(".png"))
-        .is_some_and(|stem| {
-            stem.len() >= 5 && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        })
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TempCleanupReport {
+    /// 成功删除的 `ocr-*.png` 临时图数量（会话标记文件不计入）。
+    pub removed: usize,
+    /// 删除失败的临时图数量。
+    pub failed: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TempFileInfo {
+    session: String,
+    created_ms: u128,
+}
+
+pub fn temp_dir(data_path: &Path) -> PathBuf {
+    data_path.join("tmp")
 }
 
 fn now_millis() -> u128 {
@@ -729,124 +747,328 @@ fn now_millis() -> u128 {
         .unwrap_or(0)
 }
 
-/// 生成 `dataPath/tmp/ocr-<millis>-<pid>-<seq>.png` 并确保目录存在（绝不写其它目录）。
-pub fn new_temp_png_path(data_path: &Path) -> Result<PathBuf, OcrError> {
+/// 会话标识只允许 6–32 位小写字母/数字：直接进入临时文件名，不能带路径分隔符。
+pub fn validate_session(session: &str) -> Result<(), OcrError> {
+    let valid = (6..=32).contains(&session.len())
+        && session
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+    if valid {
+        Ok(())
+    } else {
+        Err(err(
+            ERR_BAD_ARGS,
+            "session 参数无效（需 6–32 位小写字母/数字）",
+        ))
+    }
+}
+
+/// 解析新格式临时图文件名：`ocr-<session>-<millis>-<seq>.png`。
+fn parse_temp_name(name: &str) -> Option<TempFileInfo> {
+    let stem = name.strip_prefix(TEMP_PREFIX)?.strip_suffix(".png")?;
+    let mut parts = stem.split('-');
+    let session = parts.next()?;
+    let millis = parts.next()?;
+    let seq = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    validate_session(session).ok()?;
+    if millis.is_empty() || !millis.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    if seq.is_empty() || !seq.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(TempFileInfo {
+        session: session.to_string(),
+        created_ms: millis.parse().ok()?,
+    })
+}
+
+/// 是否为本插件生成的合法新格式临时图文件名。
+pub fn is_temp_png_name(name: &str) -> bool {
+    parse_temp_name(name).is_some()
+}
+
+/// 本插件前缀的 PNG（包括旧版/异常残留命名）；只用于识别自己留下的残留，不用于误删其它文件。
+fn is_own_png_name(name: &str) -> bool {
+    name.starts_with(TEMP_PREFIX)
+        && name.ends_with(".png")
+        && name.len() > TEMP_PREFIX.len() + 4
+        && !name.contains('/')
+        && !name.contains('\\')
+}
+
+fn marker_name(session: &str) -> String {
+    format!("{TEMP_MARKER_PREFIX}{session}{TEMP_MARKER_SUFFIX}")
+}
+
+fn parse_marker_session(name: &str) -> Option<&str> {
+    let session = name
+        .strip_prefix(TEMP_MARKER_PREFIX)?
+        .strip_suffix(TEMP_MARKER_SUFFIX)?;
+    validate_session(session).ok()?;
+    Some(session)
+}
+
+fn is_reparse_or_symlink(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn ensure_temp_dir(data_path: &Path) -> Result<PathBuf, OcrError> {
     if data_path.as_os_str().is_empty() {
         return Err(err(ERR_TEMP_FAILED, "缺少插件数据目录，无法保存临时图片"));
     }
     let dir = temp_dir(data_path);
     std::fs::create_dir_all(&dir)
         .map_err(|e| err(ERR_TEMP_FAILED, format!("创建临时目录失败：{e}")))?;
+    let meta = std::fs::symlink_metadata(&dir)
+        .map_err(|e| err(ERR_TEMP_FAILED, format!("检查临时目录失败：{e}")))?;
+    if !meta.is_dir() || is_reparse_or_symlink(&meta) {
+        return Err(err(
+            ERR_TEMP_FAILED,
+            "临时目录异常（不是普通目录），已拒绝访问",
+        ));
+    }
+    Ok(dir)
+}
+
+fn write_session_marker(dir: &Path, session: &str) -> Result<(), OcrError> {
+    let path = dir.join(marker_name(session));
+    let body = format!("{{\"updatedAt\":{}}}", now_millis());
+    std::fs::write(&path, body).map_err(|e| err(ERR_TEMP_FAILED, format!("更新会话标记失败：{e}")))
+}
+
+fn read_session_age_ms(dir: &Path, session: &str, now: u128) -> Option<u128> {
+    let text = std::fs::read_to_string(dir.join(marker_name(session))).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let updated = value.get("updatedAt").and_then(Value::as_u64)? as u128;
+    Some(now.saturating_sub(updated))
+}
+
+/// 刷新会话标记（表示当前会话仍在使用临时目录）。
+pub fn touch_session(data_path: &Path, session: &str) -> Result<(), OcrError> {
+    validate_session(session)?;
+    let dir = ensure_temp_dir(data_path)?;
+    write_session_marker(&dir, session)
+}
+
+/// 从脚本 args 中读取并校验 `session`（必填）。
+pub fn session_from_args(args: &Value) -> Result<String, OcrError> {
+    let session = args.get("session").and_then(Value::as_str).unwrap_or("");
+    validate_session(session)?;
+    Ok(session.to_string())
+}
+
+/// 该路径是否当前会话生成的临时图（位于 `dataPath/tmp` 且文件名会话匹配）。
+pub fn is_session_temp_path(data_path: &Path, session: &str, path: &Path) -> bool {
+    if !path.starts_with(temp_dir(data_path)) {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|part| part.to_str()) else {
+        return false;
+    };
+    parse_temp_name(name).is_some_and(|info| info.session == session)
+}
+
+/// 生成 `dataPath/tmp/ocr-<session>-<millis>-<seq>.png` 并刷新会话标记（绝不写其它目录）。
+pub fn new_temp_png_path(data_path: &Path, session: &str) -> Result<PathBuf, OcrError> {
+    validate_session(session)?;
+    let dir = ensure_temp_dir(data_path)?;
+    write_session_marker(&dir, session)?;
     let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let name = format!(
-        "{TEMP_PREFIX}{}-{}-{seq}.png",
-        now_millis(),
-        std::process::id()
-    );
+    let name = format!("{TEMP_PREFIX}{session}-{}-{seq}.png", now_millis());
     Ok(dir.join(name))
 }
 
-/// 清理临时图：`all = true` 删除全部 `ocr-*.png`（保留 `keep`）；否则删除超过 24 小时或超出最近 32 张的旧图。
+/// 清理临时图。
+///
+/// - `Session`：仅清理当前会话（`keep` 只能是同会话合法临时图的**纯文件名**，不接受目录/路径穿越）；
+/// - `Sweep`：清理当前会话 + 过期（24h）/异常残留 + 其它已失联会话（心跳超过 5 分钟）的文件，
+///   保留其它活跃会话的临时图。
 pub fn cleanup_temp_files(
     data_path: &Path,
-    all: bool,
+    session: &str,
     keep: Option<&Path>,
-) -> Result<usize, OcrError> {
-    let dir = temp_dir(data_path);
-    let entries = match std::fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+    mode: TempCleanupMode,
+) -> Result<TempCleanupReport, OcrError> {
+    validate_session(session)?;
+    let dir = ensure_temp_dir(data_path)?;
+    let mut report = TempCleanupReport::default();
+
+    let keep_name: Option<String> = match (mode, keep) {
+        (TempCleanupMode::Session, Some(path)) => {
+            let name = path
+                .file_name()
+                .and_then(|part| part.to_str())
+                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是有效的临时图片名"))?;
+            let info = parse_temp_name(name)
+                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是本插件生成的临时图片名"))?;
+            if info.session != session {
+                return Err(err(ERR_BAD_ARGS, "keep 参数不属于当前会话"));
+            }
+            let candidate = dir.join(name);
+            let meta = std::fs::symlink_metadata(&candidate)
+                .map_err(|_| err(ERR_TEMP_FAILED, "要保留的临时图片不存在"))?;
+            if !meta.is_file() || is_reparse_or_symlink(&meta) {
+                return Err(err(ERR_TEMP_FAILED, "要保留的临时图片不是普通文件"));
+            }
+            Some(name.to_string())
+        }
+        _ => None,
+    };
+    if mode == TempCleanupMode::Session {
+        if keep_name.is_some() {
+            let _ = write_session_marker(&dir, session);
+        }
+    } else {
+        let _ = write_session_marker(&dir, session);
+    }
+
+    struct Entry {
+        path: PathBuf,
+        name: String,
+        regular: bool,
+    }
+    let mut entries: Vec<Entry> = Vec::new();
+    let read = std::fs::read_dir(&dir);
+    let read = match read {
+        Ok(iter) => iter,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(report),
         Err(error) => return Err(err(ERR_TEMP_FAILED, format!("读取临时目录失败：{error}"))),
     };
-    let now = SystemTime::now();
-    let mut files: Vec<(PathBuf, SystemTime)> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if !is_temp_png_name(&name) {
-            continue;
-        }
-        if !path.is_file() {
-            continue;
-        }
-        let modified = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
-            .unwrap_or(UNIX_EPOCH);
-        files.push((path, modified));
-    }
-    // 新 → 旧；保留最近的 MAX_TEMP_FILES 张
-    files.sort_by(|a, b| b.1.cmp(&a.1));
-    let mut removed = 0usize;
-    let mut kept = 0usize;
-    for (path, modified) in files {
-        let is_keep = keep.is_some_and(|keep| keep == path);
-        let fresh = now
-            .duration_since(modified)
-            .map(|age| age.as_millis() < TEMP_TTL_MS)
-            .unwrap_or(true);
-        let should_remove = if is_keep {
-            false
-        } else if all {
-            true
-        } else {
-            !fresh || kept >= MAX_TEMP_FILES
+        let path = entry.path();
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(_) => continue,
         };
-        if should_remove {
-            if std::fs::remove_file(&path).is_ok() {
-                removed += 1;
+        // 符号链接 / 目录联接 / 普通目录一律不删（不跟进、不误伤）
+        let regular = meta.is_file() && !is_reparse_or_symlink(&meta);
+        entries.push(Entry {
+            path,
+            name,
+            regular,
+        });
+    }
+
+    let now = now_millis();
+    let remove_png = |entry: &Entry, report: &mut TempCleanupReport| {
+        if !entry.regular {
+            return;
+        }
+        match std::fs::remove_file(&entry.path) {
+            Ok(()) => report.removed += 1,
+            Err(_) => report.failed += 1,
+        }
+    };
+
+    for entry in &entries {
+        if !is_own_png_name(&entry.name) {
+            continue;
+        }
+        match parse_temp_name(&entry.name) {
+            Some(info) if info.session == session => {
+                if keep_name.as_deref() == Some(entry.name.as_str()) {
+                    continue;
+                }
+                // Session 模式：清理本会话除 keep 外的全部文件；Sweep 模式：清理本会话旧文件
+                remove_png(entry, &mut report);
             }
-        } else {
-            kept += 1;
+            Some(info) => {
+                if mode != TempCleanupMode::Sweep {
+                    continue; // 会话级清理绝不碰其它会话
+                }
+                let active = read_session_age_ms(&dir, &info.session, now)
+                    .is_some_and(|age| age < TEMP_SESSION_STALE_MS);
+                let expired = now.saturating_sub(info.created_ms) >= TEMP_TTL_MS;
+                if !active || expired {
+                    remove_png(entry, &mut report);
+                }
+            }
+            None => {
+                // 异常残留（旧版命名 / 手工弄乱的名字）：只在 Sweep 时当作残骸清理
+                if mode == TempCleanupMode::Sweep {
+                    remove_png(entry, &mut report);
+                }
+            }
         }
     }
-    Ok(removed)
+
+    // 清理会话标记：无 keep 时删除当前会话标记；Sweep 时顺带删除过期的其它会话标记
+    for entry in &entries {
+        let Some(marker_session) = parse_marker_session(&entry.name) else {
+            continue;
+        };
+        if !entry.regular {
+            continue;
+        }
+        let remove_marker = if marker_session == session {
+            mode == TempCleanupMode::Session && keep_name.is_none()
+        } else if mode == TempCleanupMode::Sweep {
+            read_session_age_ms(&dir, marker_session, now)
+                .map_or(true, |age| age >= TEMP_SESSION_STALE_MS)
+        } else {
+            false
+        };
+        if remove_marker {
+            let _ = std::fs::remove_file(&entry.path);
+        }
+    }
+    Ok(report)
 }
 
-// ── Windows DIB → BMP 文件头（纯函数，可跨平台单测）────────────────
-
-/// 剪贴板 `CF_DIB(V5)` 没有 14 字节 BMP 文件头；补上后交给 `image` 解码。
-/// 关键在 `bfOffBits`：调色板 / `BI_BITFIELDS` 掩码都要算进去，否则颜色错位。
-pub fn dib_to_bmp(dib: &[u8]) -> Option<Vec<u8>> {
-    if dib.len() < 40 {
-        return None;
+/// 剪贴板格式逐级降级：PNG → CF_DIBV5 → CF_DIB。
+///
+/// 某个格式虽然存在但内容损坏/解码失败时，继续尝试下一种可用格式；
+/// 全都没有时返回 `Ok(None)`（剪贴板无图），全部损坏时返回明确错误。
+pub fn decode_clipboard_image_candidates(
+    png: Option<&[u8]>,
+    dibv5: Option<&[u8]>,
+    dib: Option<&[u8]>,
+) -> Result<Option<image::DynamicImage>, OcrError> {
+    if png.is_none() && dibv5.is_none() && dib.is_none() {
+        return Ok(None);
     }
-    let le32 = |range: std::ops::Range<usize>| -> Option<u32> {
-        Some(u32::from_le_bytes(dib.get(range)?.try_into().ok()?))
-    };
-    let header_size = le32(0..4)? as usize;
-    if header_size < 40 || header_size > dib.len() {
-        return None;
+    let mut failures: Vec<String> = Vec::new();
+    if let Some(bytes) = png {
+        match image_input::decode_png_image(bytes) {
+            Ok(image) => return Ok(Some(image)),
+            Err(error) => failures.push(format!("PNG：{}", error.message)),
+        }
     }
-    let bit_count = u16::from_le_bytes(dib.get(14..16)?.try_into().ok()?);
-    let compression = le32(16..20)?;
-    let clr_used = le32(32..36)?;
-    let palette = if clr_used > 0 {
-        clr_used as usize * 4
-    } else if bit_count <= 8 {
-        (1usize << bit_count) * 4
-    } else {
-        0
-    };
-    let masks = if compression == 3 && (bit_count == 16 || bit_count == 32) {
-        12
-    } else {
-        0
-    };
-    let offset = 14usize
-        .checked_add(header_size)?
-        .checked_add(palette)?
-        .checked_add(masks)?;
-    let total = 14usize.checked_add(dib.len())?;
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(b"BM");
-    out.extend_from_slice(&(total as u32).to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&(offset as u32).to_le_bytes());
-    out.extend_from_slice(dib);
-    Some(out)
+    if let Some(bytes) = dibv5 {
+        match dib_to_image(bytes) {
+            Ok(image) => return Ok(Some(image)),
+            Err(message) => failures.push(format!("CF_DIBV5：{message}")),
+        }
+    }
+    if let Some(bytes) = dib {
+        match dib_to_image(bytes) {
+            Ok(image) => return Ok(Some(image)),
+            Err(message) => failures.push(format!("CF_DIB：{message}")),
+        }
+    }
+    Err(err(
+        ERR_BITMAP_FAILED,
+        format!("剪贴板图片损坏或格式不受支持（{}）", failures.join("；")),
+    ))
 }
+
+// DIB 解析 / 解码 / 补 BMP 文件头见 `dib` 模块（支持 V2–V5 内嵌掩码与 BI_ALPHABITFIELDS）。
 
 // ── 测试 ─────────────────────────────────────────────────────────────
 
@@ -1069,64 +1291,198 @@ mod tests {
 
     #[test]
     fn temp_png_name_filter_is_strict() {
-        assert!(is_temp_png_name("ocr-123-4-0.png"));
+        assert!(is_temp_png_name("ocr-abcdef12-1798462497085-0.png"));
+        assert!(
+            !is_temp_png_name("ocr-123-4-0.png"),
+            "旧格式 / 短会话名不合法"
+        );
         assert!(!is_temp_png_name("ocr-.png"));
         assert!(!is_temp_png_name("other.png"));
         assert!(!is_temp_png_name("ocr-1.png"));
-        assert!(!is_temp_png_name("../ocr-1.png"));
+        assert!(!is_temp_png_name("../ocr-abcdef12-1798462497085-0.png"));
+        assert!(
+            !is_temp_png_name("ocr-ABCDEF12-1798462497085-0.png"),
+            "会话名大小写必须严格"
+        );
         assert!(!is_temp_png_name("ocr-1.jpg"));
     }
 
-    #[test]
-    fn dib_to_bmp_builds_valid_header() {
-        // 最小 40 字节 BITMAPINFOHEADER：宽 1、高 1、24 位、BI_RGB
+    fn sample_24bit_dib() -> Vec<u8> {
+        // 1x1 红色像素：40 字节头 + BGR(0,0,255) + 1 字节行填充
         let mut dib = vec![0u8; 44];
         dib[0..4].copy_from_slice(&40u32.to_le_bytes());
         dib[4..8].copy_from_slice(&1i32.to_le_bytes());
         dib[8..12].copy_from_slice(&1i32.to_le_bytes());
         dib[12..14].copy_from_slice(&1u16.to_le_bytes());
         dib[14..16].copy_from_slice(&24u16.to_le_bytes());
-        let bmp = dib_to_bmp(&dib).unwrap();
-        assert_eq!(&bmp[0..2], b"BM");
-        assert_eq!(
-            u32::from_le_bytes(bmp[2..6].try_into().unwrap()) as usize,
-            bmp.len()
-        );
-        assert_eq!(
-            u32::from_le_bytes(bmp[10..14].try_into().unwrap()) as usize,
-            54
-        );
-        assert!(dib_to_bmp(&dib[..20]).is_none());
+        dib[40..43].copy_from_slice(&[0, 0, 255]);
+        dib
+    }
+
+    fn sample_v5_dib() -> Vec<u8> {
+        let mut dib = vec![0u8; 128];
+        dib[0..4].copy_from_slice(&124u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&1i32.to_le_bytes());
+        dib[8..12].copy_from_slice(&1i32.to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        dib[16..20].copy_from_slice(&3u32.to_le_bytes());
+        dib[40..44].copy_from_slice(&0x00FF_0000u32.to_le_bytes());
+        dib[44..48].copy_from_slice(&0x0000_FF00u32.to_le_bytes());
+        dib[48..52].copy_from_slice(&0x0000_00FFu32.to_le_bytes());
+        dib[52..56].copy_from_slice(&0xFF00_0000u32.to_le_bytes());
+        dib[124..128].copy_from_slice(&[0, 0, 255, 128]); // B,G,R,A -> 红、半透明
+        dib
+    }
+
+    fn transparent_png() -> Vec<u8> {
+        use image::{ImageBuffer, Rgba};
+        let img: ImageBuffer<Rgba<u8>, Vec<u8>> = ImageBuffer::from_fn(2, 1, |x, _| {
+            if x == 0 {
+                Rgba([255, 0, 0, 128])
+            } else {
+                Rgba([0, 255, 0, 255])
+            }
+        });
+        let mut out = Vec::new();
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
     }
 
     #[test]
-    fn temp_cleanup_only_removes_own_png_files() {
+    fn clipboard_decode_falls_back_from_corrupt_png_to_dibv5_and_dib() {
+        // 损坏 PNG + 有效 V5：跳过 PNG，读 V5，颜色与透明度正确
+        let v5 = sample_v5_dib();
+        let image = decode_clipboard_image_candidates(Some(b"not a png"), Some(&v5), None)
+            .unwrap()
+            .expect("应降级到 DIBV5");
+        assert_eq!(image.to_rgba8().get_pixel(0, 0).0, [255, 0, 0, 128]);
+
+        // 损坏 PNG + 损坏 V5 + 有效 DIB：继续降级到 CF_DIB
+        let dib = sample_24bit_dib();
+        let image = decode_clipboard_image_candidates(Some(b"bad"), Some(b"bad v5"), Some(&dib))
+            .unwrap()
+            .expect("应降级到 CF_DIB");
+        assert_eq!(image.to_rgba8().get_pixel(0, 0).0, [255, 0, 0, 255]);
+
+        // 透明 PNG 优先且保留 alpha
+        let png = transparent_png();
+        let image = decode_clipboard_image_candidates(Some(&png), Some(&v5), Some(&dib))
+            .unwrap()
+            .expect("应优先使用 PNG");
+        let rgba = image.to_rgba8();
+        assert_eq!(rgba.get_pixel(0, 0).0, [255, 0, 0, 128]);
+        assert_eq!(rgba.get_pixel(1, 0).0, [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn clipboard_decode_reports_error_when_all_formats_corrupt_or_none() {
+        assert!(decode_clipboard_image_candidates(None, None, None)
+            .unwrap()
+            .is_none());
+        let error = decode_clipboard_image_candidates(Some(b"bad"), Some(b"bad"), Some(b"bad"))
+            .unwrap_err();
+        assert_eq!(error.code, ERR_BITMAP_FAILED);
+        assert!(
+            error.message.contains("PNG")
+                && error.message.contains("CF_DIBV5")
+                && error.message.contains("CF_DIB")
+        );
+    }
+
+    #[test]
+    fn temp_lifecycle_is_scoped_by_session_and_cleans_residuals() {
         let base = std::env::temp_dir().join(format!(
-            "ocr-tmp-clean-{}-{}",
+            "ocr-tmp-life-{}-{}",
             std::process::id(),
             now_millis()
         ));
         let data_path = base.join("data");
+        let s1 = "aaaaaa1111";
+        let s2 = "bbbbbb2222";
+        let s3 = "cccccc3333";
         let dir = temp_dir(&data_path);
-        std::fs::create_dir_all(&dir).unwrap();
-        let keep = dir.join("ocr-1000-1-0.png");
-        let stale = dir.join("ocr-1000-1-1.png");
+
+        let old = new_temp_png_path(&data_path, s1).unwrap();
+        let keep = new_temp_png_path(&data_path, s1).unwrap();
+        let other = new_temp_png_path(&data_path, s2).unwrap();
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&keep, b"keep").unwrap();
+        std::fs::write(&other, b"other").unwrap();
         let foreign = dir.join("notes.txt");
-        std::fs::write(&keep, b"a").unwrap();
-        std::fs::write(&stale, b"b").unwrap();
-        std::fs::write(&foreign, b"c").unwrap();
+        std::fs::write(&foreign, b"foreign").unwrap();
 
-        // 保留指定文件时只删其它 ocr-*.png，不碰无关文件
-        let removed = cleanup_temp_files(&data_path, true, Some(&keep)).unwrap();
-        assert_eq!(removed, 1);
+        // 识别新图片成功：只保留当前会话的新临时图，旧图释放；其它会话不受影响
+        let report =
+            cleanup_temp_files(&data_path, s1, Some(&keep), TempCleanupMode::Session).unwrap();
+        assert_eq!(
+            report,
+            TempCleanupReport {
+                removed: 1,
+                failed: 0
+            }
+        );
+        assert!(!old.exists());
         assert!(keep.exists());
-        assert!(!stale.exists());
-        assert!(foreign.exists());
+        assert!(other.exists(), "不能删除其它会话正在使用的图片");
+        assert!(foreign.exists(), "不能删除非本插件文件");
 
-        // 不保留时删掉剩余临时图
-        assert_eq!(cleanup_temp_files(&data_path, true, None).unwrap(), 1);
+        // 清空当前结果：清理本会话全部临时图；其它会话仍保留
+        let report = cleanup_temp_files(&data_path, s1, None, TempCleanupMode::Session).unwrap();
+        assert_eq!(
+            report,
+            TempCleanupReport {
+                removed: 1,
+                failed: 0
+            }
+        );
         assert!(!keep.exists());
-        assert!(foreign.exists());
+        assert!(other.exists());
+
+        // 非法 keep（路径穿越 / 别的会话文件）必须拒绝，不能仅凭前端路径删文件
+        let traversal = cleanup_temp_files(
+            &data_path,
+            s1,
+            Some(Path::new("../other.png")),
+            TempCleanupMode::Session,
+        )
+        .unwrap_err();
+        assert_eq!(traversal.code, ERR_BAD_ARGS);
+        let cross_session =
+            cleanup_temp_files(&data_path, s1, Some(&other), TempCleanupMode::Session).unwrap_err();
+        assert_eq!(cross_session.code, ERR_BAD_ARGS);
+        assert!(other.exists());
+
+        // 启动 Sweep：清理旧格式 / 异常残留，保留活跃会话（s2）的临时图
+        let legacy = dir.join("ocr-123-4-0.png");
+        std::fs::write(&legacy, b"legacy").unwrap();
+        let stale_name = format!(
+            "{TEMP_PREFIX}{s3}-{}-0.png",
+            now_millis().saturating_sub(TEMP_TTL_MS + 1000)
+        );
+        let stale = dir.join(stale_name);
+        std::fs::write(&stale, b"stale").unwrap();
+        let sweep = cleanup_temp_files(&data_path, s3, None, TempCleanupMode::Sweep).unwrap();
+        assert!(sweep.removed >= 2, "旧格式与过期文件都应清理：{sweep:?}");
+        assert!(!legacy.exists());
+        assert!(!stale.exists());
+        assert!(other.exists(), "活跃的其它会话应被保留");
+
+        // 模拟 s2 异常退出（会话心跳过期）：下次 Sweep 清理其残留
+        let marker = dir.join(marker_name(s2));
+        std::fs::write(
+            &marker,
+            format!(
+                "{{\"updatedAt\":{}}}",
+                now_millis() - TEMP_SESSION_STALE_MS - 1000
+            ),
+        )
+        .unwrap();
+        cleanup_temp_files(&data_path, s1, None, TempCleanupMode::Sweep).unwrap();
+        assert!(!other.exists(), "心跳过期的会话残留应在下次启动被清理");
+        assert!(!marker.exists(), "过期会话标记应被清理");
         let _ = std::fs::remove_dir_all(&base);
     }
 

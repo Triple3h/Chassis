@@ -101,3 +101,32 @@ export interface HistoryEntry {
   source: SourceKind
   elapsedMs?: number
 }
+
+export interface CurrentResult {
+  text: string
+  originalText: string
+  engine: 'vision' | 'winrt'
+  language?: string
+  lines: OcrLine[]
+  metadata: OcrMetadata
+  sourceKind: SourceKind
+  /** 可重新识别的来源路径；历史记录不带原图，故为空串。 */
+  sourcePath: string
+  preview: string
+  fromHistory: boolean
+  recognizedAt: number
+}
+
+export type BusyKind = '' | 'status' | 'screenshot' | 'pick' | 'clipboard' | 'recognize'
+
+export type RetryTarget =
+  | { kind: 'status' }
+  | { kind: 'screenshot' }
+  | { kind: 'pick' }
+  | { kind: 'clipboard' }
+  | { kind: 'recognize'; path: string; source: SourceKind }
+
+export interface CleanupReport {
+  removed: number
+  failed: number
+}

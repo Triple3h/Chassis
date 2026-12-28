@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
@@ -12,10 +13,12 @@ use crate::{
     choose_language, err, join_canonical_languages, make_language_option, with_hint, BackendOcr,
     BackendStatus, ClipboardGrab, LanguageOption, OcrError, OcrLine, RawLine, ScreenPermission,
     ENGINE_VISION, ERR_CLIPBOARD_NO_IMAGE, ERR_CLIPBOARD_UNCHANGED, ERR_ENGINE_MISSING,
-    ERR_LANGUAGE_MISSING, ERR_OCR_FAILED,
+    ERR_LANGUAGE_MISSING, ERR_OCR_FAILED, ERR_TIMEOUT,
 };
 
 const ENGINE_BIN: &str = "ocr-engine";
+/// 辅助程序单次调用上限（UI 的 exec 超时 60s；提前收口以便回收子进程）。
+const ENGINE_TIMEOUT: Duration = Duration::from_secs(55);
 const SCREEN_HINT: &str = "未获得屏幕录制权限：到 系统设置 → 隐私与安全性 → 屏幕录制 中勾选 Chassis 并重新打开启动台；期间仍可选择图片或读取剪贴板识字。";
 
 /// 定位原生引擎：优先当前可执行文件同目录（打包后 `dist/recognize` 与 `dist/ocr-engine` 同级），
@@ -49,13 +52,62 @@ fn run_engine(args: &[String]) -> Result<Value, OcrError> {
     let Some(engine) = detect_engine() else {
         return Err(engine_missing());
     };
-    let output = Command::new(&engine)
+    let mut child = Command::new(&engine)
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|_| engine_missing())?;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    // 并发读取 stdout / stderr，避免大输出填满管道导致子进程阻塞
+    let stdout_reader = child.stdout.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut pipe, &mut buf);
+            buf
+        })
+    });
+    let stderr_reader = child.stderr.take().map(|mut pipe| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut pipe, &mut buf);
+            buf
+        })
+    });
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if started.elapsed() >= ENGINE_TIMEOUT {
+                    // 超时必须回收 Swift 子进程，不能留下孤儿进程（读线程随管道关闭自然退出）
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(with_hint(
+                        err(ERR_TIMEOUT, "macOS OCR 辅助程序执行超时"),
+                        "请重试；若图片过大可先压缩或裁剪后再识别。",
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(err(
+                    ERR_OCR_FAILED,
+                    format!("等待 macOS OCR 辅助程序失败：{error}"),
+                ));
+            }
+        }
+    };
+    let stdout_bytes = stdout_reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let stderr_bytes = stderr_reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let stdout = String::from_utf8_lossy(&stdout_bytes).trim().to_string();
+    let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
     let parsed = serde_json::from_str::<Value>(&stdout).ok();
     if let Some(value) = parsed {
         if value.get("ok").and_then(Value::as_bool) == Some(false) {
@@ -82,7 +134,7 @@ fn run_engine(args: &[String]) -> Result<Value, OcrError> {
         "未返回任何内容".to_string()
     };
     let detail: String = detail.chars().take(300).collect();
-    if output.status.code() == Some(127) || detail.contains("No such file") {
+    if status.code() == Some(127) || detail.contains("No such file") {
         return Err(engine_missing());
     }
     Err(err(

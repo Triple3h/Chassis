@@ -2,18 +2,18 @@
 //!
 //! args:
 //! - `{ op: "status" }`（或省略 source）→ 引擎可用性、语言列表、屏幕录制权限预检
-//! - `{ source: "file", path, language? }` → 识别用户选择或 dataPath 临时图片
-//! - `{ source: "clipboard", language? }` → 读取剪贴板图片并识别
+//! - `{ source: "file", path, session, language? }` → 识别用户选择或当前会话临时图片
+//! - `{ source: "clipboard", session, language? }` → 读取剪贴板图片并识别（临时图归属 session）
 //!
-//! 业务失败一律 `done({ ok:false, code, message, hint? })`，不把原始错误直接抛给界面；
-//! stdout 只走 SDK 协议，日志只记录引擎/语言/行数/耗时等元数据，不含识别文本或完整路径。
+//! 临时图生命周期由调用方按 session 通过 `grab-clip cleanup` 管理；本命令失败时只清理自己刚创建的临时图，
+//! 不触碰旧结果。日志只记录引擎 / 语言 / 行数 / 耗时等元数据，不含识别文本或完整路径。
 
 use std::path::PathBuf;
 use std::time::Instant;
 
 use launcher_plugin_ocr::{
-    backend, build_response, cleanup_temp_files, err, error_response, load_image_file,
-    new_temp_png_path, temp_dir, OcrError, ERR_BAD_ARGS,
+    backend, build_response, err, error_response, is_session_temp_path, load_image_file,
+    new_temp_png_path, session_from_args, OcrError, ERR_BAD_ARGS,
 };
 use launcher_plugin_sdk::{json, Context, Level, Result, Value};
 use serde_json::Map;
@@ -88,6 +88,7 @@ fn run_recognize(ctx: &Context, args: &Value) -> std::result::Result<Value, OcrE
         .filter(|value| !value.is_empty());
 
     let data_path = ctx.data_path();
+    let session = session_from_args(args)?;
     let (image_path, temp_path): (PathBuf, Option<PathBuf>) = match source {
         "file" => {
             let raw = args
@@ -99,19 +100,11 @@ fn run_recognize(ctx: &Context, args: &Value) -> std::result::Result<Value, OcrE
                 return Err(err(ERR_BAD_ARGS, "缺少图片路径"));
             }
             let path = PathBuf::from(raw);
-            let is_temp =
-                !data_path.as_os_str().is_empty() && path.starts_with(temp_dir(data_path));
+            let is_temp = is_session_temp_path(data_path, &session, &path);
             (path, is_temp.then(|| PathBuf::from(raw)))
         }
         "clipboard" => {
-            let temp = new_temp_png_path(data_path)?;
-            if let Err(error) = cleanup_temp_files(data_path, false, Some(&temp)) {
-                let _ = ctx.log(
-                    &format!("recognize: 清理旧临时图失败 {}", error.message),
-                    None,
-                    Level::Warn,
-                );
-            }
+            let temp = new_temp_png_path(data_path, &session)?;
             if let Err(error) = backend::grab_clipboard_image(&temp, None, 0) {
                 let _ = std::fs::remove_file(&temp);
                 return Err(error);
@@ -181,15 +174,5 @@ fn run_recognize(ctx: &Context, args: &Value) -> std::result::Result<Value, OcrE
         backend_result.lines,
         metadata,
     );
-
-    if !data_path.as_os_str().is_empty() {
-        if let Err(error) = cleanup_temp_files(data_path, false, temp_path.as_deref()) {
-            let _ = ctx.log(
-                &format!("recognize: 清理临时图失败 {}", error.message),
-                None,
-                Level::Warn,
-            );
-        }
-    }
     Ok(response)
 }
