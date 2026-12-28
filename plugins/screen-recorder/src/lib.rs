@@ -1090,7 +1090,8 @@ mod tests {
         }))
         .unwrap();
         let out = trim.resolved_output_path();
-        assert!(out.to_string_lossy().starts_with("/tmp/demo-裁剪-"));
+        assert_eq!(out.parent(), Some(Path::new("/tmp")));
+        assert!(out.file_name().unwrap().to_string_lossy().starts_with("demo-裁剪-"));
         assert!(out.to_string_lossy().ends_with(".mp4"));
 
         let gif = ExportOptions::from_args(&serde_json::json!({

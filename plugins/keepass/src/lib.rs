@@ -330,7 +330,7 @@ fn commit_inner(path: &Path, temp: &Path, size: u64, kind: Kind) -> Result<Saved
     };
 
     {
-        let file = File::open(temp).map_err(io_err)?;
+        let file = File::options().write(true).open(temp).map_err(io_err)?;
         file.sync_all().map_err(io_err)?;
     }
     fs::rename(temp, path).map_err(io_err)?;

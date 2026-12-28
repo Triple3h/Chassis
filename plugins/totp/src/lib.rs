@@ -516,7 +516,7 @@ fn commit_inner(path: &Path, temp: &Path, size: u64) -> Result<SavedFile, String
         return Err(format!("写入不完整：期望 {size} 字节，实际 {} 字节", meta.len()));
     }
     {
-        let file = File::open(temp).map_err(|err| err.to_string())?;
+        let file = File::options().write(true).open(temp).map_err(|err| err.to_string())?;
         file.sync_all().map_err(|err| err.to_string())?;
     }
     fs::rename(temp, path).map_err(|err| err.to_string())?;
