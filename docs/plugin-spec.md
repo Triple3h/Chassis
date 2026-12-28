@@ -248,6 +248,9 @@ interface SettingDecl {
      - macOS：随插件编译独立原生 Swift 辅助程序 `dist/ocr-engine`（Vision `VNRecognizeTextRequest` + AppKit `NSPasteboard` + CoreGraphics 屏幕录制预检），不随包携带模型或语言数据；
      - Windows：直接调用 WinRT `Windows.Media.Ocr.OcrEngine`（`windows` crate），按系统已安装的 OCR 语言识别；
      - 两端共用同一套结果结构（`engine` / `language` / `text` / `lines` / `metadata`）与错误码；语言包缺失、引擎缺失、权限被拒、剪贴板无图均以结构化失败返回并由 UI 引导，不静默失败。
+     - 临时图片只写 `dataPath/tmp/ocr-<session>-<millis>-<seq>.png`，并在会话清单 `ocr-session-<session>.json` 中登记归属（会话锁 + 原子写）；清理只处理清单内归属文件，`sweep` 保留所有心跳新鲜会话（后台 Worker 心跳 + 可见/聚焦即时续约，租约 15 分钟），避免多会话并发时误删活跃图片；异常残留与失联会话由下次启动 `sweep` 清理。
+     - 识别失败重试按来源选择行为：截图→重新截图、剪贴板→重新读取剪贴板、本地文件→重新识别原文件；不得引用已清理的临时图路径。
+     - 截图失败按壳返回的结构化结果区分用户取消（`false`）、超时、权限拒绝、任务冲突（`SCREENSHOT_BUSY`）与系统调用失败（`SCREENSHOT_FAILED`），各自展示对应提示。
 
 **执行时机与不匹配时的处理**（两处，语义不同）：
 
@@ -646,7 +649,7 @@ const content = await hostUi.getSearchContent()
 | `shell.reveal(path)` | `shell.open` | | `void` |
 | `exec.run({ command, args?, timeoutMs? })` | `exec.spawn` | 只能调本插件的 `script`/`no-view` 命令 | `unknown` |
 | `notify.show({ title, body })` | `notify.show` | | `boolean` |
-| `screenshot.start()` | `screenshot` | 只返回是否成功触发（图进系统剪贴板） | `boolean` |
+| `screenshot.start(options?)` | `screenshot` | 成功 `true`、用户取消 `false`（图进系统剪贴板）；超时/权限拒绝/任务冲突/系统调用失败以 `TIMEOUT` / `PERMISSION_DENIED` / `SCREENSHOT_BUSY` / `SCREENSHOT_FAILED` 拒绝 | `boolean` |
 | `dialog.pickFile({ title?, extensions?, directory?, mode? })` | `dialog.pick` | 默认选文件，`mode: 'folder'` 选目录；directory 仍为起始位置。扩展名只做展示过滤，取消返回 `null` | `string \| null` |
 | `dialog.saveFile({ title?, fileName?, extensions?, directory? })` | `dialog.save` | 弹系统保存框，返回目标路径（**不写文件**）；`fileName` 只能是文件名；取消返回 `null` | `string \| null` |
 | `quicklink.all()` / `add` / `edit` / `remove` | `quicklink` | | `Quicklink[]` / `void` |
@@ -661,7 +664,10 @@ const content = await hostUi.getSearchContent()
 |---|---|
 | `CAPABILITY_DENIED` | 未声明/未授权（正常情况下应为"方法不存在"，此码用于 `invoke` 等间接调用） |
 | `NOT_FOUND` | 命令 / 键 / 会话不存在 |
-| `TIMEOUT` | 超时 |
+| `TIMEOUT` | 超时（含系统截图等待超时） |
+| `PERMISSION_DENIED` | 缺少系统权限（如屏幕录制预检未通过） |
+| `SCREENSHOT_BUSY` | 已有系统交互会话或截图任务进行中 |
+| `SCREENSHOT_FAILED` | 系统截图工具调用失败或平台不支持 |
 | `BAD_ARGS` | 参数不合法（含 schema 校验失败） |
 | `BUSY` | 并发超限 |
 | `INTERNAL` | 宿主内部错误 |

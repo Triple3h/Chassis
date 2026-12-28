@@ -136,8 +136,8 @@ await storage.clear(): Promise<void>
 // 调用同插件的 script 命令：返回值 = 脚本里 done(x) 的 x
 await exec.run<T>({ command, args }, { timeoutMs }): Promise<T>
 
-// 截图（只返回是否触发成功，拿不到图片数据）/ 快捷链接 / 剪贴板
-await screenshot.start(): Promise<boolean>
+// 截图（成功 true、用户取消 false；超时/权限/任务冲突/系统调用失败以结构化错误码拒绝；拿不到图片数据）
+await screenshot.start({ timeoutMs: 180_000 }): Promise<boolean>
 await quicklink.all() / add(info) / edit(id, info) / remove(id)
 await clipboard.readText() / writeText(text)
 
@@ -351,8 +351,8 @@ Vite / TS 都走标准 node_modules 解析，**不需要 alias 或 paths**。两
 ### 5.2 `Screenshot.start()` 拿不到图片
 
 - **现象**：想直接拿到截图数据解码，结果只返回 `boolean`。
-- **原因**：API 只负责「触发宿主截图流程」，截图结果通常进系统剪贴板。
-- **对策**：触发后延时读剪贴板 → 失败则提示用户 `⌘V` 粘贴；另备「选择图片 / 拖拽 / 本地路径」多条路。
+- **原因**：API 只负责「触发宿主截图流程」，截图结果通常进系统剪贴板；失败时用 `LauncherError.code` 区分 `TIMEOUT` / `PERMISSION_DENIED` / `SCREENSHOT_BUSY` / `SCREENSHOT_FAILED`，不要统一显示成取消。
+- **对策**：显式传足够大的 `timeoutMs`，捕获结构化错误并分别提示；触发后延时读剪贴板 → 失败则提示用户 `⌘V` 粘贴；另备「选择图片 / 拖拽 / 本地路径」多条路。
 
 ### 5.3 View 插件读不了本地路径
 

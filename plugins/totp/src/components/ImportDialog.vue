@@ -8,6 +8,7 @@ import { exec, host, screenshot } from '@launcher/api'
 import { accountInitial, accountTone } from '../core/avatar'
 import { decryptBackup, parseBackupText } from '../core/backup'
 import { pickImportFile, readLocalImportFile } from '../core/hostFile'
+import { describeScreenshotStartError } from '../core/screenshot'
 import { parseMigrationUri } from '../core/migration'
 import { isMigrationUri, isOtpAuthUri, parseOtpAuthUri } from '../core/otpauth'
 import { decodeQrFromBlob, decodeQrFromVideo, warmupQr } from '../core/qr'
@@ -284,7 +285,7 @@ async function hostScreenshot() {
     }
   } catch (err) {
     stage.value = 'error'
-    hint.value = `无法唤起截图：${err instanceof Error ? err.message : '请检查宿主截图权限'}`
+    hint.value = describeScreenshotStartError(err)
     return
   }
 

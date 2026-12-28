@@ -364,7 +364,7 @@ Chassis/
 | `clipboard.readText` | — | `string` | |
 | `clipboard.writeText` | `{ text: string }` | `void` | 优先 `arboard`；失败回落 |
 | `clipboard.watch` | `{ enabled: boolean }` | `{ ok: boolean; reason?: string }` | 订阅系统剪贴板**变化事件**（不带内容）。Windows：`AddClipboardFormatListener` → `WM_CLIPBOARDUPDATE`（零轮询）；其余平台 `{ ok:false, reason:'unsupported' }`。变化时壳主动通知内核 `clipboard/changed`（见 §4.1 通知表） |
-| `screenshot.start` | — | `{ ok: boolean; reason?: string }` | 触发**区域截图**，结果进系统剪贴板（不返回图像数据）。macOS `screencapture -i -c`；Windows `explorer ms-screenclip:`（唤起即返回，`ok` = 成功唤起）；其余平台 `{ ok:false, reason:'unsupported' }`。等用户完成 / 取消才应答，内核侧超时给足（300s） |
+| `screenshot.start` | — | `{ ok: boolean; reason?: 'cancelled' \| 'timeout' \| 'permission' \| 'busy' \| 'failed' \| 'unsupported' }` | 触发**区域截图**，结果进系统剪贴板（不返回图像数据）。复用通用系统交互会话（`interaction`）：先独占登记并隐藏启动台主窗口，再唤起 macOS `screencapture -i -c`（先做 `CGPreflightScreenCaptureAccess` 预检）/ Windows `explorer ms-screenclip:`；等用户完成或取消才应答（Windows 也等待剪贴板出现新图或覆盖层关闭，不再“唤起即返回”），完成 / 取消 / 超时 / 异常由 RAII 恢复窗口与焦点。`ok:true` 成功；`reason` 分别表示用户取消、超时、权限拒绝、任务冲突、系统调用失败、平台不支持；内核映射为取消 `Ok(false)`，其余抛 `TIMEOUT` / `PERMISSION_DENIED` / `SCREENSHOT_BUSY` / `SCREENSHOT_FAILED`。内核侧超时 300s |
 | `dialog.pickFile` | `{ title?, extensions?, directory? }` | `string \| null` | 弹系统文件选择框，返回用户选中的路径（**不读文件**，取消 = `null`）。`extensions` 只做展示过滤；面板挂在启动台窗口下（macOS 上是 sheet，**不进 app-modal 模态循环**——否则面板一被隐藏，后续 `window.show` 全部堵死）；打开期间壳不因失焦通知隐藏（`window/blurred` 暂停、热键 toggle 与 `window.hide` 均忽略——母窗口和面板必须一起进退），等用户完成 / 取消才应答，内核侧超时 300s |
 | `dialog.saveFile` | `{ title?, fileName?, extensions?, directory? }` | `string \| null` | 弹系统**保存**框，返回用户选定的目标路径（取消 = `null`）；**不写文件**（写盘仍由插件脚本完成）。`fileName` 只接受文件名（不允许路径分隔符）；与选择框同一套 sheet / 失焦避让 / 300s 超时 |
 | `open.url` | `{ url: string }` | `void` | 只允许 http/https/mailto |
@@ -742,7 +742,7 @@ window.parent.postMessage({ __launcher: 1, token, id, method, params }, '*')
 | `ctx.shell.reveal` | `shell.open` | `{ path }` | `void` |
 | `ctx.exec.run` | `exec.spawn` | `{ command, args?, timeoutMs? }` | `unknown`（= 脚本 `done(x)` 的 x） |
 | `ctx.notify.show` | `notify.show` | `{ title, body }` | `boolean` |
-| `ctx.screenshot.start` | `screenshot` | — | `boolean` |
+| `ctx.screenshot.start` | `screenshot` | `{ timeoutMs? }`（SDK 调用选项） | `boolean`：成功 `true`、用户取消 `false`；超时 / 权限拒绝 / 任务冲突 / 系统调用失败以 `{ code, message }` 拒绝（`TIMEOUT` / `PERMISSION_DENIED` / `SCREENSHOT_BUSY` / `SCREENSHOT_FAILED`） |
 | `ctx.dialog.pickFile` | `dialog.pick` | `{ title?, extensions?, directory? }` | `string \| null` |
 | `ctx.dialog.saveFile` | `dialog.save` | `{ title?, fileName?, extensions?, directory? }` | `string \| null` |
 | `ctx.quicklink.all/add/edit/remove` | `quicklink` | 见 §8.8 | — |
@@ -931,7 +931,7 @@ pnpm build:plugins && pnpm pack:plugins    # 构建全部出厂插件 + 打 zip 
 探不到则回退自建索引，带目录变化增量）。
 当前平台差异（对外可见的部分）：热键默认 `Ctrl+Shift+Space`（`Alt+Space` 是系统窗口菜单键）；
 选中文本走 UI Automation（**无需授权**，只支持实现了 TextPattern 的控件）；
-区域截图唤起系统截图（`ms-screenclip:`）；数据目录 `%APPDATA%\Chassis`。
+区域截图唤起系统截图（`ms-screenclip:`，等待截图完成/取消后恢复窗口）；数据目录 `%APPDATA%\Chassis`。
 
 ### M7 — 插件远程更新（2026-09-18 立项）
 **交付**：内核侧三条规则（extensions 可覆盖非 essential 出厂插件 / 原子安装 + 备份 + 回滚 / `revertToBuiltin`）、

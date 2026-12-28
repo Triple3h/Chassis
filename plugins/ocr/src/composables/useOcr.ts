@@ -10,6 +10,7 @@ import {
   recognizeFile,
 } from '../core/api'
 import { errorView, failureFromHostError, makeFailure, type ErrorView } from '../core/errors'
+import { retryTargetForSource } from '../core/retry'
 import {
   engineLabel,
   formatBytes,
@@ -204,9 +205,10 @@ export function useOcr(options: UseOcrOptions) {
       const result = await recognizeFile(path, selectedLanguage, session)
       if (!alive || taskId !== activeTask) return
       if (isScriptFailure(result)) {
-        setFailure(result, { kind: 'recognize', path, source: sourceKind })
         // 截图尝试失败：本次落盘的临时图无用，清理它但保留上一张结果的原图
         if (sourceKind === 'screenshot') cleanupOwnTemp(previousTemp)
+        // 重试目标按来源决定：绝不引用可能已被清理的截图/剪贴板临时图路径
+        setFailure(result, retryTargetForSource(sourceKind, path))
         return
       }
       applyResult(result, sourceKind, path)
@@ -291,8 +293,8 @@ export function useOcr(options: UseOcrOptions) {
       void takeClipboard()
       return
     }
-    if (target.kind === 'recognize') {
-      void recognizeFromPath(target.path, target.source, language.value)
+    if (target.kind === 'file') {
+      void recognizeFromPath(target.path, 'file', language.value)
     }
   }
 

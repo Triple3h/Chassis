@@ -26,6 +26,13 @@ use super::interaction;
 /// 用户完成或取消系统截图的最长等待时间（毫秒）。
 const INTERACTION_TIMEOUT_MS: u64 = 120_000;
 
+#[cfg(target_os = "macos")]
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    /// 屏幕录制权限预检（不弹系统授权框，仅返回当前是否已有权限）
+    fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
 /// 触发区域截图。立刻返回完成信号（结果在 `Receiver` 里）。
 pub fn start(app: &AppHandle, _params: &Value) -> Receiver<Result<Value, String>> {
     let (sender, receiver) = channel();
@@ -91,6 +98,12 @@ fn run(app: &AppHandle) -> Result<Value, String> {
         log_line("[screenshot] 忽略：已有系统交互会话进行中");
         return Ok(json!({ "ok": false, "reason": "busy" }));
     };
+    // macOS 屏幕录制权限预检：被拒绝时不隐藏窗口、不唤起截图，返回明确原因
+    #[cfg(target_os = "macos")]
+    if !unsafe { CGPreflightScreenCaptureAccess() } {
+        log_line("[screenshot] 无屏幕录制权限");
+        return Ok(json!({ "ok": false, "reason": "permission" }));
+    }
     // 先隐藏启动台，再启动系统截图工具；守卫最后析构，确保恢复窗口时仍处于受保护会话内
     let _window_guard = CaptureWindowGuard::hide_for_capture(app);
 
@@ -113,17 +126,28 @@ fn run_macos() -> Result<Value, String> {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
-    let mut child = Command::new("/usr/sbin/screencapture")
+    let mut child = match Command::new("/usr/sbin/screencapture")
         .args(["-i", "-c"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|err| format!("screencapture 启动失败：{err}"))?;
+    {
+        Ok(child) => child,
+        Err(err) => {
+            log_line(&format!("[screenshot] screencapture 启动失败：{err}"));
+            return Ok(json!({ "ok": false, "reason": "failed", "detail": err.to_string() }));
+        }
+    };
     let deadline = Instant::now() + Duration::from_millis(INTERACTION_TIMEOUT_MS);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(json!({ "ok": status.success() })),
+            Ok(Some(status)) => {
+                if status.success() {
+                    return Ok(json!({ "ok": true }));
+                }
+                return Ok(json!({ "ok": false, "reason": "cancelled" }));
+            }
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
@@ -136,7 +160,8 @@ fn run_macos() -> Result<Value, String> {
             Err(err) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("等待 screencapture 失败：{err}"));
+                log_line(&format!("[screenshot] 等待 screencapture 失败：{err}"));
+                return Ok(json!({ "ok": false, "reason": "failed", "detail": err.to_string() }));
             }
         }
     }
@@ -187,12 +212,16 @@ fn run_windows() -> Result<Value, String> {
     let initial_pid = window_pid(initial_foreground);
 
     // explorer 处理 `ms-screenclip:` 协议：直接拉出截图覆盖层，不经过 cmd 窗口。
-    let status = Command::new("explorer")
-        .arg("ms-screenclip:")
-        .status()
-        .map_err(|err| format!("explorer 启动失败：{err}"))?;
+    let status = match Command::new("explorer").arg("ms-screenclip:").status() {
+        Ok(status) => status,
+        Err(err) => {
+            log_line(&format!("[screenshot] explorer 启动失败：{err}"));
+            return Ok(json!({ "ok": false, "reason": "failed", "detail": err.to_string() }));
+        }
+    };
     if !status.success() {
-        return Err("打不开系统截图工具（ms-screenclip:）".to_string());
+        log_line("[screenshot] 无法唤起系统截图工具（ms-screenclip:）");
+        return Ok(json!({ "ok": false, "reason": "failed" }));
     }
 
     let started = Instant::now();
@@ -242,8 +271,8 @@ fn run_windows() -> Result<Value, String> {
                 candidate = None;
             }
             if overlay.is_none() && started.elapsed() >= OVERLAY_APPEAR_TIMEOUT {
-                log_line("[screenshot] 未检测到系统截图覆盖层");
-                return Ok(json!({ "ok": false, "reason": "cancelled" }));
+                log_line("[screenshot] 未检测到系统截图覆盖层（系统调用失败）");
+                return Ok(json!({ "ok": false, "reason": "failed" }));
             }
         }
         std::thread::sleep(Duration::from_millis(60));

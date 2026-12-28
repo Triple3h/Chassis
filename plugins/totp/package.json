@@ -56,7 +56,7 @@
     "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
     "build:scripts": "cargo build --release -p launcher-plugin-totp && node ../../scripts/build-plugin.mjs totp --copy-scripts --keep-dist",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test": "node ../../scripts/run-ts.mjs test/core.test.ts",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts && node ../../scripts/run-ts.mjs test/screenshot.test.ts",
     "preview": "vite preview",
     "test:scripts": "cargo test -p launcher-plugin-totp"
   },

@@ -252,6 +252,11 @@ export const ERROR_TEXT: Record<string, ErrorCopy> = {
     message: '没有成功唤起系统区域截图。',
     hint: 'Windows 请确认「截图工具」可用；也可以改用「选择图片」或「读取剪贴板图片」。',
   },
+  SCREENSHOT_BUSY: {
+    title: '截图任务进行中',
+    message: '已有系统交互或截图任务正在进行，本次截图未启动。',
+    hint: '请先完成或取消当前截图 / 文件选择，然后再试一次。',
+  },
   DIALOG_FAILED: {
     title: '无法打开文件选择框',
     message: '系统文件选择框未能打开或返回结果。',

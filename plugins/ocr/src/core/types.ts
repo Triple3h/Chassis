@@ -124,7 +124,8 @@ export type RetryTarget =
   | { kind: 'screenshot' }
   | { kind: 'pick' }
   | { kind: 'clipboard' }
-  | { kind: 'recognize'; path: string; source: SourceKind }
+  /** 仅用于用户主动选择的原文件：禁止指向会随识别失败/清理而删除的会话临时图。 */
+  | { kind: 'file'; path: string }
 
 export interface CleanupReport {
   removed: number

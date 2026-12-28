@@ -79,6 +79,8 @@ export interface FakeShell {
   waitFor: (method: string, timeoutMs?: number) => Promise<void>
   /** 真壳会在 `window.show` 里带回"上屏之前读到的前台选中文本"，这里模拟它 */
   showSelection: string | null
+  /** 自定义假壳对 `screenshot.start` 的应答（默认 `{ok:true}`；用于测试取消/超时/权限/冲突/失败） */
+  setScreenshotReply: (reply: Record<string, unknown>) => void
   /** 假壳对 `app.usage` 的回答（状态条要拼"启动台一共占多少"的壳那一半） */
   usage: { rss: number; cpuMs: number }
   /** 假壳认为的「当前窗口几何」：`window.bounds` 读它、`window.setBounds` / `window.restoreBounds` 改它 */
@@ -222,6 +224,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const calls: Array<{ method: string; params: Record<string, unknown> }> = []
   const usage = { rss: 96 * 1024 * 1024, cpuMs: 1234 }
   let showSelection: string | null = null
+  let screenshotReply: Record<string, unknown> = { ok: true }
   let recordShell = options.recordFromBoot === true
   let stdoutBuffer = ''
 
@@ -282,9 +285,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
                 // 剪贴板监听：假壳按「支持」应答（真壳在 Windows 上开线程监听，其余平台返回 unsupported）
                 : message.method === 'clipboard.watch'
                   ? { ok: true }
-                  // 截图原语（D18 下沉后由壳执行）：假壳按「成功触发」应答
+                  // 截图原语（D18 下沉后由壳执行）：默认按「成功触发」应答，可被测试覆盖
                   : message.method === 'screenshot.start'
-                    ? { ok: true }
+                    ? { ...screenshotReply }
                     // 文件选择原语：假壳返回固定路径（取消 = path null）
                     : message.method === 'dialog.pickFile'
                       ? { ok: true, path: '/tmp/fake-vault.kdbx' }
@@ -355,6 +358,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
         },
         set showSelection(value: string | null) {
           showSelection = value
+        },
+        setScreenshotReply: (reply: Record<string, unknown>) => {
+          screenshotReply = { ...reply }
         },
         notify: (method, params) => {
           stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, ...(params ? { params } : {}) })}\n`)

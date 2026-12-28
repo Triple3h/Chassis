@@ -68,7 +68,7 @@
     "preview": "vite preview",
     "build:scripts": "cargo build --release -p launcher-plugin-ocr && node ../../scripts/build-plugin.mjs ocr --copy-scripts --keep-dist && node scripts/build-macos-engine.mjs",
     "build": "npm run build:view && npm run build:scripts",
-    "test": "node ../../scripts/run-ts.mjs test/core.test.ts && node ../../scripts/run-ts.mjs test/history.test.ts && node ../../scripts/run-ts.mjs test/screenshot.test.ts",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts && node ../../scripts/run-ts.mjs test/history.test.ts && node ../../scripts/run-ts.mjs test/screenshot.test.ts && node ../../scripts/run-ts.mjs test/retry.test.ts",
     "test:scripts": "cargo test -p launcher-plugin-ocr"
   },
   "dependencies": {

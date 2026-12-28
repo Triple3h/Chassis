@@ -13,8 +13,8 @@
 use std::path::PathBuf;
 
 use launcher_plugin_ocr::{
-    backend, cleanup_temp_files, err, error_response, load_image_file, new_temp_png_path,
-    session_from_args, touch_session, OcrError, TempCleanupMode, ERR_BAD_ARGS,
+    backend, clean_temp_files, cleanup_temp_files, err, error_response, load_image_file,
+    new_temp_png_path, session_from_args, touch_session, OcrError, TempCleanupMode, ERR_BAD_ARGS,
 };
 use launcher_plugin_sdk::{json, Context, Level, Result, Value};
 use serde_json::Map;
@@ -31,7 +31,7 @@ fn dispatch(ctx: &Context) -> Result<()> {
         "grab" => op_grab(ctx, &args),
         "cleanup" => op_cleanup(ctx, &args, TempCleanupMode::Session),
         "sweep" => op_cleanup(ctx, &args, TempCleanupMode::Sweep),
-        "clean" => op_cleanup(ctx, &args, TempCleanupMode::Sweep),
+        "clean" => op_clean(ctx, &args),
         "touch" => op_touch(ctx, &args),
         other => Err(err(
             ERR_BAD_ARGS,
@@ -124,5 +124,14 @@ fn op_cleanup(
         return Err(err(ERR_BAD_ARGS, "sweep/clean 不支持 keep 参数"));
     }
     let report = cleanup_temp_files(ctx.data_path(), &session, keep.as_deref(), mode)?;
+    Ok(json!({ "ok": true, "removed": report.removed, "failed": report.failed }))
+}
+
+fn op_clean(ctx: &Context, args: &Value) -> std::result::Result<Value, OcrError> {
+    let session = session_from_args(args)?;
+    if args.get("keep").is_some() {
+        return Err(err(ERR_BAD_ARGS, "clean 不支持 keep 参数"));
+    }
+    let report = clean_temp_files(ctx.data_path(), &session)?;
     Ok(json!({ "ok": true, "removed": report.removed, "failed": report.failed }))
 }

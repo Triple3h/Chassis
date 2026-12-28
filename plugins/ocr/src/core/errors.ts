@@ -27,6 +27,24 @@ export function failureFromHostError(error: unknown, fallbackCode: string): Scri
   return makeFailure(code === 'CAPABILITY_DENIED' ? 'CAPABILITY_DENIED' : fallbackCode)
 }
 
+const SCREENSHOT_ERROR_CODES = new Set([
+  'TIMEOUT',
+  'PERMISSION_DENIED',
+  'CAPABILITY_DENIED',
+  'SCREENSHOT_BUSY',
+  'SCREENSHOT_FAILED',
+])
+
+/** 把宿主 `screenshot.start()` 抛出的结构化错误映射为可展示的失败对象（OCR-11 不统一归为取消）。 */
+export function screenshotFailureFromError(error: unknown): ScriptFailure {
+  const raw = (error && typeof error === 'object' ? error : {}) as { code?: unknown; message?: unknown; hint?: unknown }
+  const code =
+    typeof raw.code === 'string' && SCREENSHOT_ERROR_CODES.has(raw.code) ? raw.code : 'SCREENSHOT_FAILED'
+  const message = typeof raw.message === 'string' ? raw.message : ''
+  const hint = typeof raw.hint === 'string' && raw.hint ? raw.hint : undefined
+  return makeFailure(code, message, hint)
+}
+
 export function errorView(failure: ScriptFailure): ErrorView {
   const copy = ERROR_TEXT[failure.code] ?? ERROR_TEXT.UNKNOWN
   const action: ErrorAction = REDETECT_CODES.has(failure.code) ? 'redetect' : 'retry'

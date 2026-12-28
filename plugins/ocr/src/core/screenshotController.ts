@@ -1,3 +1,4 @@
+import { screenshotFailureFromError } from './errors'
 import type { GrabResult, ScriptFailure } from './types'
 
 export const SHOT_WAIT_TOTAL_MS = 90_000
@@ -61,7 +62,15 @@ export class ScreenshotController {
         return
       }
       const token = tokenResult
-      const started = await this.deps.startScreenshot()
+      let started: boolean
+      try {
+        started = await this.deps.startScreenshot()
+      } catch (error) {
+        if (this.cancelled || this.disposed) return
+        // 宿主结构化失败（超时 / 权限拒绝 / 任务冲突 / 系统调用失败）必须按码区分，不能吞成取消
+        this.deps.onFailure(screenshotFailureFromError(error))
+        return
+      }
       if (this.cancelled || this.disposed) return
       if (!started) {
         this.deps.onFailure({ ok: false, code: 'CANCELLED', message: '' })

@@ -241,5 +241,37 @@ await test('卸载释放后迟到的异步结果不得回调界面或识别', as
   assert.deepEqual(ctx.waiting, [true], '释放后不再回调界面状态')
 })
 
+await test('宿主结构化失败：区分超时、权限拒绝、任务冲突与系统调用失败，不统一成取消', async () => {
+  const cases: Array<[string, string]> = [
+    ['TIMEOUT', 'TIMEOUT'],
+    ['PERMISSION_DENIED', 'PERMISSION_DENIED'],
+    ['SCREENSHOT_BUSY', 'SCREENSHOT_BUSY'],
+    ['SCREENSHOT_FAILED', 'SCREENSHOT_FAILED'],
+    ['CAPABILITY_DENIED', 'CAPABILITY_DENIED'],
+    ['UNKNOWN_HOST_ERROR', 'SCREENSHOT_FAILED'],
+  ]
+  for (const [hostCode, expected] of cases) {
+    let started = 0
+    const ctx = setup({
+      startScreenshot: async () => {
+        started += 1
+        throw Object.assign(new Error(`宿主失败 ${hostCode}`), { code: hostCode })
+      },
+    })
+    await ctx.controller.run()
+    assert.equal(started, 1)
+    assert.deepEqual(ctx.failures.map((item) => item.code), [expected], `宿主错误码 ${hostCode}`)
+    assert.deepEqual(ctx.recognized, [], '截图失败时不得继续抓图/识别')
+    assert.equal(ctx.busy.at(-1), false, '失败后必须释放忙碌状态')
+    assert.equal(ctx.waiting.at(-1), false)
+  }
+
+  // 用户取消（壳返回 false）与上面各类失败码严格区分
+  const cancelled = setup({ startScreenshot: async () => false })
+  await cancelled.controller.run()
+  assert.deepEqual(cancelled.failures.map((item) => item.code), ['CANCELLED'])
+  assert.equal(cancelled.busy.at(-1), false)
+})
+
 console.log(`\n${passed} 通过，${failed} 失败`)
 if (failed > 0) process.exit(1)

@@ -12,6 +12,24 @@ use crate::error::{KernelError, Result};
 use crate::link::ShellLink;
 use crate::services::audited;
 
+/// 壳返回的截图结果 → 内核语义：取消为 `Ok(false)`，其余失败按明确错误码抛出。
+fn map_screenshot_response(res: &Value) -> Result<bool> {
+    if res.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(true);
+    }
+    match res.get("reason").and_then(Value::as_str) {
+        None | Some("cancelled") => Ok(false),
+        Some("timeout") => Err(KernelError::new("TIMEOUT", "等待系统截图完成超时")),
+        Some("permission") => Err(KernelError::new("PERMISSION_DENIED", "没有屏幕录制权限，无法进行系统截图")),
+        Some("busy") => Err(KernelError::new(
+            "SCREENSHOT_BUSY",
+            "已有系统交互或截图任务正在进行，请完成或取消后再试",
+        )),
+        Some("unsupported") => Err(KernelError::new("SCREENSHOT_FAILED", "当前平台不支持系统截图")),
+        Some(_) => Err(KernelError::new("SCREENSHOT_FAILED", "系统截图工具调用失败")),
+    }
+}
+
 const ALLOWED_URL_PROTOCOLS: [&str; 3] = ["http:", "https:", "mailto:"];
 
 /// 交互式截图要等用户操作（拖选区 / 取消，可能几十秒）：链路超时给足。
@@ -153,22 +171,30 @@ impl Primitives {
         .await
     }
 
-    /// 区域截图 → 系统剪贴板（requirements §6.1 / §8.6：只返回是否成功触发）。
+    /// 区域截图 → 系统剪贴板。
     ///
     /// 截图是**系统调用，由壳执行**（architecture D18：内核不再直接 exec；macOS 壳跑
     /// `screencapture -i -c`、Windows 壳跑 `ms-screenclip:`、其余平台壳返回 `unsupported`）。
-    /// 交互式截图会等用户完成 / 取消（可能几十秒），超时按 `SCREENSHOT_TIMEOUT` 给足；
-    /// 壳未连接 / 不支持 / 超时：一律 false —— 这是**预期内的降级**（UI 侧提示不可用），
-    /// 不是错误。
+    /// 交互式截图会等用户完成 / 取消（可能几十秒），超时按 `SCREENSHOT_TIMEOUT` 给足。
+    ///
+    /// 返回语义（OCR-11）：
+    /// - `Ok(true)`：成功截到图片并写入系统剪贴板；
+    /// - `Ok(false)`：用户主动取消（壳返回 `reason: "cancelled"`）；
+    /// - `Err(TIMEOUT)` / `Err(PERMISSION_DENIED)` / `Err(SCREENSHOT_BUSY)` / `Err(SCREENSHOT_FAILED)`：
+    ///   分别表示超时、缺少屏幕录制权限、已有系统交互/截图任务冲突、系统截图调用失败。
     pub async fn screenshot_start(&self, plugin_id: &str) -> Result<bool> {
         audited(&self.audit, plugin_id, "ui", "ctx.screenshot.start", "screenshot", None, async {
-            match self.link.request_with_timeout("screenshot.start", None, SCREENSHOT_TIMEOUT).await {
-                Ok(res) => Ok(res.get("ok").and_then(Value::as_bool).unwrap_or(false)),
+            let res = match self.link.request_with_timeout("screenshot.start", None, SCREENSHOT_TIMEOUT).await {
+                Ok(res) => res,
                 Err(err) => {
                     crate::log_warn!("截图原语不可用（{}）：{}", err.code, err.message);
-                    Ok(false)
+                    if err.code == "TIMEOUT" {
+                        return Err(KernelError::new("TIMEOUT", "等待系统截图完成超时"));
+                    }
+                    return Err(KernelError::new("SCREENSHOT_FAILED", "无法调用系统截图工具"));
                 }
-            }
+            };
+            map_screenshot_response(&res)
         })
         .await
     }
@@ -562,13 +588,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn visibility_usage_and_screenshot_degrade_when_disconnected() {
+    async fn visibility_usage_and_screenshot_when_disconnected() {
         let link = ShellLink::new(Arc::new(|_| {}));
         let primitives = Primitives::new(link, Arc::new(AuditLog::new(std::path::Path::new("/tmp/nowhere-primitives"))));
         assert_eq!(primitives.is_visible().await, None, "壳未连接必须返回 None 而不是 false");
         assert!(primitives.app_usage().await.is_none());
-        // 截图已下沉到壳（D18）：壳未连接时降级为 false，绝不能在内核里自己 exec
-        assert!(!primitives.screenshot_start("test-plugin").await.unwrap(), "壳未连接时截图降级为 false");
+        // 截图已下沉到壳（D18）：壳未连接属于系统调用失败，必须与「用户取消」区分，且绝不在内核自己 exec
+        let shot = primitives.screenshot_start("test-plugin").await.unwrap_err();
+        assert_eq!(shot.code, "SCREENSHOT_FAILED", "壳未连接不能伪装成用户取消");
         assert!(
             primitives.dialog_pick_file("test-plugin", "ui", "选库", &[], None, None).await.is_err(),
             "壳未连接时文件选择框返回错误（插件退回手填）"
@@ -577,5 +604,25 @@ mod tests {
             primitives.dialog_save_file("test-plugin", "ui", "导出", "x.kdbx", &[], None).await.is_err(),
             "壳未连接时保存对话框同样报错（插件提示需要更新）"
         );
+    }
+
+    #[test]
+    fn screenshot_response_distinguishes_cancel_timeout_permission_busy_and_failure() {
+        assert_eq!(map_screenshot_response(&json!({ "ok": true })).unwrap(), true);
+        assert_eq!(map_screenshot_response(&json!({ "ok": false, "reason": "cancelled" })).unwrap(), false, "取消 = Ok(false)");
+        // 兼容旧壳：没有 reason 的 ok:false 沿用取消语义
+        assert_eq!(map_screenshot_response(&json!({ "ok": false })).unwrap(), false);
+
+        for (reason, expected) in [
+            ("timeout", "TIMEOUT"),
+            ("permission", "PERMISSION_DENIED"),
+            ("busy", "SCREENSHOT_BUSY"),
+            ("failed", "SCREENSHOT_FAILED"),
+            ("unsupported", "SCREENSHOT_FAILED"),
+            ("mystery", "SCREENSHOT_FAILED"),
+        ] {
+            let error = map_screenshot_response(&json!({ "ok": false, "reason": reason })).unwrap_err();
+            assert_eq!(error.code, expected, "reason={reason}");
+        }
     }
 }

@@ -14,6 +14,7 @@
 //! - 可变文件只写 `dataPath/tmp/ocr-*.png`；不写 `pluginPath`；日志不打印识别文本与图片内容。
 //! - 业务失败统一 `{ ok: false, code, message, hint? }`，由 UI 转成可操作引导。
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -55,9 +56,9 @@ pub const PREVIEW_MAX_EDGE: u32 = 640;
 pub const PREVIEW_JPEG_QUALITY: u8 = 78;
 /// 预览 data URL 的硬上限（字符数），避免挤占识别结果预算。
 pub const MAX_PREVIEW_CHARS: usize = 180_000;
-/// 生成的临时图最长保留 24 小时；会话心跳超过 5 分钟视为已退出（可被下次启动清理）。
+/// 临时图最长保留 24 小时；会话租约 15 分钟（后台/隐藏页面心跳受节流或系统休眠时避免误删活跃会话）。
 pub const TEMP_TTL_MS: u128 = 24 * 60 * 60 * 1000;
-pub const TEMP_SESSION_STALE_MS: u128 = 5 * 60 * 1000;
+pub const TEMP_SESSION_STALE_MS: u128 = 15 * 60 * 1000;
 pub const TEMP_PREFIX: &str = "ocr-";
 const TEMP_MARKER_PREFIX: &str = "ocr-session-";
 const TEMP_MARKER_SUFFIX: &str = ".json";
@@ -710,21 +711,23 @@ pub fn join_canonical_languages(tags: &[String]) -> String {
     out.join("+")
 }
 
-// ── 临时文件（只写 dataPath/tmp，按会话隔离）──────────────────────
+// ── 临时文件（只写 dataPath/tmp，按会话 manifest 严格校验归属）────
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TempCleanupMode {
-    /// 只清理当前会话：无 keep 时清理本会话全部临时图与会话标记；有 keep 时只保留该图。
+    /// 只清理当前会话：只处理当前会话 manifest 中登记的归属文件；无 keep 时清理全部并移除 manifest，
+    /// 有 keep 时必须保留的是当前会话已登记的合法文件。
     Session,
-    /// 启动/手动清理：清理当前会话、异常残留、过期文件；保留其它活跃会话正在使用的图片。
+    /// 启动/后台清理：清理异常残留、过期/失联会话文件；**保护所有活跃会话（含当前会话）的归属文件**。
     Sweep,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TempCleanupReport {
-    /// 成功删除的 `ocr-*.png` 临时图数量（会话标记文件不计入）。
+    /// 成功删除的 `ocr-*.png` 临时图数量（会话标记/锁文件不计入）。
     pub removed: usize,
     /// 删除失败的临时图数量。
     pub failed: usize,
@@ -736,6 +739,68 @@ struct TempFileInfo {
     created_ms: u128,
 }
 
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionManifest {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    session: String,
+    #[serde(default)]
+    updated_at: u64,
+    #[serde(default)]
+    files: Vec<String>,
+}
+
+struct SessionLock {
+    path: PathBuf,
+}
+
+impl SessionLock {
+    /// 会话级文件锁：避免 heartbeat 与新建/清理并发写 manifest 互相覆盖。
+    fn acquire(dir: &Path, session: &str) -> Result<Self, OcrError> {
+        let path = dir.join(format!(".ocr-{session}.lock"));
+        let started = std::time::Instant::now();
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(_) => return Ok(Self { path }),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    // 持锁进程异常退出会留下锁文件：超过 30s 视为陈旧锁清理
+                    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+                        if let Ok(modified) = meta.modified() {
+                            if modified
+                                .elapsed()
+                                .map(|age| age.as_secs() >= 30)
+                                .unwrap_or(false)
+                            {
+                                let _ = std::fs::remove_file(&path);
+                                continue;
+                            }
+                        }
+                    }
+                    if started.elapsed() >= std::time::Duration::from_millis(1500) {
+                        return Err(err(ERR_TEMP_FAILED, "临时会话正忙，请稍后重试"));
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => {
+                    return Err(err(ERR_TEMP_FAILED, format!("创建临时会话锁失败：{error}")))
+                }
+            }
+        }
+    }
+}
+
+impl Drop for SessionLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 pub fn temp_dir(data_path: &Path) -> PathBuf {
     data_path.join("tmp")
 }
@@ -743,7 +808,7 @@ pub fn temp_dir(data_path: &Path) -> PathBuf {
 fn now_millis() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
+        .map(|duration| duration.as_millis())
         .unwrap_or(0)
 }
 
@@ -845,24 +910,81 @@ fn ensure_temp_dir(data_path: &Path) -> Result<PathBuf, OcrError> {
     Ok(dir)
 }
 
-fn write_session_marker(dir: &Path, session: &str) -> Result<(), OcrError> {
-    let path = dir.join(marker_name(session));
-    let body = format!("{{\"updatedAt\":{}}}", now_millis());
-    std::fs::write(&path, body).map_err(|e| err(ERR_TEMP_FAILED, format!("更新会话标记失败：{e}")))
+/// 校验临时目录内的普通文件：拒绝目录穿越名、符号链接 / 目录联接 / 非普通文件。
+fn safe_owned_file(dir: &Path, name: &str) -> Option<PathBuf> {
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name == "." || name == ".." {
+        return None;
+    }
+    let path = dir.join(name);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || is_reparse_or_symlink(&meta) {
+        return None;
+    }
+    Some(path)
 }
 
-fn read_session_age_ms(dir: &Path, session: &str, now: u128) -> Option<u128> {
+fn read_manifest(dir: &Path, session: &str) -> Option<SessionManifest> {
     let text = std::fs::read_to_string(dir.join(marker_name(session))).ok()?;
-    let value: Value = serde_json::from_str(&text).ok()?;
-    let updated = value.get("updatedAt").and_then(Value::as_u64)? as u128;
-    Some(now.saturating_sub(updated))
+    let mut manifest: SessionManifest = serde_json::from_str(&text).ok()?;
+    if !manifest.session.is_empty() && manifest.session != session {
+        return None;
+    }
+    manifest.version = 1;
+    manifest.session = session.to_string();
+    manifest.files.retain(|name| {
+        parse_temp_name(name).is_some_and(|info| info.session == session)
+            && !name.contains('/')
+            && !name.contains('\\')
+    });
+    manifest.files.sort();
+    manifest.files.dedup();
+    Some(manifest)
 }
 
-/// 刷新会话标记（表示当前会话仍在使用临时目录）。
+fn write_manifest_atomic(
+    dir: &Path,
+    session: &str,
+    files: Vec<String>,
+    updated_at: u128,
+) -> Result<(), OcrError> {
+    let mut files: Vec<String> = files
+        .into_iter()
+        .filter(|name| parse_temp_name(name).is_some_and(|info| info.session == session))
+        .collect();
+    files.sort();
+    files.dedup();
+    let manifest = SessionManifest {
+        version: 1,
+        session: session.to_string(),
+        updated_at: updated_at.min(u64::MAX as u128) as u64,
+        files,
+    };
+    let body = serde_json::to_string(&manifest)
+        .map_err(|error| err(ERR_TEMP_FAILED, format!("序列化会话清单失败：{error}")))?;
+    let marker = dir.join(marker_name(session));
+    let tmp = dir.join(format!(
+        ".ocr-manifest-{session}-{}-{}.tmp",
+        std::process::id(),
+        ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&tmp, body)
+        .map_err(|error| err(ERR_TEMP_FAILED, format!("写入会话清单失败：{error}")))?;
+    if let Err(error) = std::fs::rename(&tmp, &marker) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err(ERR_TEMP_FAILED, format!("提交会话清单失败：{error}")));
+    }
+    Ok(())
+}
+
+/// 刷新会话心跳（保留 manifest 中登记的归属文件列表）。
 pub fn touch_session(data_path: &Path, session: &str) -> Result<(), OcrError> {
     validate_session(session)?;
     let dir = ensure_temp_dir(data_path)?;
-    write_session_marker(&dir, session)
+    let _lock = SessionLock::acquire(&dir, session)?;
+    let files = read_manifest(&dir, session)
+        .map(|manifest| manifest.files)
+        .unwrap_or_default();
+    write_manifest_atomic(&dir, session, files, now_millis())
 }
 
 /// 从脚本 args 中读取并校验 `session`（必填）。
@@ -872,81 +994,106 @@ pub fn session_from_args(args: &Value) -> Result<String, OcrError> {
     Ok(session.to_string())
 }
 
-/// 该路径是否当前会话生成的临时图（位于 `dataPath/tmp` 且文件名会话匹配）。
+/// 该路径是否当前会话**登记在册**的临时图（规范化路径位于 tmp 内、普通文件、文件名与清单归属一致）。
 pub fn is_session_temp_path(data_path: &Path, session: &str, path: &Path) -> bool {
-    if !path.starts_with(temp_dir(data_path)) {
+    if validate_session(session).is_err() {
         return false;
     }
+    let dir = temp_dir(data_path);
+    let Ok(dir_meta) = std::fs::symlink_metadata(&dir) else {
+        return false;
+    };
+    if !dir_meta.is_dir() || is_reparse_or_symlink(&dir_meta) {
+        return false;
+    }
+    let Ok(canon_dir) = std::fs::canonicalize(&dir) else {
+        return false;
+    };
     let Some(name) = path.file_name().and_then(|part| part.to_str()) else {
         return false;
     };
-    parse_temp_name(name).is_some_and(|info| info.session == session)
+    let Some(info) = parse_temp_name(name) else {
+        return false;
+    };
+    if info.session != session {
+        return false;
+    }
+    let Ok(canon_path) = std::fs::canonicalize(path) else {
+        return false;
+    };
+    if canon_path.parent() != Some(canon_dir.as_path()) {
+        return false;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || is_reparse_or_symlink(&meta) {
+        return false;
+    }
+    read_manifest(&dir, session)
+        .map(|manifest| manifest.files.iter().any(|file| file == name))
+        .unwrap_or(false)
 }
 
-/// 生成 `dataPath/tmp/ocr-<session>-<millis>-<seq>.png` 并刷新会话标记（绝不写其它目录）。
+/// 生成 `dataPath/tmp/ocr-<session>-<millis>-<seq>.png` 并登记到当前会话 manifest。
 pub fn new_temp_png_path(data_path: &Path, session: &str) -> Result<PathBuf, OcrError> {
     validate_session(session)?;
     let dir = ensure_temp_dir(data_path)?;
-    write_session_marker(&dir, session)?;
+    let lock = SessionLock::acquire(&dir, session)?;
     let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let name = format!("{TEMP_PREFIX}{session}-{}-{seq}.png", now_millis());
+    let mut files = read_manifest(&dir, session)
+        .map(|manifest| manifest.files)
+        .unwrap_or_default();
+    files.push(name.clone());
+    write_manifest_atomic(&dir, session, files, now_millis())?;
+    drop(lock);
     Ok(dir.join(name))
 }
 
-/// 清理临时图。
-///
-/// - `Session`：仅清理当前会话（`keep` 只能是同会话合法临时图的**纯文件名**，不接受目录/路径穿越）；
-/// - `Sweep`：清理当前会话 + 过期（24h）/异常残留 + 其它已失联会话（心跳超过 5 分钟）的文件，
-///   保留其它活跃会话的临时图。
-pub fn cleanup_temp_files(
-    data_path: &Path,
-    session: &str,
-    keep: Option<&Path>,
-    mode: TempCleanupMode,
-) -> Result<TempCleanupReport, OcrError> {
-    validate_session(session)?;
-    let dir = ensure_temp_dir(data_path)?;
-    let mut report = TempCleanupReport::default();
-
-    let keep_name: Option<String> = match (mode, keep) {
-        (TempCleanupMode::Session, Some(path)) => {
-            let name = path
-                .file_name()
-                .and_then(|part| part.to_str())
-                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是有效的临时图片名"))?;
-            let info = parse_temp_name(name)
-                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是本插件生成的临时图片名"))?;
-            if info.session != session {
-                return Err(err(ERR_BAD_ARGS, "keep 参数不属于当前会话"));
+/// 读取其它会话 marker 的新鲜度与登记文件：
+/// - `(false, None)`：失联/过期；
+/// - `(true, Some(files))`：manifest 合法且新鲜，只保护登记文件（严格归属）；
+/// - `(true, None)`：manifest 解析失败但文件 mtime 仍新鲜，保守保护该会话全部文件。
+fn marker_status(path: &Path, session: &str, now: u128) -> (bool, Option<HashSet<String>>) {
+    if let Ok(text) = std::fs::read_to_string(path) {
+        if let Ok(manifest) = serde_json::from_str::<SessionManifest>(&text) {
+            let session_ok = manifest.session.is_empty() || manifest.session == session;
+            let fresh = session_ok
+                && manifest.updated_at > 0
+                && now.saturating_sub(manifest.updated_at as u128) < TEMP_SESSION_STALE_MS;
+            if !fresh {
+                return (false, None);
             }
-            let candidate = dir.join(name);
-            let meta = std::fs::symlink_metadata(&candidate)
-                .map_err(|_| err(ERR_TEMP_FAILED, "要保留的临时图片不存在"))?;
-            if !meta.is_file() || is_reparse_or_symlink(&meta) {
-                return Err(err(ERR_TEMP_FAILED, "要保留的临时图片不是普通文件"));
-            }
-            Some(name.to_string())
+            let files: HashSet<String> = manifest
+                .files
+                .into_iter()
+                .filter(|name| parse_temp_name(name).is_some_and(|info| info.session == session))
+                .collect();
+            return (true, Some(files));
         }
-        _ => None,
-    };
-    if mode == TempCleanupMode::Session {
-        if keep_name.is_some() {
-            let _ = write_session_marker(&dir, session);
-        }
-    } else {
-        let _ = write_session_marker(&dir, session);
     }
+    let fresh = std::fs::symlink_metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .map(|age| age.as_millis() < TEMP_SESSION_STALE_MS)
+        .unwrap_or(false);
+    (fresh, None)
+}
 
-    struct Entry {
-        path: PathBuf,
-        name: String,
-        regular: bool,
-    }
-    let mut entries: Vec<Entry> = Vec::new();
-    let read = std::fs::read_dir(&dir);
+struct TempDirEntry {
+    path: PathBuf,
+    name: String,
+    regular: bool,
+}
+
+fn scan_temp_dir(dir: &Path) -> Result<Vec<TempDirEntry>, OcrError> {
+    let mut entries = Vec::new();
+    let read = std::fs::read_dir(dir);
     let read = match read {
         Ok(iter) => iter,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(report),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(entries),
         Err(error) => return Err(err(ERR_TEMP_FAILED, format!("读取临时目录失败：{error}"))),
     };
     for entry in read.flatten() {
@@ -956,79 +1103,195 @@ pub fn cleanup_temp_files(
             Ok(meta) => meta,
             Err(_) => continue,
         };
-        // 符号链接 / 目录联接 / 普通目录一律不删（不跟进、不误伤）
         let regular = meta.is_file() && !is_reparse_or_symlink(&meta);
-        entries.push(Entry {
+        entries.push(TempDirEntry {
             path,
             name,
             regular,
         });
     }
+    Ok(entries)
+}
 
-    let now = now_millis();
-    let remove_png = |entry: &Entry, report: &mut TempCleanupReport| {
-        if !entry.regular {
-            return;
+fn cleanup_session(
+    dir: &Path,
+    session: &str,
+    keep: Option<&Path>,
+) -> Result<TempCleanupReport, OcrError> {
+    let _lock = SessionLock::acquire(dir, session)?;
+    let manifest = read_manifest(dir, session);
+    let files = manifest
+        .as_ref()
+        .map(|item| item.files.clone())
+        .unwrap_or_default();
+    let marker = dir.join(marker_name(session));
+
+    let keep_name: Option<String> = match keep {
+        Some(path) => {
+            let name = path
+                .file_name()
+                .and_then(|part| part.to_str())
+                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是有效的临时图片名"))?;
+            let info = parse_temp_name(name)
+                .ok_or_else(|| err(ERR_BAD_ARGS, "keep 参数不是本插件生成的临时图片名"))?;
+            if info.session != session {
+                return Err(err(ERR_BAD_ARGS, "keep 参数不属于当前会话"));
+            }
+            if !files.iter().any(|file| file == name) {
+                return Err(err(ERR_BAD_ARGS, "keep 参数不是当前会话登记拥有的临时图片"));
+            }
+            if safe_owned_file(dir, name).is_none() {
+                return Err(err(ERR_TEMP_FAILED, "要保留的临时图片不存在或不是普通文件"));
+            }
+            Some(name.to_string())
         }
-        match std::fs::remove_file(&entry.path) {
-            Ok(()) => report.removed += 1,
-            Err(_) => report.failed += 1,
-        }
+        None => None,
     };
 
+    let mut report = TempCleanupReport::default();
+    let mut remaining: Vec<String> = Vec::new();
+    for name in &files {
+        if keep_name.as_deref() == Some(name.as_str()) {
+            remaining.push(name.clone());
+            continue;
+        }
+        let Some(path) = safe_owned_file(dir, name) else {
+            // 文件已不存在 / 被替换成非普通文件：只从清单摘除，绝不删除非普通文件
+            if dir.join(name).exists() || std::fs::symlink_metadata(dir.join(name)).is_ok() {
+                remaining.push(name.clone());
+            }
+            continue;
+        };
+        match std::fs::remove_file(&path) {
+            Ok(()) => report.removed += 1,
+            Err(_) => {
+                report.failed += 1;
+                remaining.push(name.clone());
+            }
+        }
+    }
+
+    if keep_name.is_some() || !remaining.is_empty() {
+        write_manifest_atomic(dir, session, remaining, now_millis())?;
+    } else if manifest.is_some() {
+        let _ = std::fs::remove_file(&marker);
+    }
+    Ok(report)
+}
+
+fn sweep_temp(dir: &Path, session: &str, now: u128) -> Result<TempCleanupReport, OcrError> {
+    // 当前会话心跳先刷新，并只保护 manifest 中登记的文件（未登记残留仍会被清理）
+    let _ = touch_session_for_dir(dir, session, now);
+    let own_files: HashSet<String> = read_manifest(dir, session)
+        .map(|manifest| manifest.files.into_iter().collect())
+        .unwrap_or_default();
+    let entries = scan_temp_dir(dir)?;
+
+    // 先读取所有其它会话 marker 的新鲜度与登记归属；新鲜会话（含后台/当前）受保护
+    let mut active_other: HashMap<String, Option<HashSet<String>>> = HashMap::new();
+    for entry in &entries {
+        let Some(owner) = parse_marker_session(&entry.name) else {
+            continue;
+        };
+        if owner == session {
+            continue;
+        }
+        if entry.regular {
+            let (fresh, files) = marker_status(&entry.path, owner, now);
+            if fresh {
+                active_other.insert(owner.to_string(), files);
+            }
+        }
+    }
+
+    let mut report = TempCleanupReport::default();
+    let mut failed_sessions: HashSet<String> = HashSet::new();
     for entry in &entries {
         if !is_own_png_name(&entry.name) {
             continue;
         }
-        match parse_temp_name(&entry.name) {
-            Some(info) if info.session == session => {
-                if keep_name.as_deref() == Some(entry.name.as_str()) {
-                    continue;
-                }
-                // Session 模式：清理本会话除 keep 外的全部文件；Sweep 模式：清理本会话旧文件
-                remove_png(entry, &mut report);
-            }
-            Some(info) => {
-                if mode != TempCleanupMode::Sweep {
-                    continue; // 会话级清理绝不碰其它会话
-                }
-                let active = read_session_age_ms(&dir, &info.session, now)
-                    .is_some_and(|age| age < TEMP_SESSION_STALE_MS);
-                let expired = now.saturating_sub(info.created_ms) >= TEMP_TTL_MS;
-                if !active || expired {
-                    remove_png(entry, &mut report);
-                }
-            }
-            None => {
-                // 异常残留（旧版命名 / 手工弄乱的名字）：只在 Sweep 时当作残骸清理
-                if mode == TempCleanupMode::Sweep {
-                    remove_png(entry, &mut report);
+        let should_keep = match parse_temp_name(&entry.name) {
+            Some(info) if info.session == session => own_files.contains(&entry.name),
+            Some(info) => match active_other.get(&info.session) {
+                // 合法 manifest 只保护登记在册的文件（严格归属）
+                Some(Some(files)) => files.contains(&entry.name),
+                // marker 解析失败但仍在租约内：保守保护该会话文件
+                Some(None) => true,
+                None => false,
+            },
+            None => false,
+        };
+        if should_keep {
+            continue;
+        }
+        if !entry.regular {
+            continue;
+        }
+        match std::fs::remove_file(&entry.path) {
+            Ok(()) => report.removed += 1,
+            Err(_) => {
+                report.failed += 1;
+                if let Some(info) = parse_temp_name(&entry.name) {
+                    failed_sessions.insert(info.session);
                 }
             }
         }
     }
 
-    // 清理会话标记：无 keep 时删除当前会话标记；Sweep 时顺带删除过期的其它会话标记
+    // 清理失联/异常会话 marker（当前会话与仍新鲜的其它会话保留；删除失败的会话保留待重试）
     for entry in &entries {
-        let Some(marker_session) = parse_marker_session(&entry.name) else {
+        let Some(owner) = parse_marker_session(&entry.name) else {
             continue;
         };
-        if !entry.regular {
+        if owner == session || active_other.contains_key(owner) || failed_sessions.contains(owner) {
             continue;
         }
-        let remove_marker = if marker_session == session {
-            mode == TempCleanupMode::Session && keep_name.is_none()
-        } else if mode == TempCleanupMode::Sweep {
-            read_session_age_ms(&dir, marker_session, now)
-                .map_or(true, |age| age >= TEMP_SESSION_STALE_MS)
-        } else {
-            false
-        };
-        if remove_marker {
+        if entry.regular {
             let _ = std::fs::remove_file(&entry.path);
         }
     }
     Ok(report)
+}
+
+fn touch_session_for_dir(dir: &Path, session: &str, now: u128) -> Result<(), OcrError> {
+    let _lock = SessionLock::acquire(dir, session)?;
+    let files = read_manifest(dir, session)
+        .map(|manifest| manifest.files)
+        .unwrap_or_default();
+    write_manifest_atomic(dir, session, files, now)
+}
+
+/// 清理临时图。
+///
+/// - `Session`：只处理当前会话 manifest 登记的文件；`keep` 必须是已登记的同会话合法临时图；
+/// - `Sweep`：清理异常残留 / 失联会话 / 过期文件，保护所有新鲜心跳会话（含后台会话）与当前会话归属文件。
+pub fn cleanup_temp_files(
+    data_path: &Path,
+    session: &str,
+    keep: Option<&Path>,
+    mode: TempCleanupMode,
+) -> Result<TempCleanupReport, OcrError> {
+    validate_session(session)?;
+    let dir = ensure_temp_dir(data_path)?;
+    match mode {
+        TempCleanupMode::Session => cleanup_session(&dir, session, keep),
+        TempCleanupMode::Sweep => {
+            if keep.is_some() {
+                return Err(err(ERR_BAD_ARGS, "sweep 不支持 keep 参数"));
+            }
+            sweep_temp(&dir, session, now_millis())
+        }
+    }
+}
+
+/// 手动清理：先做活跃会话保护的 sweep，再按用户明确操作清空当前会话临时图。
+pub fn clean_temp_files(data_path: &Path, session: &str) -> Result<TempCleanupReport, OcrError> {
+    let sweep = cleanup_temp_files(data_path, session, None, TempCleanupMode::Sweep)?;
+    let own = cleanup_temp_files(data_path, session, None, TempCleanupMode::Session)?;
+    Ok(TempCleanupReport {
+        removed: sweep.removed + own.removed,
+        failed: sweep.failed + own.failed,
+    })
 }
 
 /// 剪贴板格式逐级降级：PNG → CF_DIBV5 → CF_DIB。
@@ -1483,6 +1746,155 @@ mod tests {
         cleanup_temp_files(&data_path, s1, None, TempCleanupMode::Sweep).unwrap();
         assert!(!other.exists(), "心跳过期的会话残留应在下次启动被清理");
         assert!(!marker.exists(), "过期会话标记应被清理");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_ownership_is_strict_and_active_other_sessions_are_protected() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-own-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let s1 = "owner111111";
+        let s2 = "owner222222";
+        let dir = temp_dir(&data_path);
+
+        let owned = new_temp_png_path(&data_path, s1).unwrap();
+        std::fs::write(&owned, b"owned").unwrap();
+        assert!(is_session_temp_path(&data_path, s1, &owned));
+
+        // 同名文件放到 dataPath 根目录（不在 tmp）不能被认作会话临时图
+        let outside = data_path.join(owned.file_name().unwrap());
+        std::fs::create_dir_all(&data_path).unwrap();
+        std::fs::write(&outside, b"outside").unwrap();
+        assert!(!is_session_temp_path(&data_path, s1, &outside));
+
+        // tmp 内同名但未登记到 manifest 的文件不属于当前会话：keep 必须拒绝，不能凭文件名删/留
+        let unowned_name = format!("{TEMP_PREFIX}{s1}-{}-999.png", now_millis());
+        let unowned = dir.join(&unowned_name);
+        std::fs::write(&unowned, b"unowned").unwrap();
+        assert!(!is_session_temp_path(&data_path, s1, &unowned));
+        let rejected = cleanup_temp_files(&data_path, s1, Some(&unowned), TempCleanupMode::Session)
+            .unwrap_err();
+        assert_eq!(rejected.code, ERR_BAD_ARGS);
+        assert!(
+            unowned.exists(),
+            "未登记文件不得被 keep 当作归属文件，也不得被误删"
+        );
+
+        // 另一个活跃会话 sweep：本会话归属文件保留；未登记残留被清理
+        let s2_owned = new_temp_png_path(&data_path, s2).unwrap();
+        std::fs::write(&s2_owned, b"other").unwrap();
+        let sweep = cleanup_temp_files(&data_path, s2, None, TempCleanupMode::Sweep).unwrap();
+        assert_eq!(sweep.failed, 0);
+        assert!(owned.exists(), "活跃会话 s1 的归属文件必须保留");
+        assert!(s2_owned.exists(), "当前活跃会话自己的文件也必须保留");
+        assert!(!unowned.exists(), "未登记残留应被清理");
+        assert!(outside.exists(), "tmp 之外的正常用户文件不能被碰");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_heartbeat_and_manifest_updates_are_atomic_under_concurrency() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-hb-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let session = "heartbeat1234";
+        let dir = temp_dir(&data_path);
+        let first = new_temp_png_path(&data_path, session).unwrap();
+        std::fs::write(&first, b"first").unwrap();
+
+        // 并发新建临时图 + 心跳刷新：会话锁 + 原子替换 manifest，不能丢登记、不能写坏 JSON
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let data = data_path.clone();
+                let name = session.to_string();
+                std::thread::spawn(move || {
+                    let mut names = Vec::new();
+                    for _ in 0..12 {
+                        let path = new_temp_png_path(&data, &name).unwrap();
+                        std::fs::write(&path, b"x").unwrap();
+                        names.push(path.file_name().unwrap().to_string_lossy().to_string());
+                        touch_session(&data, &name).unwrap();
+                    }
+                    names
+                })
+            })
+            .collect();
+        let mut created: Vec<String> =
+            vec![first.file_name().unwrap().to_string_lossy().to_string()];
+        for handle in handles {
+            created.extend(handle.join().unwrap());
+        }
+        let manifest = read_manifest(&dir, session).expect("manifest 应始终是合法 JSON");
+        assert!(
+            created.iter().all(|name| manifest.files.contains(name)),
+            "并发登记不能丢失：missing={}",
+            created
+                .iter()
+                .filter(|name| !manifest.files.contains(name))
+                .count()
+        );
+        assert!(now_millis().saturating_sub(manifest.updated_at as u128) < TEMP_SESSION_STALE_MS);
+
+        // 活跃会话（含后台）心跳续约后，另一个会话 sweep 不删除其图片
+        let other = "heartbeatother";
+        let sweep = cleanup_temp_files(&data_path, other, None, TempCleanupMode::Sweep).unwrap();
+        assert_eq!(sweep.removed, 0);
+        assert!(first.exists());
+
+        let report =
+            cleanup_temp_files(&data_path, session, None, TempCleanupMode::Session).unwrap();
+        assert_eq!(report.removed, created.len());
+        assert_eq!(report.failed, 0);
+        assert!(
+            !dir.join(marker_name(session)).exists(),
+            "清空会话后移除 manifest"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_dead_session_manifest_files_are_swept_but_active_ones_survive() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-dead-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let dead = "deadsession99";
+        let active = "activesess88";
+        let dir = temp_dir(&data_path);
+        let dead_file = new_temp_png_path(&data_path, dead).unwrap();
+        std::fs::write(&dead_file, b"dead").unwrap();
+        let active_file = new_temp_png_path(&data_path, active).unwrap();
+        std::fs::write(&active_file, b"active").unwrap();
+
+        // 模拟 dead 会话异常退出：manifest 仍在、更新时间为过去
+        let stale = json!({
+            "version": 1,
+            "session": dead,
+            "updatedAt": now_millis().saturating_sub(TEMP_SESSION_STALE_MS + 1000) as u64,
+            "files": [dead_file.file_name().unwrap().to_string_lossy().to_string()],
+        });
+        std::fs::write(dir.join(marker_name(dead)), stale.to_string()).unwrap();
+
+        let sweep =
+            cleanup_temp_files(&data_path, "sweeper0001", None, TempCleanupMode::Sweep).unwrap();
+        assert_eq!(sweep.removed, 1);
+        assert!(!dead_file.exists(), "失联会话的登记文件应被清理");
+        assert!(
+            !dir.join(marker_name(dead)).exists(),
+            "失联会话 manifest 应被清理"
+        );
+        assert!(active_file.exists(), "仍有心跳的活跃会话文件必须保留");
+        assert!(dir.join(marker_name(active)).exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 

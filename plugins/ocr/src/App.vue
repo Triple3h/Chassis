@@ -10,14 +10,7 @@ import { modLabel } from '@launcher/ui/keys'
 import { useTheme } from '@launcher/ui/theme'
 import { host, hostUi, storage } from '@launcher/api'
 import { APP } from './locales/zh-CN'
-import {
-  cleanTempFiles,
-  fetchStatus,
-  isScriptFailure,
-  sweepTempFiles,
-  cleanupSessionTemp,
-  touchTempSession,
-} from './core/api'
+import { fetchStatus, isScriptFailure } from './core/api'
 import { HISTORY_KEY, PREFS_KEY, parsePrefs } from './core/history'
 import { hasChineseLanguage, languageLabel } from './core/format'
 import { createSessionId } from './core/ids'
@@ -32,6 +25,7 @@ import { useHistory } from './composables/useHistory'
 import { useOcr } from './composables/useOcr'
 import { useScreenshot } from './composables/useScreenshot'
 import { useShortcuts } from './composables/useShortcuts'
+import { useTempSession } from './composables/useTempSession'
 
 const inHost = host.isLauncher()
 useTheme()
@@ -103,11 +97,11 @@ const screenshot = useScreenshot({
 })
 const { waitShot, screenNotice, screenshotBlocked, takeScreenshot, cancelScreenshotWait } = screenshot
 
+const tempSession = useTempSession({ inHost, session })
 const historyOpen = ref(false)
 const settingsOpen = ref(false)
 const tempBusy = ref(false)
 let alive = true
-let heartbeatTimer = 0
 
 const languageOptions = computed(() => [
   { value: '', label: APP.toolbar.languageAuto },
@@ -152,7 +146,6 @@ async function initHost(): Promise<void> {
   setStatus(statusResult)
   endInit()
   syncFooter()
-  void sweepTempFiles(session)
 }
 
 function openHistory(): void {
@@ -211,14 +204,17 @@ async function onCleanTemp(): Promise<void> {
   if (tempBusy.value) return
   tempBusy.value = true
   try {
-    const report = await cleanTempFiles(session)
+    const report = await tempSession.clean()
     if (!alive) return
     if (isScriptFailure(report)) {
       toast.err(report.message || APP.settings.cleanTempFailedToast)
       return
     }
     const cur = current.value
-    if (cur?.metadata.tempPath && cur.sourcePath === cur.metadata.tempPath) cur.sourcePath = ''
+    if (cur?.metadata.tempPath && cur.sourcePath === cur.metadata.tempPath) {
+      cur.sourcePath = ''
+      delete cur.metadata.tempPath
+    }
     if (report.failed > 0) {
       toast.err(
         APP.settings.cleanTempPartialToast
@@ -277,7 +273,7 @@ function syncFooter(): void {
 function cleanupOnExit(): void {
   if (!inHost) return
   // 关闭/离开页面时尽力清理当前会话临时图；异常退出的残留由下次启动 sweep 兜底
-  void cleanupSessionTemp(session)
+  tempSession.cleanup()
 }
 
 useShortcuts({
@@ -296,20 +292,19 @@ useShortcuts({
 onMounted(() => {
   window.addEventListener('pagehide', cleanupOnExit)
   if (inHost) {
+    tempSession.start()
     void initHost()
-    // 会话心跳：避免页面空闲超过失联阈值后，被其它会话的启动/手动清理误删当前临时图
-    heartbeatTimer = window.setInterval(() => {
-      if (alive && document.visibilityState !== 'hidden') void touchTempSession(session)
-    }, 60_000)
   }
 })
 
 onUnmounted(() => {
   alive = false
-  if (heartbeatTimer) window.clearInterval(heartbeatTimer)
   window.removeEventListener('pagehide', cleanupOnExit)
-  cleanupOnExit()
-  if (inHost) void hostUi.setFooter([]).catch(() => undefined)
+  if (inHost) {
+    tempSession.stop()
+    cleanupOnExit()
+    void hostUi.setFooter([]).catch(() => undefined)
+  }
 })
 </script>
 

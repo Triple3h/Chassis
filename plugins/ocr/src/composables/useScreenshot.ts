@@ -39,7 +39,7 @@ export function useScreenshot(options: UseScreenshotOptions) {
 
   const controller = new ScreenshotController({
     grabToken,
-    startScreenshot: () => screenshot.start({ timeoutMs: SHOT_START_TIMEOUT_MS }).catch(() => false),
+    startScreenshot: () => screenshot.start({ timeoutMs: SHOT_START_TIMEOUT_MS }),
     grabClipboard: (token, waitMs) => grabClipboard(token, waitMs, session),
     recognize: (path) => options.recognizeFromPath(path, 'screenshot', language.value),
     onBusy: (busy) => {
@@ -61,7 +61,12 @@ export function useScreenshot(options: UseScreenshotOptions) {
   })
 
   async function takeScreenshot(): Promise<void> {
-    if (!options.inHost || controller.isActive || options.busy.value || !options.available.value) return
+    if (!options.inHost || controller.isActive || !options.available.value) return
+    if (options.busy.value) {
+      // 与其它 OCR/系统任务冲突时明确提示，不伪装成用户取消
+      options.setFailure(makeFailure('SCREENSHOT_BUSY'), { kind: 'screenshot' })
+      return
+    }
     if (screenNotice.value) {
       options.setFailure(makeFailure('PERMISSION_DENIED', '', screenNotice.value), { kind: 'status' })
       return
