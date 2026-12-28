@@ -86,12 +86,12 @@ test('applyAppUpdate：用户确认后才执行；失败复位 busy（托盘更�
   assert(items.some((item) => item.id === 'quit'), `基础菜单项要还在：${JSON.stringify(items)}`)
 })
 
-test('openView：仅允许管理面跳转到 internal-* 命令，拒绝非法参数', async () => {
+test('openView：拒绝未注册的非管理面目标', async () => {
   const bad = (await h.pluginAction('openView', { command: 'app-launcher:open' })) as {
     ok?: boolean
     error?: { code?: string }
   }
-  assertEqual(bad.ok, false, '非 internal-* 命令必须拒绝')
+  assertEqual(bad.ok, false, '未注册的非管理面目标必须拒绝')
   assertEqual(bad.error?.code, 'BAD_ARGS', `错误码应为 BAD_ARGS：${JSON.stringify(bad.error)}`)
 
   const missing = (await h.pluginAction('openView', { command: 'internal-store:updates' })) as {
@@ -140,6 +140,18 @@ test('updateSummary / syncUpdateSummary：三通道摘要联动托盘并在清�
   const resetItems = (resetMenus[resetMenus.length - 1]?.params.items ?? []) as Array<{ id?: string; label?: string }>
   const resetEntry = resetItems.find((item) => item.id === 'app-update')
   assert(String(resetEntry?.label).includes('检查更新'), `清零后托盘复位：${JSON.stringify(resetEntry)}`)
+})
+
+test('HTTP 请求退出时内核通知壳，避免壳将退出误判为崩溃并重启', async () => {
+  const stream = h.subscribe(() => {})
+  try {
+    await stream.ready
+    const res = await h.api<{ ok: boolean }>('/api/app/quit', { method: 'POST' })
+    assertEqual(res.ok, true)
+    await shell.waitFor('app.quit', 5000)
+  } finally {
+    stream.stop()
+  }
 })
 
 const failed = await run('应用（壳）自更新')

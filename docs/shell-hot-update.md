@@ -134,6 +134,16 @@ gh secret set MACOS_SIGN_P12_PASSWORD --body '<导出时的密码>'
 备份落在安装位置旁边（失败时被换回来）：macOS `/Applications/Chassis.app.chassis-backup`、
 Windows `<安装目录>.chassis-backup`（与安装目录同卷 ⇒ rename 即完成备份）。
 
+### Windows 离线替换验收
+
+在 Windows x64 的项目根执行 `pnpm win:update-test`。开发依赖、Cargo 包准备好后，测试不依赖线上发布。脚本用当前源码生成两份同版本的独立安装目录，用不同标记辨认旧包和候选包。目录均位于 `.dev-data/windows` 下本次新建的测试目录，不能传入现有安装路径。
+
+1. 自检测试壳和候选包。仅在内核报告的数据根及壳报告的安装目录均匹配时，调用管理面的 `applyShellUpdate`。
+2. 核对原生 PowerShell 替换、旧目录备份、候选启动标记、内核就绪与待验证台账清理。其他正在运行的同名进程不计为成功。
+3. 在测试目录内模拟已有一次未就绪记录，重启触发第二次启动保护，核对旧包恢复及内核重新就绪。测试数据与日志保留用于排查。
+
+范围从本地候选包校验开始，不改变任何生产校验，不测试远端索引、版本发布、下载或签名服务。
+
 ## 7. 发版
 
 版本只在根 `version.json` 改（`pnpm version:set app x.y.z`，`pnpm version:check` 拦漂移）；手改位点文件的后果是自更新**静默失效**。

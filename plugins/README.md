@@ -5,7 +5,7 @@
 
 | 插件 | 命令 | 视图层 | 逻辑层 |
 |---|---|---|---|
-| `app-launcher` | `search`（script，贡献型） + `refresh`（no-view） | esbuild | Rust |
+| `app-launcher` | `local`（本地启动 view） + `search`（贡献型） + `local-manage`（script） + `refresh`（no-view） | Vite + Vue | Rust |
 | `file-search` | `search`（script，贡献型） | esbuild | Rust |
 | `web-open` | `web`（script，贡献型） | esbuild | Rust |
 | `internal-store` | `updates`（view） + `update`（script） | Vite + Vue | Rust |
@@ -36,7 +36,7 @@
 | 共享代码 | 无（各自独立） | `@launcher/ui`（工作区包，`packages/ui/`）：UI 积木 + 前端工具（构建期打进各自产物） |
 | 构建驱动 | 根 `scripts/build-all.mjs` 按 `package.json` 的 `build:view` / `build:scripts` 驱动 | 同左 |
 
-> 上表 15 个 Vue 插件与内置插件走同一套出厂流程，
+> 上表 16 个 Vue 插件与内置插件走同一套出厂流程，
 > 保留各自 Vite + Vue 工具链，view 侧直连 `@launcher/api`，逻辑层走 Rust SDK `launcher-plugin-sdk`。
 > 插件 id 简化为 `totp` / `text-diff` / `json-tools`；hosts 后来改名为 `host-manager`。
 > 旧数据目录与历史 / 固定项由内核首次加载时接手，**改名链**（`sofast-hosts` → `hosts` → `host-manager`）

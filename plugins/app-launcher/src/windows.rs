@@ -17,7 +17,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use windows::core::PCWSTR;
+use windows::core::{w, HRESULT, PCWSTR};
+use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED};
 use windows::Win32::Graphics::Gdi::{
     DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
     HGDIOBJ,
@@ -25,6 +26,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
 use crate::{home_dir, AppEntry, ScanResult};
@@ -175,6 +178,81 @@ pub fn scan_applications() -> ScanResult {
     ScanResult { apps, scanned_dirs, duration_ms: started.elapsed().as_millis() as i64 }
 }
 
+/// 普通进程仍由 CreateProcess 启动。只有目标要求提升时才请 Windows 显示 UAC。
+pub fn launch_exe(path: &Path, args: &[String], cwd: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::process::{Command, Stdio};
+
+    let started = Command::new(path)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ());
+
+    finish_launch(started, || {
+        let _apartment = ComApartment::enter();
+        let file: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let directory: Vec<u16> = cwd.as_os_str().encode_wide().chain([0]).collect();
+        let parameters = to_wide(&windows_parameters(args));
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("runas"),
+            lpFile: PCWSTR(file.as_ptr()),
+            lpDirectory: PCWSTR(directory.as_ptr()),
+            lpParameters: if args.is_empty() { PCWSTR::null() } else { PCWSTR(parameters.as_ptr()) },
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // 路径与参数分开传给系统，所有以 NUL 结尾的缓冲区在同步调用期间有效。
+        unsafe { ShellExecuteExW(&mut info) }
+    })
+}
+
+fn finish_launch(started: std::io::Result<()>, prompt: impl FnOnce() -> windows::core::Result<()>) -> Result<(), String> {
+    match started {
+        Ok(()) => Ok(()),
+        Err(err) if err.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED.0 as i32) => {
+            prompt().map_err(|err| {
+                if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                    "已取消管理员授权".to_owned()
+                } else {
+                    format!("无法以管理员身份启动程序：{err}")
+                }
+            })
+        }
+        Err(err) => Err(format!("无法启动程序：{err}")),
+    }
+}
+
+/// ShellExecuteExW 只接受单个参数字符串。按 Windows 规则转义引号和结尾前的反斜杠。
+fn windows_parameters(args: &[String]) -> String {
+    let mut out = String::new();
+    for arg in args {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push('"');
+        let mut slashes = 0;
+        for ch in arg.chars() {
+            if ch == '\\' {
+                slashes += 1;
+            } else {
+                let count = if ch == '"' { slashes * 2 + 1 } else { slashes };
+                out.extend(std::iter::repeat_n('\\', count));
+                out.push(ch);
+                slashes = 0;
+            }
+        }
+        out.extend(std::iter::repeat_n('\\', slashes * 2));
+        out.push('"');
+    }
+    out
+}
+
 // ── 图标提取（HICON → PNG）──────────────────────────────────────
 
 fn to_wide(text: &str) -> Vec<u16> {
@@ -272,6 +350,39 @@ unsafe fn hbitmap_to_rgba(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_elevation_required_prompts() {
+        assert!(finish_launch(Ok(()), || panic!("已启动的程序不能重开")).is_ok());
+        for code in [2, 5, 193] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert!(finish_launch(Err(error), || panic!("普通错误不能请求提升")).is_err());
+        }
+        let elevation = || Err(std::io::Error::from_raw_os_error(740));
+        assert!(finish_launch(elevation(), || Ok(())).is_ok());
+        let cancelled = finish_launch(elevation(), || Err(HRESULT::from_win32(1223).into()));
+        assert_eq!(cancelled.unwrap_err(), "已取消管理员授权");
+    }
+
+    #[test]
+    fn elevated_parameters_round_trip_through_windows_parser() {
+        use windows::Win32::Foundation::{LocalFree, HLOCAL};
+        use windows::Win32::UI::Shell::CommandLineToArgvW;
+        let args = ["", "中文 空格", "a&b", "a\"b", "C:\\two words\\", "a\\\"b"].map(str::to_owned);
+        let command = to_wide(&format!("test.exe {}", windows_parameters(&args)));
+        let mut argc = 0;
+        unsafe {
+            let argv = CommandLineToArgvW(PCWSTR(command.as_ptr()), &mut argc);
+            assert!(!argv.is_null());
+            let parsed: Vec<_> = std::slice::from_raw_parts(argv, argc as usize)
+                .iter()
+                .skip(1)
+                .map(|arg| arg.to_string().unwrap())
+                .collect();
+            let _ = LocalFree(Some(HLOCAL(argv.cast())));
+            assert_eq!(parsed, args);
+        }
+    }
 
     #[test]
     fn noise_shortcuts_are_filtered() {

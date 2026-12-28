@@ -186,6 +186,15 @@ pub fn run() {
                 return;
             }
             match event {
+                WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                    if let Some(view) = window.app_handle().get_webview_window("main") {
+                        if let Ok(paths) = serde_json::to_string(paths) {
+                            let _ = view.eval(&format!(
+                                "window.dispatchEvent(new CustomEvent('chassis:drop', {{detail:{paths}}}))"
+                            ));
+                        }
+                    }
+                }
                 WindowEvent::Focused(true) => {
                     primitives::window::mark_focused();
                 }

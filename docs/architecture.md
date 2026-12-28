@@ -147,6 +147,8 @@ active → degraded（脚本连续失败 3 次）
 
 ### 6.1 UI 宿主服务（`uiPort`，随机）
 
+关闭 UI 服务时先关闭 SSE 发送端。已连接的客户端读完队列后结束，关闭期间的新订阅直接结束，避免常驻 WebView 阻塞退出或更新重启。
+
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/bootstrap` | 配置 / 插件 / 命令快照 / 固定 / 最近 |
@@ -229,13 +231,31 @@ active → degraded（脚本连续失败 3 次）
 
 | 插件 | 视图层（`view` 命令） | 逻辑层（`no-view` / `script`） |
 |---|---|---|
-| 内置（app-launcher / file-search / web-open / internal-settings） | esbuild，无框架 | Rust crate（源码在插件目录的 `src/`，产物 `dist/<命令名>`） |
+| 内置（file-search / web-open / internal-settings） | esbuild，无框架 | Rust crate（源码在插件目录的 `src/`，产物 `dist/<命令名>`） |
 | Vue 插件（14 个，如 totp / host-manager / text-diff / json-tools） | Vite + Vue + Tailwind，共用工作区包 `@launcher/ui`（`packages/ui`：UI 积木 + 前端工具） | Rust crate（同上）；见 `plugins/README.md` |
 
 开发态从仓库根加载：内核 `--builtin-plugins` 接受**逗号分隔的多个目录**（默认 `plugins/`），
 壳的开发态回退指向同一处；打包时 `scripts/lib/resources.mjs` 把各插件的 `dist/` 拷进 `builtin-plugins/`。
 
 ---
+
+本地启动的视图由 app-launcher 托管，设置仅负责导航。选择面板透传 mode，壳在 folder 模式下打开原生目录选择器。主窗口将原生拖放的路径交给启动台 UI，由 UI 核对前台会话与权限后投递给对应 iframe，路径不写日志。
+
+### Windows 本地开发与验收
+
+仓库根运行 `pnpm win:doctor` 诊断 Node、pnpm、Rust MSVC、C++ 编译器、Windows SDK、WebView2 和可选的 NSIS。优先支持已配置的 Visual Studio 开发者环境，也可从 vswhere 找到 Build Tools，或加载本机项目内 `.dev-data/msvc/{VC/Tools/MSVC/<版本>,SDK}` 的 x64 工具。项目内工具路径只作用于本次命令和它启动的子进程。
+
+| 命令 | 用途 |
+|---|---|
+| `pnpm win:dev` | 编译启动台与出厂插件，使用独立标识启动桌面调试版。默认快捷键 Ctrl+Alt+Shift+F9，首次创建配置时关闭自动检查更新 |
+| `pnpm win:dev --local` | 仅构建调试所需的内核、UI、应用启动器和设置，用于快速验证本地启动 |
+| `pnpm win:logs` | 显示调试实例最近的壳、内核和替换日志 |
+| `pnpm win:build` | 使用已有 Windows 打包流程生成本地绿色版和 ZIP，NSIS 可用时生成安装包。不会推送或发版 |
+| `pnpm win:update-test` | 在独立临时目录执行本地替换及回滚，见 shell-hot-update.md |
+
+Windows 打包在压缩前逐项核对源清单和组装结果。缺少出厂插件清单、视图入口或任意逻辑命令的 EXE 时应失败，避免与其他构建并发时生成缺件的更新包。
+
+调试版数据固定在 `.dev-data/windows/dev/data`。重复运行前退出上一次调试版，日常版可保持运行。测试实例使用不同的 Tauri 标识、热键和数据目录。调试与更新测试只设置子进程环境，不更改 version.json、生产目录或更新源。`win:dev` 与 `win:update-test` 都支持 `--prepare-only`，仅构建并检查文件布局，不会启动桌面程序或执行替换。
 
 ## 8. 与 requirements 的差异清单
 

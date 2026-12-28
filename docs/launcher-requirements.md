@@ -183,6 +183,15 @@
 
 刷新策略：列表轮询只在**摘要真的变了**且用户没有正在编辑时才重渲染（否则会打断输入、丢焦点）。
 
+#### 本地启动
+
+设置侧栏「本地启动」和全局搜索「本地启动」均打开应用启动器的管理页。支持添加解压后的程序、快捷方式、文件和文件夹，支持主窗口拖入、选择器和粘贴绝对路径。添加、扫描和修复路径均不会自动运行目标。用户在搜索结果中按回车或点击「打开」才启动。
+
+- 每项可改名、改路径、设置多个别名、单独停用或批量移除。移除只删配置。失效路径保留供修复，不贡献搜索结果。总开关仅影响自定义条目。
+- 主动选择「扫描目录」才递归发现程序，默认向下三层，跳过链接目录、安装和卸载辅助程序。添加目录、管理页刷新和重建索引时重新扫描。手工条目优先，同一路径不重复展示，重建系统索引不覆盖手工配置。
+- 手工配置和扫描目录保存在应用启动器的私有数据中。已解压程序按本地路径打开，不处理压缩包内容。仅 Windows 原生程序支持可选参数（每行一个）和工作目录，缺省使用程序所在目录。
+- Windows 本地 EXE 优先以普通权限启动。仅当系统返回 `ERROR_ELEVATION_REQUIRED`（740）时，用同一程序、参数及工作目录请求一次系统 UAC 授权。取消时提示「已取消管理员授权」，不重试。Chassis 及其他程序的权限保持不变。
+
 ### 3.5 插件安装
 
 | 方式 | 规格 |
@@ -361,7 +370,7 @@ Chassis/
 | `open.url` | `{ url: string }` | `void` | 只允许 http/https/mailto |
 | `open.path` | `{ path: string }` | `void` | 用系统默认程序打开 |
 | `open.reveal` | `{ path: string }` | `void` | 文件管理器中显示（macOS Finder / Windows 资源管理器） |
-| `app.quit` | — | `void` | |
+| `app.quit` | — | `void` | 用户或管理工具请求 `POST /api/app/quit` 时，内核先收尾再请壳一同退出。由壳发起的 `app/shutdown` 不回调壳。 |
 | `app.setAutostart` | `{ enabled: boolean }` | `void` | |
 | `app.info` | — | `{ version, shellVersion, shellHotVersion, platform, arch, dataRoot, bundlePath?, canSelfUpdate }` | 壳自身信息。`version` / `shellVersion` 同源（`tauri.conf.json`，外置内核台账用的就是它）；`canSelfUpdate` = 打包态 + 安装位置可写（应用自更新的前置判断，开发态为 false） |
 | `shell.applyUpdate` | `{ appPath: string }` | `{ ok, restarting: true, from, to, target }` | 应用（壳）自更新：候选安装目录（macOS `.app` / Windows 绿色版目录）先跑 `--hot-probe` 自检（结构 / 版本自洽 / 能跑）→ 写 `hot/shell/pending.json` → 交独立 helper → **壳在回执后 400ms 退出重启**（内核随之停掉）。开发态 / 不可写位置拒绝；两种形态见 `docs/shell-hot-update.md` §1 |

@@ -711,8 +711,22 @@ function onWindowPointerDown(event: PointerEvent): void {
   noteActivity()
 }
 
+// 原生拖放仅交给当前有选择权限的出厂基础视图，不发送给驻留 iframe。
+function onNativeDrop(event: Event): void {
+  const view = ui.pluginView
+  if (!view || windowHidden.value) return
+  const plugin = data.plugins.find(item => item.id === view.pluginId)
+  if (!plugin?.builtin || !plugin.essential || !plugin.capabilities.includes('dialog.pick') ||
+      plugin.deniedCapabilities.includes('dialog.pick')) return
+  const paths: unknown = (event as CustomEvent).detail
+  if (Array.isArray(paths) && paths.every(path => typeof path === 'string')) {
+    getPluginRef(view.sid)?.postEvent('dialog/drop', { paths })
+  }
+}
+
 // ── 初始化 ───────────────────────────────────────────────────
 onMounted(async () => {
+  window.addEventListener('chassis:drop', onNativeDrop)
   applyTheme()
   try {
     await data.init()
@@ -753,6 +767,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('chassis:drop', onNativeDrop)
   disposeEvents?.()
   // 作废还在等「窗口能画」的那次揭示、还在等回执的那次离场：组件都卸载了，别再动相位
   visibilityToken += 1

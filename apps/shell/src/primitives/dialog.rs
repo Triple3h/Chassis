@@ -123,7 +123,11 @@ fn run(app: &AppHandle, params: &Value) -> Result<Value, String> {
         dialog = dialog.set_directory(directory);
     }
 
-    let picked = dialog.blocking_pick_file();
+    let picked = if params.get("mode").and_then(Value::as_str) == Some("folder") {
+        dialog.blocking_pick_folder()
+    } else {
+        dialog.blocking_pick_file()
+    };
     let path = picked
         .and_then(|file| file.into_path().ok())
         .map(|path| path.to_string_lossy().to_string());

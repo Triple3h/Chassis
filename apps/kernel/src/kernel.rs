@@ -1084,6 +1084,10 @@ impl Kernel {
         let Some(entry) = self.registry.get(id) else {
             return ActionResult::failure("host", "NOT_FOUND", format!("命令不存在：{id}"));
         };
+        // 规范 §4.3：插件不能通过公共命令入口调用内部脚本。
+        if source == "plugin" && entry.decl.mode == crate::manifest::CommandMode::Script {
+            return ActionResult::failure("host", "CAPABILITY_DENIED", "不能直接调用内部脚本");
+        }
         if !self.plugins.is_active(&entry.plugin_id) {
             return ActionResult::failure("host", "NOT_FOUND", format!("插件未启用：{}", entry.plugin_id));
         }
@@ -1435,15 +1439,18 @@ impl Kernel {
             return Ok(self.shell_info().await);
         }
         // 管理面视图互通（设置 / 插件管理 / 更新中心）：复用与托盘菜单同一条 invoke → ui/openView 链路，
-        // 仅允许跳转到 `internal-*` 命名空间命令（调用方已由 SettingsService::guard 限制为 internal-*）。
+        // 非管理面目标仅允许出厂基础插件已注册的视图。调用方仍由 SettingsService::guard 限制。
         if action == "openView" {
             let command = payload
                 .get("command")
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .unwrap_or_default();
-            if !command.starts_with("internal-") || !command.contains(':') {
-                return Err(KernelError::bad_args("command 必须为 internal-*:<cmd>"));
+            let essential_view = self.registry.get(command).is_some_and(|entry| {
+                entry.decl.mode == crate::manifest::CommandMode::View && self.plugins.is_essential(&entry.plugin_id)
+            });
+            if !command.contains(':') || !(command.starts_with("internal-") || essential_view) {
+                return Err(KernelError::bad_args("仅允许管理面命令或基础插件视图"));
             }
             let result = self.invoke(command, None, "host").await;
             let value = serde_json::to_value(&result)

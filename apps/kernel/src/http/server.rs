@@ -7,7 +7,7 @@
 
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -38,7 +38,7 @@ pub struct SseEvent {
 /// 事件扇出（UI 与插件页的事件都从这里走）：`broadcast` 的生产者 + 每个 SSE 连接一个订阅者。
 #[derive(Clone)]
 pub struct SseHub {
-    tx: broadcast::Sender<SseEvent>,
+    tx: Arc<Mutex<Option<broadcast::Sender<SseEvent>>>>,
     /// 自己的 origin（`http://127.0.0.1:<port>`），启动后回填 —— CORS 判定要用
     self_origin: Arc<OnceLock<String>>,
 }
@@ -52,21 +52,30 @@ impl Default for SseHub {
 impl SseHub {
     pub fn new(capacity: usize) -> Self {
         let (tx, _receiver) = broadcast::channel(capacity);
-        Self { tx, self_origin: Arc::new(OnceLock::new()) }
+        Self { tx: Arc::new(Mutex::new(Some(tx))), self_origin: Arc::new(OnceLock::new()) }
     }
 
     /// 广播一个事件（没有订阅者时静默丢弃，与 v1 的 Set 扇出一致）。
     pub fn broadcast(&self, event: &str, payload: &Value) {
         let data = serde_json::to_string(payload).unwrap_or_else(|_| "null".to_string());
-        let _ = self.tx.send(SseEvent { event: event.to_string(), data });
+        if let Some(tx) = self.tx.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send(SseEvent { event: event.to_string(), data });
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<SseEvent> {
-        self.tx.subscribe()
+        let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
+        // 关闭期间刚被接收的请求拿到一个已关闭的通道。
+        tx.as_ref().map_or_else(|| broadcast::channel(1).1, broadcast::Sender::subscribe)
     }
 
     pub fn subscriber_count(&self) -> usize {
-        self.tx.receiver_count()
+        let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
+        tx.as_ref().map_or(0, broadcast::Sender::receiver_count)
+    }
+
+    fn close(&self) {
+        self.tx.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 }
 
@@ -163,6 +172,8 @@ impl UiServer {
     }
 
     pub async fn stop(&mut self) {
+        // Axum 优雅退出会等待长连接，先让所有 SSE 订阅读完队列并结束。
+        self.hub.close();
         if let Some(shutdown) = self.shutdown.take() {
             let _ = shutdown.send(());
         }
@@ -317,6 +328,17 @@ pub fn json_response(status: StatusCode, payload: Value) -> Response {
 mod tests {
     use super::*;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn closing_hub_drains_existing_streams_and_closes_late_subscriptions() {
+        let hub = SseHub::default();
+        let mut existing = hub.subscribe();
+        hub.broadcast("final", &json!(true));
+        hub.clone().close();
+        assert_eq!(existing.recv().await.unwrap().event, "final");
+        assert!(matches!(existing.try_recv(), Err(broadcast::error::TryRecvError::Closed)));
+        assert!(matches!(hub.subscribe().try_recv(), Err(broadcast::error::TryRecvError::Closed)));
+    }
 
     const DEV_ORIGIN: &str = "http://127.0.0.1:3333";
 

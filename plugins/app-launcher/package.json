@@ -9,7 +9,7 @@
   "private": true,
   "type": "module",
   "apiVersion": "2",
-  "description": "扫描本机应用并直接启动（macOS）",
+  "description": "搜索系统应用和自定义的本地程序、文件与文件夹",
   "author": "launcher",
   "icon": "app-window",
   "keywords": [
@@ -23,7 +23,9 @@
   "capabilities": [
     "storage",
     "exec.spawn",
-    "shell.open"
+    "shell.open",
+    "dialog.pick",
+    "clipboard.write"
   ],
   "commands": [
     {
@@ -46,7 +48,7 @@
       "title": "重建应用索引",
       "mode": "no-view",
       "searchable": true,
-      "subtitle": "重新扫描 /Applications 并刷新图标缓存",
+      "subtitle": "重新扫描系统应用和自定义目录",
       "keywords": [
         "刷新",
         "扫描",
@@ -54,11 +56,47 @@
         "rebuild"
       ],
       "icon": "refresh"
+    },
+    {
+      "name": "local",
+      "title": "本地启动",
+      "subtitle": "管理免安装程序、文件和文件夹",
+      "mode": "view",
+      "searchable": true,
+      "keywords": [
+        "本地启动",
+        "绿色软件",
+        "免安装",
+        "启动项",
+        "local"
+      ],
+      "icon": "app-window"
+    },
+    {
+      "name": "local-manage",
+      "title": "检查本地启动项",
+      "mode": "script"
     }
   ],
   "scripts": {
-    "build": "node ../../scripts/build-plugin.mjs app-launcher --copy-scripts",
-    "build:scripts": "cargo build --release -p launcher-plugin-app-launcher && node ../../scripts/build-plugin.mjs app-launcher --copy-scripts",
-    "test:scripts": "cargo test -p launcher-plugin-app-launcher"
+    "build": "npm run build:view && npm run build:scripts",
+    "build:scripts": "cargo build --release -p launcher-plugin-app-launcher && node ../../scripts/build-plugin.mjs app-launcher --copy-scripts --keep-dist",
+    "test:scripts": "cargo test -p launcher-plugin-app-launcher",
+    "dev": "vite",
+    "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@launcher/ui": "workspace:*",
+    "@launcher/api": "workspace:*",
+    "vue": "^3.5.42"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11"
   }
 }

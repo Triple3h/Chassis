@@ -12,6 +12,7 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
+pub mod local;
 #[cfg(target_os = "macos")]
 pub mod mac;
 #[cfg(windows)]

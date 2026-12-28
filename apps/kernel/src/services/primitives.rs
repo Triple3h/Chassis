@@ -184,11 +184,15 @@ impl Primitives {
         title: &str,
         extensions: &[String],
         directory: Option<&str>,
+        mode: Option<&str>,
     ) -> Result<Option<String>> {
         let title = normalize_dialog_title(title);
         let extensions = normalize_extensions(extensions)?;
         let directory = directory.map(str::trim).filter(|value| !value.is_empty()).map(str::to_string);
-        let args = json!({ "title": title, "extensions": extensions, "directory": directory });
+        let mut args = json!({ "title": title, "extensions": extensions, "directory": directory });
+        if let Some(mode) = mode {
+            args["mode"] = json!(mode);
+        }
         audited(&self.audit, plugin_id, channel, "ctx.dialog.pickFile", "dialog.pick", Some(args.clone()), async {
             let res = self.link.request_with_timeout("dialog.pickFile", Some(args), DIALOG_TIMEOUT).await?;
             if res.get("ok").and_then(Value::as_bool) == Some(false) {
@@ -566,7 +570,7 @@ mod tests {
         // 截图已下沉到壳（D18）：壳未连接时降级为 false，绝不能在内核里自己 exec
         assert!(!primitives.screenshot_start("test-plugin").await.unwrap(), "壳未连接时截图降级为 false");
         assert!(
-            primitives.dialog_pick_file("test-plugin", "ui", "选库", &[], None).await.is_err(),
+            primitives.dialog_pick_file("test-plugin", "ui", "选库", &[], None, None).await.is_err(),
             "壳未连接时文件选择框返回错误（插件退回手填）"
         );
         assert!(

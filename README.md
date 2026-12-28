@@ -45,7 +45,14 @@ pnpm shell:dev    # 启动真实 macOS 壳本地调试
 pnpm build        # Release 构建内核 + UI + 全部 18 个出厂插件
 pnpm app:local    # macOS 打包并签名 → dist-app/Chassis.app
 pnpm app:win      # Windows 打包绿色版 → dist-app/Chassis-<version>-win-<arch>.zip
+pnpm win:doctor   # Windows x64 编译环境诊断
+pnpm win:dev      # 隔离的 Windows 调试版，可加 --local 快速调试本地启动
+pnpm win:logs     # 调试版日志
+pnpm win:build    # 本地打包，不发布
+pnpm win:update-test # 隔离目录中的整包替换、重启和回滚
 ```
+
+Windows 可以直接双击 [winDev.cmd](scripts/winDev.cmd) 或 [winUpdateTest.cmd](scripts/winUpdateTest.cmd)。前者启动独立调试版，后者仅在新建的测试目录里验证替换和回滚。详见[开发与验收](docs/architecture.md#windows-本地开发与验收)。
 
 > 代码签名、TCC 系统权限、`host-manager` 免授权写入与 Windows SmartScreen 见 [`docs/permissions.md`](docs/permissions.md)。
 

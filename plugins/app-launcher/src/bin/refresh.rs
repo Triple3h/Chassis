@@ -1,6 +1,6 @@
 //! 命令 `refresh`（no-view）：重建应用索引（v1 `src/no-view/refresh.ts`）。
 
-use launcher_plugin_app_launcher::{index_age_days, now_ms, runtime, scan_applications, AppIndex, INDEX_KEY};
+use launcher_plugin_app_launcher::{index_age_days, local, now_ms, runtime, scan_applications, AppIndex, INDEX_KEY};
 use launcher_plugin_sdk::{json, Context, Level, Result};
 
 fn main() {
@@ -27,6 +27,13 @@ fn dispatch(ctx: &Context) -> Result<()> {
     match serde_json::to_value(&payload).map_err(|err| launcher_plugin_sdk::SdkError::new("INTERNAL", err.to_string())) {
         Ok(value) => storage.set(INDEX_KEY, value)?,
         Err(err) => return Err(err),
+    }
+    if let Some(mut config) = local::load(&storage).filter(|c| c.enabled && !c.roots.is_empty()) {
+        let before = json!(config);
+        config.scan();
+        if json!(config) != before && storage.get(local::KEY)?.as_ref() == Some(&before) {
+            storage.set(local::KEY, json!(config))?;
+        }
     }
     ctx.log(
         &format!("索引已重建：{} 个应用（{}ms）", result.apps.len(), result.duration_ms),

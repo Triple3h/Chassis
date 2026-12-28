@@ -352,6 +352,8 @@ export const screenshot = {
 }
 
 export interface PickFileOptions {
+  /** 默认选择文件，folder 选择目录。 */
+  mode?: 'file' | 'folder'
   title?: string
   /** 文件扩展名（不带点，如 ['kdbx']）；省略 = 所有文件。只是展示过滤，不是安全边界。 */
   extensions?: string[]

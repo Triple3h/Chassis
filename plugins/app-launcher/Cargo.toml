@@ -19,6 +19,10 @@ path = "src/bin/search.rs"
 name = "refresh"
 path = "src/bin/refresh.rs"
 
+[[bin]]
+name = "local-manage"
+path = "src/bin/local-manage.rs"
+
 [dependencies]
 launcher-plugin-sdk = { path = "../../packages/plugin-sdk-rs" }
 serde = { version = "1", features = ["derive"] }
@@ -45,6 +49,7 @@ windows = { version = "0.61", features = [
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
+  "Win32_System_Registry",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }

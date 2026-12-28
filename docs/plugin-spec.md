@@ -618,7 +618,7 @@ const content = await hostUi.getSearchContent()
 | `host.isLauncher()` | — | — | `boolean` |
 | `host.info()` | — | — | `{ version, hotVersion, platform, dataRoot, pluginId, command, sid }`（`hotVersion` = 内核热更新机制版本，0.1.0 起；更新器用它判断内核更新包装不装得上） |
 | `host.log(level, message, data?)` | — | — | `void`（进审计日志） |
-| `commands.invoke({ command, args? })` | — | | `ActionResult` |
+| `commands.invoke({ command, args? })` | — | 仅公开入口（view / no-view），内部 script 使用本插件的 exec.run | `ActionResult` |
 | `commands.close()` | — | — | `void` |
 | `commands.registerAction(id, handler)` | — | | `Disposer` |
 | `searchResult.set(items)` | — | `ResultItem[]` | `void` |
@@ -643,11 +643,13 @@ const content = await hostUi.getSearchContent()
 | `exec.run({ command, args?, timeoutMs? })` | `exec.spawn` | 只能调本插件的 `script`/`no-view` 命令 | `unknown` |
 | `notify.show({ title, body })` | `notify.show` | | `boolean` |
 | `screenshot.start()` | `screenshot` | 只返回是否成功触发（图进系统剪贴板） | `boolean` |
-| `dialog.pickFile({ title?, extensions?, directory? })` | `dialog.pick` | 扩展名只是展示过滤（省略 = 全部文件；不带点的字母数字）；取消返回 `null` | `string \| null` |
+| `dialog.pickFile({ title?, extensions?, directory?, mode? })` | `dialog.pick` | 默认选文件，`mode: 'folder'` 选目录；directory 仍为起始位置。扩展名只做展示过滤，取消返回 `null` | `string \| null` |
 | `dialog.saveFile({ title?, fileName?, extensions?, directory? })` | `dialog.save` | 弹系统保存框，返回目标路径（**不写文件**）；`fileName` 只能是文件名；取消返回 `null` | `string \| null` |
 | `quicklink.all()` / `add` / `edit` / `remove` | `quicklink` | | `Quicklink[]` / `void` |
 | `onCleanup(fn)` | — | | `Disposer` |
 | `onViewVisibility(handler)` | — | `(visible: boolean) => void` | `Disposer`（仅 `view`；供保活插件页感知前台展示与后台隐藏） |
+
+主窗口原生拖放完成时，宿主只向前台、已获 `dialog.pick` 的出厂基础插件视图推送 `dialog/drop` 事件，载荷为 `{ paths: string[] }`，不广播给后台视图。旧壳未实现目录选择或拖放时应支持手填路径。管理面 `openView` 允许跳转到 internal-* 及已注册的出厂基础插件 view 命令。
 
 ### 7.3 错误码
 

@@ -37,6 +37,11 @@
     "icons:sync": "node scripts/sync-icons.mjs",
     "app:local": "node scripts/pack-local-app.mjs",
     "app:win": "node scripts/pack-win.mjs",
+    "win:doctor": "node scripts/windows.mjs doctor",
+    "win:dev": "node scripts/windows.mjs dev",
+    "win:build": "node scripts/windows.mjs build",
+    "win:logs": "node scripts/windows.mjs logs",
+    "win:update-test": "node scripts/windows.mjs update-test",
     "shell:dev": "cargo run --manifest-path apps/shell/Cargo.toml",
     "design:shots": "node scripts/design-shots.mjs",
     "design:check": "node scripts/check-design.mjs"

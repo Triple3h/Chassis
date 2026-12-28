@@ -313,7 +313,7 @@ impl BridgeDispatcher {
                     let path = self
                         .deps
                         .primitives
-                        .dialog_pick_file(plugin_id, "ui", title, &extensions, directory)
+                        .dialog_pick_file(plugin_id, "ui", title, &extensions, directory, params.get("mode").and_then(Value::as_str))
                         .await?;
                     Ok(json!({ "path": path }))
                 }

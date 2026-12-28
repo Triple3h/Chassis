@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use launcher_plugin_app_launcher::{
-    home_dir, now_ms, runtime, scan_applications, search_apps, AppEntry, AppIndex, IconCache, INDEX_KEY,
+    home_dir, local, now_ms, runtime, scan_applications, search_apps, AppEntry, AppIndex, IconCache, INDEX_KEY,
 };
 use launcher_plugin_sdk::{json, Context, Result, Storage, Value};
 
@@ -37,14 +37,30 @@ fn dispatch(ctx: &Context) -> Result<()> {
 
     let home = home_dir();
     ctx.on_query(move |query, _token| {
-        let apps = ensure_index(&storage, &index);
-        if apps.is_empty() {
-            return Ok(Vec::new());
+        let mut apps = ensure_index(&storage, &index);
+        // 常驻搜索进程只缓存系统索引。下次查询直接读管理页保存的配置。
+        let config = local::load(&storage).filter(|c| c.enabled);
+        if let Some(config) = &config {
+            config.merge(&mut apps);
         }
-        let hits = search_apps(&apps, query, LIMIT);
+        let hits = search_apps(&apps, query, apps.len());
         let items = hits
             .into_iter()
-            .map(|hit| runtime().block_on(to_item(&hit.app, hit.score, &icons, &home)))
+            .filter_map(|hit| {
+                let saved = config.as_ref().and_then(|c| c.items.iter().find(|i| i.enabled && i.path == hit.app.path));
+                if saved.is_some() && !local::valid(&hit.app.path) {
+                    return None;
+                }
+                let mut result = runtime().block_on(to_item(&hit.app, hit.score, &icons, &home));
+                if saved.is_some() && local::is_exe(&hit.app.path) {
+                    result["action"] = json!({
+                        "type": "command", "command": "local-manage",
+                        "args": { "op": "launch", "path": hit.app.path }
+                    });
+                }
+                Some(result)
+            })
+            .take(LIMIT)
             .collect();
         Ok(items)
     })

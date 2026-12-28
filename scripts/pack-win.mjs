@@ -75,6 +75,20 @@ for (const name of ['kernel', 'ui', 'builtin-plugins']) {
 }
 line(`✓ 组装完成：${path.relative(repoRoot, outDir)}`)
 
+// 视图构建会先清空 dist，不能在脚本尚未复制时把半成品装进 ZIP。
+const sourcePlugins = path.join(repoRoot, 'plugins')
+for (const id of fs.readdirSync(sourcePlugins)) {
+  const source = path.join(sourcePlugins, id, 'package.json')
+  if (!fs.existsSync(source)) continue
+  const manifest = JSON.parse(fs.readFileSync(source, 'utf8'))
+  const packaged = path.join(outDir, 'resources', 'builtin-plugins', id)
+  const files = ['package.json', ...manifest.commands.map(cmd => cmd.mode === 'view' ? 'index.html' : cmd.name + '.exe')]
+  for (const file of new Set(files)) {
+    const entry = path.join(packaged, file)
+    if (!fs.statSync(entry, { throwIfNoEntry: false })?.isFile()) fail(`插件 ${id} 缺少 ${file}，请完成构建后再打包`)
+  }
+}
+
 // 静态 CRT 校验：`.cargo/config.toml` 给 windows 目标开了 `+crt-static`。动态链接的产物
 // 导入表里留着 vcruntime140*.dll / msvcp140.dll，干净 Windows 上双击就报「找不到
 // VCRUNTIME140_1.dll」（2026-09-21 同事机器复现）。CI 机器自带 VC++ 运行库、测不出来，
@@ -122,9 +136,9 @@ const setupPath = path.join(repoRoot, 'dist-app', `${APP_NAME}-${version}-win-${
 buildInstaller(setupPath)
 
 line('')
-line(`✓ 打包完成：${path.relative(repoRoot, setupPath)}（安装器，覆盖更新旧版本；静默安装加 /S）`)
+line(`✓ 绿色版：${path.relative(repoRoot, outDir)}`)
 line(`  自更新包：${path.relative(repoRoot, zipPath)}`)
-line(`  使用：运行安装器；或解压 zip 后双击 ${APP_NAME}.exe（首次会提示安装 WebView2，系统通常已自带）`)
+line(`  使用：解压 zip 后双击 ${APP_NAME}.exe（需要 WebView2，系统通常已自带）`)
 line(`  数据目录：%APPDATA%\\${APP_NAME}`)
 line('  权限：截取选中文本用 UI Automation（无需授权）；hosts 写入走 UAC 授权框')
 

@@ -600,7 +600,8 @@ async fn system_stats(State(kernel): State<Arc<Kernel>>) -> Response {
 async fn app_quit(State(kernel): State<Arc<Kernel>>) -> Response {
     // 不 await：`quit()` 会停掉 UI 服务，之后再写响应就来不及了 —— 先让本次响应出去，再收尾
     let kernel = kernel.clone();
-    tokio::spawn(async move { kernel.quit(false).await });
+    // HTTP 请求由外部发起，只退出内核会被壳的崩溃监督重新拉起。
+    tokio::spawn(async move { kernel.quit(true).await });
     ok_json(json!({ "ok": true }))
 }
 

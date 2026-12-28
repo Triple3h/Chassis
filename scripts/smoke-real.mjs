@@ -20,7 +20,7 @@ if (!fs.existsSync(kernelBin)) {
   process.exit(1)
 }
 // 逻辑层插件产物也是必需的：缺了会报 ENTRY_MISSING，冒烟会误报成插件坏
-if (!fs.existsSync(path.join(repoRoot, 'plugins', 'web-open', 'dist', 'web'))) {
+if (!fs.existsSync(path.join(repoRoot, 'plugins', 'web-open', 'dist', process.platform === 'win32' ? 'web.exe' : 'web'))) {
   console.error('✗ 插件逻辑层产物不存在，先跑 pnpm build:plugins')
   process.exit(1)
 }
@@ -126,6 +126,37 @@ try {
     bootstrap.plugins.flatMap((p) => p.commands.filter((c) => c.error).map((c) => `${p.id}:${c.name}:${c.error}`)).join(' '),
   )
 
+  line('\n[本地启动] 保存自定义启动项')
+  const local = await post('/api/invoke', { id: 'app-launcher:local' })
+  const localUrl = new URL(local.result.data.url)
+  let requestId = 0
+  const bridge = async (method, params) => {
+    const response = await post('/api/bridge', {
+      sid: localUrl.searchParams.get('sid'), token: localUrl.searchParams.get('token'),
+      id: ++requestId, method, params,
+    })
+    if (!response.ok) throw new Error(JSON.stringify(response.error))
+    return response.result
+  }
+  const customDir = path.join(dataRoot, '中文 测试目录')
+  const denied = await bridge('ctx.commands.invoke', { command: 'app-launcher:local-manage', args: { op: 'scan' } })
+  check(denied.error?.code === 'CAPABILITY_DENIED', '公共命令入口不可直接调用内部管理脚本')
+  fs.mkdirSync(customDir)
+  const alias = 'chassisportablecheck'
+  const entry = {
+    name: '便携应用测试', path: customDir, aliases: [alias], enabled: true,
+    source: '', arguments: [], workingDirectory: '',
+  }
+  const persist = enabled => bridge('ctx.storage.set', {
+    key: 'local-launch-v1', value: { enabled, roots: [], items: [entry], ignored: [] },
+  })
+  const findLocal = async () => {
+    const response = await post('/api/search', { query: alias })
+    return response.groups.best.some(hit => hit.pluginId === 'app-launcher' && hit.item.title === entry.name)
+  }
+  const detail = await bridge('ctx.exec.run', { command: 'local-manage', args: { op: 'inspect', paths: [customDir] } })
+  check(detail[0]?.valid && detail[0]?.directory, '识别含中文与空格的目录')
+  await persist(true)
   line('\n[索引] app-launcher 重建应用索引')
   const refresh = await post('/api/invoke', { id: 'app-launcher:refresh' })
   const refreshData = refresh.result?.data
@@ -134,6 +165,19 @@ try {
     `索引重建完成（${refreshData?.apps ?? '?'} 个应用，${refreshData?.durationMs ?? '?'}ms）`,
     JSON.stringify(refresh.result?.error ?? refresh.result),
   )
+
+  let found = await findLocal()
+  for (let i = 0; i < 12 && !found; i++) {
+    await sleep(300)
+    found = await findLocal()
+  }
+  check(found, '重建索引后仍能按别名搜索自定义启动项')
+  await persist(false)
+  check(!(await findLocal()), '停用后常驻搜索进程立即移除自定义启动项')
+  await persist(true)
+  check(await findLocal(), '重新启用后无需重启即可搜索')
+  fs.rmdirSync(customDir)
+  check(!(await findLocal()), '路径失效后不再贡献结果')
 
   line('\n[搜索]')
   for (const query of queries) {

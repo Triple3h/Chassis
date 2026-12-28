@@ -85,7 +85,7 @@ interface AuditLike {
   error?: { code: string; message: string }
 }
 
-type TabId = 'general' | 'appearance' | 'shortcuts' | 'history' | 'plugins' | 'diagnostics' | 'about'
+type TabId = 'general' | 'appearance' | 'shortcuts' | 'local' | 'history' | 'plugins' | 'diagnostics' | 'about'
 
 interface NavItem {
   id: TabId
@@ -101,6 +101,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { id: 'general', label: '常规', icon: 'sliders-horizontal', subtitle: '全局热键、窗口唤出行为与系统偏好' },
       { id: 'appearance', label: '外观', icon: 'sun', subtitle: '主题外观、强调色与结果网格密度' },
       { id: 'shortcuts', label: '快捷入口', icon: 'zap', subtitle: '配置搜索栏右侧的插件圆钮与显示顺序' },
+      { id: 'local', label: '本地启动', icon: 'app-window', subtitle: '添加免安装程序、文件和文件夹' },
       { id: 'history', label: '搜索与历史', icon: 'history', subtitle: '管理最近使用记录、历史上限与本地数据目录' },
     ],
   },
@@ -1655,6 +1656,11 @@ function renderSidebar(): void {
 }
 
 function switchTab(next: TabId): void {
+  if (next === 'local') {
+    void guard(() => settings.pluginAction('openView', { command: 'app-launcher:local' }), null)
+      .then(result => { if (!result) toast('本地启动暂时不可用，请检查应用启动器') })
+    return
+  }
   if (activeTab !== 'plugins') lastPreferenceTab = activeTab
   if (next !== 'plugins') lastPreferenceTab = next
   activeTab = next
@@ -2509,7 +2515,7 @@ tabsEl.addEventListener('keydown', (event) => {
   const next = buttons[(index + delta + buttons.length) % buttons.length]
   const id = next?.dataset.tab as TabId | undefined
   if (!id) return
-  switchTab(id)
+  if (id !== 'local') switchTab(id)
   tabsEl.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus()
 })
 
