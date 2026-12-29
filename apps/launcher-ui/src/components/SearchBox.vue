@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import IconGlyph from './IconGlyph.vue'
 import { SHORTCUT_BTN_GAP, SHORTCUT_BTN_SIZE, SHORTCUT_CLUSTER_GAP } from '../lib/grid'
+import { computeWaveWeights } from '../lib/hoverWave'
 import type { ShortcutView } from '../lib/types'
 
 const props = defineProps<{
@@ -23,6 +24,8 @@ const emit = defineEmits<{
 }>()
 
 const input = ref<HTMLInputElement | null>(null)
+const searchEl = ref<HTMLElement | null>(null)
+const clusterInnerEl = ref<HTMLElement | null>(null)
 /** 输入框本身是否持有焦点：Tab 到胶囊里的按钮时，环该落在按钮上，不是整条胶囊 */
 const inputFocused = ref(false)
 /** 结果面板展开时快捷圆钮退场，只保留右上角设置钮 */
@@ -38,6 +41,140 @@ const buttonSize = computed(() => (props.expanded ? 40 : SHORTCUT_BTN_SIZE))
 const clusterWidth = computed(() => {
   const total = shortcuts.value.length + 1
   return total * buttonSize.value + Math.max(0, total - 1) * SHORTCUT_BTN_GAP
+})
+
+// ── 搜索胶囊指针扫光（rAF 合帧写入局部坐标） ────────────────────
+const searchPointerActive = ref(false)
+const searchPointer = ref<{ x: number; y: number } | null>(null)
+let searchRaf = 0
+let pendingSearchPos: { x: number; y: number } | null = null
+
+const searchPointerStyle = computed<Record<string, string>>(() => {
+  const pos = searchPointer.value
+  if (!pos) return {}
+  return {
+    '--pointer-x': `${Math.round(pos.x)}px`,
+    '--pointer-y': `${Math.round(pos.y)}px`,
+  }
+})
+
+function onSearchPointerMove(event: PointerEvent): void {
+  const el = searchEl.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  pendingSearchPos = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  if (searchRaf) return
+  searchRaf = window.requestAnimationFrame(() => {
+    searchRaf = 0
+    if (!pendingSearchPos) return
+    searchPointer.value = pendingSearchPos
+    searchPointerActive.value = true
+  })
+}
+
+function onSearchPointerLeave(): void {
+  if (searchRaf) {
+    window.cancelAnimationFrame(searchRaf)
+    searchRaf = 0
+  }
+  pendingSearchPos = null
+  searchPointerActive.value = false
+}
+
+// ── 折叠态快捷圆钮余弦波浪（确定性槽位中心，零重排） ────────────
+const wavePointerX = ref<number | null>(null)
+const pinRevealing = ref(false)
+let waveRaf = 0
+let pendingWaveX: number | null = null
+let staggerTimer = 0
+
+const waveActive = computed(() => !props.expanded && clusterOpen.value && wavePointerX.value !== null)
+const pinCount = computed(() => shortcuts.value.length + 1)
+
+const waveEntries = computed(() => {
+  const count = pinCount.value
+  const centers = Array.from(
+    { length: count },
+    (_, idx) => idx * (SHORTCUT_BTN_SIZE + SHORTCUT_BTN_GAP) + SHORTCUT_BTN_SIZE / 2,
+  )
+  const pointer = !props.expanded && clusterOpen.value ? wavePointerX.value : null
+  return computeWaveWeights(pointer, centers, {
+    rangePx: 110,
+    maxScaleDelta: 0.08,
+    maxLiftPx: 2,
+  })
+})
+
+function pinStyle(idx: number): Record<string, string> {
+  const entry = waveEntries.value[idx]
+  const scale = entry ? entry.scale : 1
+  const lift = entry && entry.liftPx !== 0 ? -Math.abs(entry.liftPx) : 0
+  return {
+    '--pin-index': String(idx),
+    '--wave-scale': scale.toFixed(4),
+    '--wave-lift': `${lift.toFixed(2)}px`,
+  }
+}
+
+function clearWave(): void {
+  if (waveRaf) {
+    window.cancelAnimationFrame(waveRaf)
+    waveRaf = 0
+  }
+  pendingWaveX = null
+  wavePointerX.value = null
+}
+
+function onClusterPointerMove(event: PointerEvent): void {
+  if (props.expanded || !clusterOpen.value) return
+  const el = clusterInnerEl.value
+  if (!el) return
+  if (pinRevealing.value) {
+    pinRevealing.value = false
+    window.clearTimeout(staggerTimer)
+    staggerTimer = 0
+  }
+  const rect = el.getBoundingClientRect()
+  pendingWaveX = event.clientX - rect.left
+  if (waveRaf) return
+  waveRaf = window.requestAnimationFrame(() => {
+    waveRaf = 0
+    if (pendingWaveX === null || props.expanded || !clusterOpen.value) return
+    wavePointerX.value = pendingWaveX
+  })
+}
+
+function onClusterPointerLeave(): void {
+  clearWave()
+}
+
+watch(
+  () => [props.expanded, clusterOpen.value] as const,
+  ([expanded, open], prev) => {
+    const wasOpen = prev?.[1] ?? false
+    if (expanded || !open) {
+      clearWave()
+      pinRevealing.value = false
+      window.clearTimeout(staggerTimer)
+      staggerTimer = 0
+      return
+    }
+    if (!wasOpen) {
+      pinRevealing.value = true
+      window.clearTimeout(staggerTimer)
+      staggerTimer = window.setTimeout(() => {
+        pinRevealing.value = false
+        staggerTimer = 0
+      }, 380)
+    }
+  },
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  if (searchRaf) window.cancelAnimationFrame(searchRaf)
+  if (waveRaf) window.cancelAnimationFrame(waveRaf)
+  window.clearTimeout(staggerTimer)
 })
 
 watch(
@@ -69,9 +206,17 @@ defineExpose({ focus, input })
   <!-- 宿主固定在屏幕中间：这一行只负责显示与点击（窗口拖动仅限插件页，见 App.vue） -->
   <div class="search-row" :class="{ 'is-expanded': expanded }">
     <div
+      ref="searchEl"
       class="search"
-      :class="{ 'is-collapsed': !expanded, 'is-tabbing': keyboardNav && inputFocused }"
+      :class="{
+        'is-collapsed': !expanded,
+        'is-tabbing': keyboardNav && inputFocused,
+        'is-pointer-active': searchPointerActive,
+      }"
+      :style="searchPointerStyle"
       role="search"
+      @pointermove="onSearchPointerMove"
+      @pointerleave="onSearchPointerLeave"
     >
       <span class="search-glyph" aria-hidden="true"><IconGlyph name="search" :size="20" /></span>
       <input
@@ -96,7 +241,7 @@ defineExpose({ focus, input })
     <!-- 空闲揭示组：固定快捷圆钮 + 设置圆钮，折叠态全组 52px 等大（DESIGN §15 / §16.8） -->
     <div
       class="pin-cluster"
-      :class="{ 'is-revealed': clusterOpen }"
+      :class="{ 'is-revealed': clusterOpen, 'is-revealing': pinRevealing }"
       :style="{
         '--cluster-width': `${clusterWidth}px`,
         '--cluster-gap': `${SHORTCUT_CLUSTER_GAP}px`,
@@ -105,14 +250,20 @@ defineExpose({ focus, input })
       role="group"
       :aria-label="expanded ? '设置' : '固定快捷入口'"
     >
-      <div class="pin-cluster-inner">
+      <div
+        ref="clusterInnerEl"
+        class="pin-cluster-inner"
+        :class="{ 'is-wave-active': waveActive }"
+        @pointermove="onClusterPointerMove"
+        @pointerleave="onClusterPointerLeave"
+      >
         <button
           v-for="(shortcut, idx) in shortcuts"
           :key="shortcut.id"
           type="button"
           class="pin-btn"
           :class="{ 'is-unavailable': shortcut.unavailable }"
-          :style="{ '--pin-index': String(idx) }"
+          :style="pinStyle(idx)"
           :aria-label="shortcut.title"
           :title="shortcut.unavailable ? `${shortcut.title}（${shortcut.reason ?? '不可用'}）` : shortcut.title"
           data-shortcut
@@ -125,7 +276,7 @@ defineExpose({ focus, input })
         <button
           type="button"
           class="pin-btn settings-btn"
-          :style="{ '--pin-index': String(shortcuts.length) }"
+          :style="pinStyle(shortcuts.length)"
           aria-label="设置"
           title="设置 (⌘,)"
           @pointerdown.stop
@@ -152,6 +303,8 @@ defineExpose({ focus, input })
 
 /* ── 搜索胶囊 · 56px（DESIGN §7.1）────────────────────────── */
 .search {
+  position: relative;
+  overflow: hidden;
   flex: 1 1 auto;
   min-width: 300px;
   height: var(--cx-search-height, 56px);
@@ -163,13 +316,47 @@ defineExpose({ focus, input })
   border: 1px solid var(--cx-border);
   background: var(--cx-control);
   transition:
-    border-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
-    background-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
-    box-shadow var(--cx-dur-fast, 140ms) var(--cx-ease-standard);
+    border-color var(--motion-hover-out) var(--cx-ease-standard),
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    box-shadow var(--motion-hover-out) var(--cx-ease-standard);
+}
+
+.search > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 跟随指针的中性微光 + 顶部发丝亮斑（纯中性白，零彩色发光） */
+.search::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(
+      160px circle at var(--pointer-x, 50%) var(--pointer-y, 50%),
+      var(--cx-sheen-weak) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      120px 2px at var(--pointer-x, 50%) 0%,
+      var(--cx-sheen-rim) 0%,
+      transparent 100%
+    );
+  transition: opacity var(--motion-hover-out) var(--cx-ease-standard);
+}
+
+.search.is-pointer-active::after {
+  opacity: 1;
+  transition-duration: var(--motion-hover-in);
 }
 
 .search:hover {
   border-color: var(--cx-border-strong);
+  transition-duration: var(--motion-hover-in);
 }
 
 .search:focus-within {
@@ -243,11 +430,20 @@ defineExpose({ focus, input })
   flex: none;
   display: inline-flex;
   color: var(--cx-text-secondary);
+  transition:
+    color var(--motion-hover-out) var(--cx-ease-standard),
+    opacity var(--motion-hover-out) var(--cx-ease-standard);
 }
 
 .search.is-collapsed .search-glyph {
   color: var(--cx-text-primary);
   opacity: 0.78;
+}
+
+.search:hover .search-glyph {
+  color: var(--cx-text-primary);
+  opacity: 1;
+  transition-duration: var(--motion-hover-in);
 }
 
 .search-input {
@@ -354,8 +550,13 @@ defineExpose({ focus, input })
   display: flex;
   align-items: center;
   gap: 8px;
+  width: var(--cluster-width);
   height: 100%;
   margin-left: var(--cluster-gap, 10px);
+}
+
+.pin-cluster.is-revealed .pin-cluster-inner {
+  pointer-events: auto;
 }
 
 /* ── 圆钮：折叠态 52px 等量级大圆钮；展开态 40px 平面设置钮 ──── */
@@ -373,48 +574,61 @@ defineExpose({ focus, input })
   background: var(--cx-control);
   color: var(--cx-text-secondary);
   opacity: 0;
-  transform: scale(0.92);
+  transform: translateX(-12px) scale(0.84);
   transition:
     width 180ms var(--cx-ease-emphasized),
     height 180ms var(--cx-ease-emphasized),
     opacity 120ms var(--cx-ease-exit),
-    transform 140ms var(--cx-ease-emphasized),
-    background-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
-    border-color var(--cx-dur-fast, 140ms) var(--cx-ease-standard),
-    color var(--cx-dur-fast, 140ms) var(--cx-ease-standard);
+    transform var(--motion-hover-out) var(--cx-ease-emphasized),
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    border-color var(--motion-hover-out) var(--cx-ease-standard),
+    color var(--motion-hover-out) var(--cx-ease-standard);
+}
+
+.search-row.is-expanded .pin-btn {
+  transform: scale(0.92);
 }
 
 .pin-cluster.is-revealed .pin-btn {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+  transition:
+    width 180ms var(--cx-ease-emphasized),
+    height 180ms var(--cx-ease-emphasized),
+    opacity 240ms var(--cx-ease-emphasized),
+    transform var(--motion-hover-out) var(--cx-ease-emphasized),
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    border-color var(--motion-hover-out) var(--cx-ease-standard),
+    color var(--motion-hover-out) var(--cx-ease-standard);
+}
+
+.search-row:not(.is-expanded) .pin-cluster.is-revealed.is-revealing .pin-btn {
   transition-duration: 240ms;
+  transition-delay: calc(var(--pin-index, 0) * 22ms);
 }
 
 .search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-btn {
-  animation: pin-reveal 260ms var(--cx-ease-emphasized) calc(var(--pin-index, 0) * 22ms) both;
+  transform: translateY(var(--wave-lift, 0px)) scale(var(--wave-scale, 1));
 }
 
-@keyframes pin-reveal {
-  from {
-    opacity: 0;
-    transform: translateX(-12px) scale(0.84);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-cluster-inner.is-wave-active .pin-btn {
+  transition-duration: var(--motion-hover-in);
+  transition-delay: 0ms;
 }
 
 .pin-btn:hover {
   background: var(--cx-control-hover);
   border-color: var(--cx-border-strong);
   color: var(--cx-text-primary);
+  transition-duration: var(--motion-hover-in);
 }
 
-.pin-btn:active {
+.pin-btn:active,
+.search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-cluster-inner .pin-btn:active {
   background: var(--cx-control-active);
-  transform: scale(0.95);
+  transform: scale(0.94);
+  transition-duration: var(--motion-press);
 }
 
 .pin-btn:focus-visible {
@@ -531,15 +745,24 @@ defineExpose({ focus, input })
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .search::after {
+    display: none;
+  }
+
   .pin-cluster,
   .pin-cluster.is-revealed,
   .pin-btn,
-  .pin-cluster.is-revealed .pin-btn {
+  .pin-cluster.is-revealed .pin-btn,
+  .search-row:not(.is-expanded) .pin-cluster.is-revealed.is-revealing .pin-btn {
     transition-duration: 120ms;
-    animation: none;
+    transition-delay: 0ms;
   }
 
-  .pin-btn {
+  .pin-btn,
+  .search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-btn,
+  .search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-cluster-inner.is-wave-active .pin-btn,
+  .pin-btn:active,
+  .search-row:not(.is-expanded) .pin-cluster.is-revealed .pin-cluster-inner .pin-btn:active {
     transform: none;
   }
 }

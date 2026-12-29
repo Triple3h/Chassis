@@ -93,9 +93,12 @@
   --cx-border: rgba(0, 0, 0, 0.1);
   --cx-border-strong: rgba(0, 0, 0, 0.2);
   --cx-border-soft: rgba(0, 0, 0, 0.06);
-  --cx-hover: rgba(0, 0, 0, 0.04);
+  --cx-hover: rgba(0, 0, 0, 0.05);
   --cx-selection: rgba(0, 0, 0, 0.08);
   --cx-selection-strong: rgba(0, 122, 255, 0.55);
+  --cx-sheen-weak: rgba(255, 255, 255, 0.45);
+  --cx-sheen-rim: rgba(255, 255, 255, 0.72);
+  --cx-tile-sheen: rgba(255, 255, 255, 0.55);
   --cx-text-primary: #1d1d1f;
   --cx-text-secondary: #5c5c61;
   --cx-text-tertiary: #6e6e73;
@@ -105,6 +108,7 @@
   --cx-success: #2b7a52;
   --cx-warn: #8a6410;
   --cx-danger: #b83a32;
+  --cx-danger-fg: #ffffff;
   --cx-danger-bg: rgba(184, 58, 50, 0.1);
   --cx-scrim: rgba(0, 0, 0, 0.2);
   --cx-glass-blur: 40px;
@@ -128,9 +132,12 @@
   --cx-border: rgba(255, 255, 255, 0.1);
   --cx-border-strong: rgba(255, 255, 255, 0.2);
   --cx-border-soft: rgba(255, 255, 255, 0.06);
-  --cx-hover: rgba(255, 255, 255, 0.04);
+  --cx-hover: rgba(255, 255, 255, 0.06);
   --cx-selection: rgba(255, 255, 255, 0.08);
   --cx-selection-strong: rgba(10, 132, 255, 0.6);
+  --cx-sheen-weak: rgba(255, 255, 255, 0.09);
+  --cx-sheen-rim: rgba(255, 255, 255, 0.22);
+  --cx-tile-sheen: rgba(255, 255, 255, 0.08);
   --cx-text-primary: rgba(255, 255, 255, 0.96);
   --cx-text-secondary: rgba(235, 235, 245, 0.66);
   --cx-text-tertiary: rgba(235, 235, 245, 0.52);
@@ -228,6 +235,9 @@
      全仓库动效的唯一来源（插件侧同名镜像见 theme.css）。
      刻意不叫 --ease-* / --duration-*：那是 Tailwind 的命名空间，同名会被覆盖。
      时长只留四档、曲线只留四条 —— 想加第五档之前先问「现有的哪一档不够用」。 */
+  --motion-press: 80ms; /* 按压即时下陷 */
+  --motion-hover-in: 100ms; /* 悬停跟手进入 */
+  --motion-hover-out: 180ms; /* 离开柔和退场 */
   --motion-instant: 140ms; /* 按压、hover、选中 */
   --motion-fast: 140ms; /* 离场 */
   --motion-base: 240ms; /* 窗口 / 面板进场 */
@@ -252,6 +262,9 @@
    （旧版就是这么写的，开了「减弱动态效果」的用户看到的是硬跳）。 */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --motion-press: 1ms;
+    --motion-hover-in: 1ms;
+    --motion-hover-out: 1ms;
     --motion-instant: 1ms; /* 按压 / hover 这类纯装饰可以直接没有 */
     --motion-fast: 120ms; /* 离场淡出 */
     --motion-base: 150ms; /* 进场淡入 */

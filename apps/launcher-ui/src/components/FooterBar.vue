@@ -127,17 +127,26 @@ const emit = defineEmits<{
   border-radius: var(--radius-sm);
   padding: 2px 8px;
   transition:
-    background-color var(--motion-instant) var(--motion-ease-move),
-    color var(--motion-instant) var(--motion-ease-move);
+    background-color var(--motion-hover-out) var(--motion-ease-move),
+    color var(--motion-hover-out) var(--motion-ease-move),
+    transform var(--motion-hover-out) var(--motion-ease-move);
 }
 
 .footer-btn:hover {
   background: var(--hover);
   color: var(--fg);
+  transition-duration: var(--motion-hover-in);
 }
 
 .footer-btn:active {
   background: var(--sel);
+  transform: scale(0.97);
+  transition-duration: var(--motion-press);
+}
+
+.footer-btn:focus-visible {
+  outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
+  outline-offset: var(--cx-focus-offset, 2px);
 }
 
 /* 返回是宿主自己的入口：平面文字 + hover 底，不抢插件动作的重量 */
@@ -150,17 +159,26 @@ const emit = defineEmits<{
   padding: 2px 6px;
   color: var(--cx-text-secondary);
   transition:
-    background-color var(--cx-dur-fast) var(--cx-ease-standard),
-    color var(--cx-dur-fast) var(--cx-ease-standard);
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    color var(--motion-hover-out) var(--cx-ease-standard),
+    transform var(--motion-hover-out) var(--cx-ease-emphasized);
 }
 
 .footer-back:hover {
   color: var(--cx-text-primary);
   background: var(--cx-control-hover);
+  transition-duration: var(--motion-hover-in);
 }
 
 .footer-back:active {
   background: var(--cx-control-active);
+  transform: scale(0.97);
+  transition-duration: var(--motion-press);
+}
+
+.footer-back:focus-visible {
+  outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
+  outline-offset: var(--cx-focus-offset, 2px);
 }
 
 .footer-sep {
@@ -168,5 +186,12 @@ const emit = defineEmits<{
   width: 1px;
   height: 14px;
   background: var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-btn:active,
+  .footer-back:active {
+    transform: none;
+  }
 }
 </style>

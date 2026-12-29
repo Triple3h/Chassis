@@ -1142,10 +1142,16 @@ function onKeydown(event: KeyboardEvent): void {
   if (!target?.closest('[data-shortcut], .settings-btn')) noteActivity()
 
   if (ui.actionsOpen) {
-    if (matchChord(event, 'Escape') || matchChord(event, 'Mod+K')) {
+    // Esc 交给 ActionsMenu 自己处理：先解除原位二次确认，再按才关闭菜单
+    if (matchChord(event, 'Mod+K')) {
       event.preventDefault()
       ui.actionsOpen = false
     }
+    return
+  }
+
+  // 系统状态胶囊已展开时，Esc 先收起状态面板，不直接折叠或隐藏启动台
+  if (matchChord(event, 'Escape') && target?.closest('.stats')?.querySelector('[aria-expanded="true"]')) {
     return
   }
 

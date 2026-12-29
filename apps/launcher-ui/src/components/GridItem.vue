@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import IconGlyph from './IconGlyph.vue'
 import type { GridMetrics } from '../lib/grid'
 import type { RankedResult } from '../lib/types'
@@ -39,6 +39,41 @@ const emit = defineEmits<{
   (e: 'intro', payload: IntroPayload): void
   (e: 'introLeave'): void
 }>()
+
+const itemEl = ref<HTMLElement | null>(null)
+const pointerActive = ref(false)
+let pointerRaf = 0
+let pendingPoint: { x: number; y: number } | null = null
+
+function onPointerMove(event: PointerEvent): void {
+  const el = itemEl.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  pendingPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  if (pointerRaf) return
+  pointerRaf = window.requestAnimationFrame(() => {
+    pointerRaf = 0
+    const target = itemEl.value
+    const point = pendingPoint
+    if (!target || !point) return
+    target.style.setProperty('--px', `${Math.round(point.x)}px`)
+    target.style.setProperty('--py', `${Math.round(point.y)}px`)
+    pointerActive.value = true
+  })
+}
+
+function onPointerLeave(): void {
+  if (pointerRaf) {
+    window.cancelAnimationFrame(pointerRaf)
+    pointerRaf = 0
+  }
+  pendingPoint = null
+  pointerActive.value = false
+}
+
+onUnmounted(() => {
+  if (pointerRaf) window.cancelAnimationFrame(pointerRaf)
+})
 
 function onEnter(event: MouseEvent): void {
   emit('hover', props.index, event)
@@ -92,18 +127,22 @@ const nameStyle = computed(() => {
 
 <template>
   <div
+    ref="itemEl"
     class="grid-item group"
     :class="[
       selected ? 'is-selected' : '',
       result.stale ? 'opacity-40' : '',
       dragging ? 'is-dragging' : '',
       dropTarget ? 'is-drop-target' : '',
+      pointerActive ? 'is-pointer-active' : '',
     ]"
     :style="{ height: `${metrics.itemHeight}px` }"
     :data-pin-index="draggable ? pinIndex : undefined"
     :data-selected="selected ? 'true' : undefined"
     @mouseenter="onEnter"
     @mouseleave="emit('introLeave')"
+    @pointermove="onPointerMove"
+    @pointerleave="onPointerLeave"
     @click="emit('activate', index)"
     @contextmenu.prevent="emit('context', index, $event)"
     @mousedown="draggable && emit('grab', $event)"
@@ -139,10 +178,36 @@ const nameStyle = computed(() => {
   user-select: none;
   overflow: hidden;
   transition:
-    background-color var(--cx-dur-fast) var(--cx-ease-standard),
-    box-shadow var(--cx-dur-fast) var(--cx-ease-standard),
-    opacity var(--cx-dur-fast) var(--cx-ease-standard),
-    transform var(--cx-dur-fast) var(--cx-ease-standard);
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    box-shadow var(--motion-hover-out) var(--cx-ease-standard),
+    opacity var(--motion-hover-out) var(--cx-ease-standard),
+    transform var(--motion-hover-out) var(--cx-ease-emphasized);
+}
+
+/* 单元内极淡中性指针柔光（位于图标与文字下方，不压文字对比度） */
+.grid-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    84px circle at var(--px, 50%) var(--py, 35%),
+    var(--cx-tile-sheen) 0%,
+    transparent 74%
+  );
+  transition: opacity var(--motion-hover-out) var(--cx-ease-standard);
+}
+
+.grid-item.is-pointer-active::before {
+  opacity: 1;
+  transition-duration: var(--motion-hover-in);
+}
+
+.grid-item:hover {
+  transition-duration: var(--motion-hover-in);
 }
 
 .grid-item:hover:not(.is-selected) {
@@ -155,9 +220,10 @@ const nameStyle = computed(() => {
   box-shadow: inset 0 0 0 1px var(--cx-selection-strong);
 }
 
-/* 按下去「陷」一下：结果项点下去就执行，这是唯一能给的触感 */
+/* 按下去「陷」一下：结果项点下去就执行，80ms 快速反馈 */
 .grid-item:active:not(.is-dragging) {
-  transform: scale(0.97);
+  transform: scale(0.98);
+  transition-duration: var(--motion-press);
 }
 
 .grid-item.is-dragging {
@@ -166,13 +232,28 @@ const nameStyle = computed(() => {
 }
 
 .grid-item.is-drop-target {
-  box-shadow: inset 0 0 0 2px var(--cx-accent);
+  background: color-mix(in srgb, var(--cx-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--cx-accent);
 }
 
 .grid-icon {
   position: relative;
+  z-index: 1;
   flex-shrink: 0;
   display: block;
+  transition: transform var(--motion-hover-out) var(--cx-ease-emphasized);
+}
+
+/* 悬停 / 选中仅微抬图标，标题文字保持静止避免发虚跳动 */
+.grid-item:hover .grid-icon,
+.grid-item.is-selected .grid-icon {
+  transform: translateY(-1.5px) scale(1.05);
+  transition-duration: var(--motion-hover-in);
+}
+
+.grid-item:active:not(.is-dragging) .grid-icon {
+  transform: scale(0.95);
+  transition-duration: var(--motion-press);
 }
 
 /* 固定角标：中性 raised 面 + 发丝边 + 8px 图钉，不使用 accent（§7.4） */
@@ -201,6 +282,8 @@ const nameStyle = computed(() => {
 
 /* 最多两行，保持图标水平齐平，绝不把第二行裁掉 */
 .grid-name {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
   width: 100%;
   font-weight: 400;
@@ -212,5 +295,18 @@ const nameStyle = computed(() => {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid-item::before {
+    display: none;
+  }
+
+  .grid-item:active:not(.is-dragging),
+  .grid-item:hover .grid-icon,
+  .grid-item.is-selected .grid-icon,
+  .grid-item:active:not(.is-dragging) .grid-icon {
+    transform: none;
+  }
 }
 </style>

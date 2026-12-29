@@ -51,6 +51,8 @@ const OPEN_DELAY_MS = 120
 /** 离开后短暂保留：够跨过「状态条 → 面板」之间那段视觉留白 */
 const CLOSE_DELAY_MS = 140
 const open = ref(false)
+const statsRoot = ref<HTMLElement | null>(null)
+const chipEl = ref<HTMLButtonElement | null>(null)
 let hoverTimer = 0
 
 function showSoon(): void {
@@ -65,6 +67,30 @@ function hideSoon(): void {
   hoverTimer = window.setTimeout(() => {
     open.value = false
   }, CLOSE_DELAY_MS)
+}
+
+function toggleOpen(): void {
+  window.clearTimeout(hoverTimer)
+  hoverTimer = 0
+  open.value = !open.value
+}
+
+function onChipKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    window.clearTimeout(hoverTimer)
+    hoverTimer = 0
+    open.value = false
+    chipEl.value?.focus()
+  }
+}
+
+function onFocusOut(event: FocusEvent): void {
+  if (!open.value) return
+  const next = event.relatedTarget as Node | null
+  if (statsRoot.value && next && statsRoot.value.contains(next)) return
+  open.value = false
 }
 
 watch(
@@ -95,6 +121,19 @@ const cpuText = computed(() => {
 const memText = computed(() => {
   const value = stats.value
   return value ? formatBytes(value.app.rss) : '—'
+})
+
+/** 整机阈值告警档位（DESIGN §7.3）：70% 警告，90% 危险，其余保持安静低噪 */
+type StatsLevel = 'normal' | 'warn' | 'danger'
+
+const level = computed<StatsLevel>(() => {
+  const current = stats.value
+  if (!current) return 'normal'
+  const memPct = current.memTotal > 0 ? (current.memUsed / current.memTotal) * 100 : 0
+  const maxUsage = Math.max(current.cpu, memPct)
+  if (maxUsage >= 90) return 'danger'
+  if (maxUsage >= 70) return 'warn'
+  return 'normal'
 })
 
 /** 状态条本身只有两个数字，完整口径挂在 `aria-label` 上（原生 title 已让位给自绘面板） */
@@ -130,16 +169,26 @@ function formatBytes(bytes: number): string {
 </script>
 
 <template>
-  <div v-if="stats" class="stats" @mouseenter="showSoon" @mouseleave="hideSoon">
-    <div class="stats-chip" role="img" :aria-label="chipLabel">
+  <div v-if="stats" ref="statsRoot" class="stats" @mouseenter="showSoon" @mouseleave="hideSoon" @focusout="onFocusOut">
+    <button
+      ref="chipEl"
+      type="button"
+      class="stats-chip"
+      :class="{ 'is-warn': level === 'warn', 'is-danger': level === 'danger' }"
+      :aria-label="chipLabel"
+      :aria-expanded="open"
+      @click="toggleOpen"
+      @keydown="onChipKey"
+    >
+      <span v-if="level !== 'normal'" class="stats-dot" aria-hidden="true" />
       <span class="stats-item">CPU {{ cpuText }}</span>
       <span class="stats-sep">·</span>
       <span class="stats-item">MEM {{ memText }}</span>
-    </div>
+    </button>
 
     <Transition name="motion-menu" :duration="{ enter: 140, leave: 90 }">
       <!-- @mousedown.stop：面板与搜索行重叠，拦住按下不让它参与行内点击 / 聚焦 -->
-      <div v-if="open" class="stats-anchor" :class="{ up: placement === 'up' }" role="tooltip" aria-hidden="true" @mousedown.stop>
+      <div v-if="open" class="stats-anchor" :class="{ up: placement === 'up' }" role="tooltip" @mousedown.stop>
         <div class="stats-panel">
           <div class="stats-head">
             <span class="stats-title">启动台占用</span>
@@ -235,16 +284,54 @@ function formatBytes(bytes: number): string {
   white-space: nowrap;
   user-select: none;
   -webkit-user-select: none;
-  cursor: default;
+  cursor: pointer;
   transition:
-    color var(--cx-dur-fast) var(--cx-ease-standard),
-    background-color var(--cx-dur-fast) var(--cx-ease-standard);
+    color var(--motion-hover-out) var(--cx-ease-standard),
+    background-color var(--motion-hover-out) var(--cx-ease-standard),
+    transform var(--motion-hover-out) var(--cx-ease-emphasized);
 }
 
-.stats-chip:hover,
+.stats-chip.is-warn {
+  color: var(--cx-warn);
+}
+
+.stats-chip.is-danger {
+  color: var(--cx-danger);
+}
+
+.stats-chip:hover {
+  color: var(--cx-text-primary);
+  background: var(--cx-control-hover);
+  transition-duration: var(--motion-hover-in);
+}
+
+.stats-chip.is-warn:hover {
+  color: var(--cx-warn);
+}
+
+.stats-chip.is-danger:hover {
+  color: var(--cx-danger);
+}
+
+.stats-chip:active {
+  background: var(--cx-control-active);
+  transform: scale(0.97);
+  transition-duration: var(--motion-press);
+}
+
 .stats-chip:focus-visible {
   color: var(--cx-text-primary);
   background: var(--cx-control-hover);
+  outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
+  outline-offset: var(--cx-focus-offset, 2px);
+}
+
+.stats-dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
 }
 
 .stats-sep {
@@ -280,13 +367,13 @@ function formatBytes(bytes: number): string {
   max-height: calc(100vh - 72px);
   overflow-y: auto;
   padding: 12px 16px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel-strong);
-  box-shadow: var(--elev-2);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  color: var(--fg);
+  border: 1px solid var(--cx-border);
+  border-radius: var(--cx-radius-menu);
+  background: var(--cx-menu);
+  box-shadow: var(--cx-shadow-menu);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  color: var(--cx-text-primary);
   font-size: 12px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
@@ -309,13 +396,13 @@ function formatBytes(bytes: number): string {
 .stats-time {
   margin-left: auto;
   font-size: 10.5px;
-  color: var(--fg-muted);
+  color: var(--cx-text-tertiary);
 }
 
 .stats-caption {
   margin: 8px 0 2px;
   font-size: 10.5px;
-  color: var(--fg-muted);
+  color: var(--cx-text-tertiary);
 }
 
 /* 三线表：表头一条底线、行间发丝线，合计行用底色挑出来 */
@@ -333,14 +420,14 @@ function formatBytes(bytes: number): string {
 }
 
 .stats-table th {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--cx-border);
   font-size: 10.5px;
   font-weight: 400;
-  color: var(--fg-muted);
+  color: var(--cx-text-tertiary);
 }
 
 .stats-table tbody tr + tr td {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--cx-border-soft);
 }
 
 .stats-table .col-num {
@@ -350,13 +437,13 @@ function formatBytes(bytes: number): string {
 }
 
 .col-muted {
-  color: var(--fg-muted);
+  color: var(--cx-text-tertiary);
 }
 
 .stats-total td {
-  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  background: var(--cx-control);
   font-weight: 500;
-  color: var(--fg);
+  color: var(--cx-text-primary);
 }
 
 .stats-total td:first-child {
@@ -373,11 +460,17 @@ function formatBytes(bytes: number): string {
   gap: 3px;
   margin: 8px 0 0;
   padding: 8px 0 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--cx-border-soft);
   list-style: none;
-  color: var(--fg-muted);
+  color: var(--cx-text-tertiary);
   font-size: 10.5px;
   line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-chip:active {
+    transform: none;
+  }
 }
 
 /* 窄窗（含窗口被拉到最窄时）：同样的信息，收一档间距与字号 */

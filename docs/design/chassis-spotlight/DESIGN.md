@@ -451,7 +451,7 @@
 | 清空 | 20×20px 圆形，图标 13px，`--cx-text-tertiary`；有文字时出现，hover 背景 `--cx-control-hover` |
 | 忙碌 | 16×16px 环形指示，1.5px 描边，`--cx-text-secondary`；忙碌时替换清空按钮 |
 | 右侧 | 固定快捷圆钮 0–4 个（52px，间距 8px）+ 设置圆钮（同为 52px）。有固定项时取固定项，否则是设置里的插件入口；整组在空闲 180ms 后优雅滑出揭示（第 16.8 节）。系统状态胶囊位于宿主底栏右侧 |
-| 状态 | rest；hover / 聚焦边框 `--cx-border-strong`；键盘 `Tab` 导航时边框 `--cx-accent` + 2px 焦点环（唤醒的程序化聚焦与鼠标点击不画外环，只保留光标）；busy 显示环形指示并设置 `aria-busy="true"` |
+| 状态 | rest；hover 边框 `--cx-border-strong` 并叠加中性跟随指针边缘扫光；聚焦边框 `--cx-border-strong`；键盘 `Tab` 导航时边框 `--cx-accent` + 2px 焦点环（唤醒的程序化聚焦与鼠标点击不画外环，只保留光标）；busy 显示环形指示并设置 `aria-busy="true"` |
 | 键盘 | `⌘K` 聚焦；`Esc` 先清空再关闭窗口；`Enter` 打开第一个结果；`↑` / `↓` 进入结果导航；`Tab` 到固定快捷圆钮与设置圆钮 |
 
 约束：搜索胶囊内只允许忙碌指示与清空按钮，不得嵌套第二个输入胶囊或同等权重的胶囊按钮；固定快捷圆钮在胶囊外侧。
@@ -488,8 +488,8 @@
 | 标签 | `--cx-text-label`（12px / 400），`--cx-text-primary`，最多两行，行高 1.25，居中；第二行可选，10.5px，`--cx-text-tertiary` |
 | 命中 | 标题中的命中片段用 `--cx-text-primary` + 600 字重，不使用 accent；accent 只留给选中内描边与焦点环 |
 | 默认 | 背景透明，标签主色 |
-| hover | 背景 `--cx-hover`，文字不变色、不变浅 |
-| 选中 | 背景 `--cx-selection`（8%），叠加 `box-shadow: inset 0 0 0 1px var(--cx-selection-strong)`；不使用整块蓝色 |
+| hover | 背景 `--cx-hover` 并叠加极淡中性指针柔光，图标本体微放大 `1.05` + 上浮 `1.5px`（文字不动、不变色、不变浅） |
+| 选中 | 背景 `--cx-selection`（8%），叠加 `box-shadow: inset 0 0 0 1px var(--cx-selection-strong)`，图标同步 `1.05` + 上浮 `1.5px`；不使用整块蓝色 |
 | 键盘焦点 | 2px `--cx-accent` 外描边，offset 2px；可与选中态同时存在 |
 | 固定角标 | 14×14px 圆形，右上角偏移 4px，背景 `--cx-panel-raised`，1px `--cx-border`，内部 8px 图钉图标，颜色 `--cx-text-tertiary`；不使用蓝色 |
 | 失效 | 图标与标签整体 40% 不透明度，标签 `--cx-text-quaternary`；不响应 hover、不可启动 |
@@ -527,7 +527,7 @@
 | 材质 | 背景 `--cx-menu`，1px `--cx-border`，`blur(20px) saturate(180%)`，`--cx-shadow-menu` |
 | 菜单项 | 高 28px，左右内边距 8px，圆角 8px，间距 8px；图标 16px `--cx-text-secondary`；主文字 13px `--cx-text-primary`；快捷键 10.5px `--cx-text-tertiary`，右对齐 |
 | 分组 | 组标题 10.5px / 600，`--cx-text-tertiary`，内边距 6px 8px 4px；分组之间 1px `--cx-border-soft`，上下外边距 4px |
-| 危险项 | 文字与图标 `--cx-danger`，hover 背景 `--cx-danger-bg`；不放在第一项，不与常规项混排 |
+| 危险项 | 文字与图标 `--cx-danger`，hover 背景 `--cx-danger-bg`；不放在第一项，不与常规项混排；不可逆操作（如卸载插件）采用原位二次确认（首次点击武装为危险底白字并展示 4 秒倒计时提示，300ms 防误双击，再点执行，Esc / 移出 / 超时取消） |
 | 状态 | hover / focus 背景 `--cx-control-hover`；选中项不整块蓝色 |
 | 入场 | 从锚点缩放 0.98 → 1，淡入，140ms，`--cx-ease-emphasized`；`transform-origin` 指向锚点 |
 | 键盘 | `↑` / `↓` 移动，Enter 执行，`Esc` 关闭，输入字母进行 type-ahead；打开后焦点进入菜单 |
@@ -691,7 +691,7 @@
 - 菜单：从锚点缩放 0.98 → 1 + 淡入，140ms；`transform-origin` 指向锚点。
 - 详情面板：从右侧位移 12px + 淡入，220ms；退场 140ms。
 - Toast：向上位移 8px + 淡入，180ms；退场 140ms。
-- 选中态：背景 140ms，内描边 140ms；不使用缩放。
+- 选中与悬停态：进入 100ms、离开 180ms（非对称悬停），按压 80ms；允许图标本体做 ≤ 8% 的无过冲微响应（网格图标 `1.05` + `1.5px`，折叠态圆钮余弦波浪最大 `1.08` + `2px`），文字保持静止。
 - 列表项入场可 30ms 错峰，最多 6 项；超过 6 项不继续延迟。
 - `prefers-reduced-motion: reduce` 下：所有动效降为 120ms 透明度变化，取消位移、缩放与错峰；加载指示改为静态文字。
 
@@ -900,8 +900,8 @@
 | 状态 | 规范 |
 |---|---|
 | rest | 背景 `--cx-control`，描边 `--cx-border`，图标 `--cx-text-secondary` |
-| hover | 背景 `--cx-control-hover`，描边 `--cx-border-strong`，图标 `--cx-text-primary`；140ms |
-| active | 背景 `--cx-control-active`；按压缩放 0.96，140ms |
+| hover | 背景 `--cx-control-hover`，描边 `--cx-border-strong`，图标 `--cx-text-primary`；进入 100ms / 离开 180ms；折叠态支持原位余弦波浪联动（最大 `1.08` 缩放 + `2px` 上浮） |
+| active | 背景 `--cx-control-active`；按压缩放 0.94，80ms |
 | focus-visible | 2px `--cx-accent` 焦点环，offset 2px |
 | 不可用 | 固定项的插件已禁用 / 加载失败 / 命令失效，或回退插件不可用：圆钮整体 40% 不透明度，图标加 45° 斜杠角标；hover 显示原因；点击不执行，改为提示 |
 | 点击 | 固定项：直接执行，与在结果网格里点固定项同一条路径；回退的插件入口：打开该插件第一个可搜索 view 命令 |

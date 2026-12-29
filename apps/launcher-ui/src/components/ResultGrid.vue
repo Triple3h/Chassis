@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import GridItem from './GridItem.vue'
 import SectionHeader from './SectionHeader.vue'
 import { GRID_HEADER_HEIGHT, GRID_PADDING_Y, displayRowIndex, type GridMetrics, type GridRow } from '../lib/grid'
@@ -39,23 +39,59 @@ const { enabled, visible, totalHeight, offsetTop, onScroll, scrollIndexIntoView 
   viewportRef as never,
 )
 
+// ── 无滚动条列表的上下 16px 动态渐隐遮罩 ─────────────────────────
+const fadeTop = ref(false)
+const fadeBottom = ref(false)
+
+const fadeClass = computed(() => {
+  if (fadeTop.value && fadeBottom.value) return 'fade-both'
+  if (fadeTop.value) return 'fade-top'
+  if (fadeBottom.value) return 'fade-bottom'
+  return ''
+})
+
+function updateScrollFade(): void {
+  const el = container.value
+  if (!el) {
+    fadeTop.value = false
+    fadeBottom.value = false
+    return
+  }
+  fadeTop.value = el.scrollTop > 2
+  fadeBottom.value = el.scrollTop + el.clientHeight < el.scrollHeight - 2
+}
+
 let observer: ResizeObserver | null = null
 
 watch(
   () => props.selectedIndex,
-  (index) => scrollIndexIntoView(displayRowIndex(props.rows, index), container.value),
+  (index) => {
+    scrollIndexIntoView(displayRowIndex(props.rows, index), container.value)
+    void nextTick(updateScrollFade)
+  },
 )
 watch(
   () => props.rows,
-  () => scrollIndexIntoView(displayRowIndex(props.rows, props.selectedIndex), container.value),
+  () => {
+    scrollIndexIntoView(displayRowIndex(props.rows, props.selectedIndex), container.value)
+    void nextTick(updateScrollFade)
+  },
+)
+watch(
+  () => props.viewportHeight,
+  () => {
+    void nextTick(updateScrollFade)
+  },
 )
 
 onMounted(() => {
   scrollIndexIntoView(displayRowIndex(props.rows, props.selectedIndex), container.value)
   emit('measure', Math.round(container.value?.clientWidth ?? 0))
+  void nextTick(updateScrollFade)
   observer = new ResizeObserver((entries) => {
     const width = entries[0]?.contentRect.width
     if (width) emit('measure', Math.round(width))
+    updateScrollFade()
   })
   if (container.value) observer.observe(container.value)
 })
@@ -155,6 +191,7 @@ function hideIntro(): void {
 function onScrollWithIntro(event: Event): void {
   hideIntro()
   onScroll(event)
+  updateScrollFade()
 }
 
 /** 优先放在格子下方；下方放不下且上方有空间就翻到上方，左右夹在视口内 */
@@ -189,58 +226,61 @@ onUnmounted(() => hideIntro())
 </script>
 
 <template>
-  <div
-    ref="container"
-    class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar relative"
-    @scroll="onScrollWithIntro"
-    @click="onBackgroundClick"
-  >
+  <div class="grid-viewport relative flex flex-1 min-h-0 flex-col">
     <div
-      :style="{
-        '--grid-cols': String(columns),
-        padding: '8px 12px',
-        ...(enabled ? { height: `${totalHeight + GRID_PADDING_Y * 2}px`, position: 'relative' } : {}),
-      }"
+      ref="container"
+      class="grid-scroll flex-1 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar relative"
+      :class="fadeClass"
+      @scroll="onScrollWithIntro"
+      @click="onBackgroundClick"
     >
-      <div :style="enabled ? { transform: `translateY(${offsetTop}px)` } : undefined">
-        <template v-for="item in visible" :key="item.row.key">
-          <SectionHeader
-            v-if="item.row.kind === 'header'"
-            :label="item.row.label"
-            :total="item.row.total"
-            :expanded="item.row.expanded"
-            :collapsible="item.row.collapsible"
-            :height="GRID_HEADER_HEIGHT"
-            @toggle="emit('toggle', item.row.group)"
-          />
-          <div v-else class="grid-row">
-            <GridItem
-              v-for="(result, i) in item.row.items"
-              :key="result.itemKey"
-              :result="result"
-              :metrics="metrics"
-              :selected="item.row.start + i === selectedIndex"
-              :index="item.row.start + i"
-              :show-pin="item.row.group !== 'pinned'"
-              :draggable="pinDraggable && item.row.group === 'pinned'"
-              :pin-index="item.row.start + i"
-              :dragging="drag?.active === true && drag.from.itemKey === result.itemKey"
-              :drop-target="drag?.over?.itemKey === result.itemKey"
-              :intro-title="introTitleOf(result, item.row.group)"
-              :intro-text="introTextOf(result, item.row.group)"
-              @hover="(index, event) => !drag?.active && emit('hover', index, event)"
-              @activate="(index) => !drag?.active && emit('activate', index)"
-              @context="(index, event) => emit('context', index, event)"
-              @grab="(event) => startDrag(result, event)"
-              @intro="showIntro"
-              @intro-leave="hideIntro"
+      <div
+        :style="{
+          '--grid-cols': String(columns),
+          padding: '8px 12px',
+          ...(enabled ? { height: `${totalHeight + GRID_PADDING_Y * 2}px`, position: 'relative' } : {}),
+        }"
+      >
+        <div :style="enabled ? { transform: `translateY(${offsetTop}px)` } : undefined">
+          <template v-for="item in visible" :key="item.row.key">
+            <SectionHeader
+              v-if="item.row.kind === 'header'"
+              :label="item.row.label"
+              :total="item.row.total"
+              :expanded="item.row.expanded"
+              :collapsible="item.row.collapsible"
+              :height="GRID_HEADER_HEIGHT"
+              @toggle="emit('toggle', item.row.group)"
             />
-          </div>
-        </template>
+            <div v-else class="grid-row">
+              <GridItem
+                v-for="(result, i) in item.row.items"
+                :key="result.itemKey"
+                :result="result"
+                :metrics="metrics"
+                :selected="item.row.start + i === selectedIndex"
+                :index="item.row.start + i"
+                :show-pin="item.row.group !== 'pinned'"
+                :draggable="pinDraggable && item.row.group === 'pinned'"
+                :pin-index="item.row.start + i"
+                :dragging="drag?.active === true && drag.from.itemKey === result.itemKey"
+                :drop-target="drag?.over?.itemKey === result.itemKey"
+                :intro-title="introTitleOf(result, item.row.group)"
+                :intro-text="introTextOf(result, item.row.group)"
+                @hover="(index, event) => !drag?.active && emit('hover', index, event)"
+                @activate="(index) => !drag?.active && emit('activate', index)"
+                @context="(index, event) => emit('context', index, event)"
+                @grab="(event) => startDrag(result, event)"
+                @intro="showIntro"
+                @intro-leave="hideIntro"
+              />
+            </div>
+          </template>
+        </div>
       </div>
     </div>
 
-    <!-- 插件简介：fixed 定位，避开选中框；只作提示，不接收指针 -->
+    <!-- 插件简介：放在带遮罩的滚动容器外作为同级节点，避免 mask-image 裁切气泡 -->
     <Transition name="motion-fade" :duration="{ enter: 120, leave: 90 }">
       <div v-if="intro" class="intro-tip" :style="introStyle" role="tooltip">
         <div class="intro-title">{{ intro.title }}</div>
@@ -251,6 +291,33 @@ onUnmounted(() => hideIntro())
 </template>
 
 <style scoped>
+.grid-scroll.fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 16px, black 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black 16px, black 100%);
+}
+
+.grid-scroll.fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, black 0, black calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0, black calc(100% - 16px), transparent 100%);
+}
+
+.grid-scroll.fade-both {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 16px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black 16px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+}
+
 .grid-row {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols, 7), minmax(0, 1fr));

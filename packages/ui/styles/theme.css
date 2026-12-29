@@ -134,21 +134,27 @@
 
   /* ── 动效令牌（与宿主 apps/launcher-ui/src/styles/app.css 同值同档）──
      插件页视觉要与宿主一致，动效也得同一手感；改档位请两边一起改。 */
+  --launcher-motion-press: 80ms;
+  --launcher-motion-hover-in: 100ms;
+  --launcher-motion-hover-out: 180ms;
   --launcher-motion-instant: 140ms;
   --launcher-motion-fast: 140ms;
-  --launcher-motion-base: 220ms;
+  --launcher-motion-base: 240ms;
   --launcher-motion-slow: 320ms;
 
-  --launcher-ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --launcher-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --launcher-ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --launcher-ease-move: cubic-bezier(0.2, 0, 0, 1);
-  --launcher-ease-spring: cubic-bezier(0.2, 0, 0, 1);
+  --launcher-ease-move: cubic-bezier(0.22, 1, 0.36, 1);
+  --launcher-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     /* 时长**只压短、不归零**：面板/对话框「从不存在到存在」必须保留一次视觉过渡，
        全压成 1ms 等于把动效整个丢掉（2026-09-16 与宿主同批修正）。 */
+    --launcher-motion-press: 1ms;
+    --launcher-motion-hover-in: 1ms;
+    --launcher-motion-hover-out: 1ms;
     --launcher-motion-instant: 1ms;
     --launcher-motion-fast: 120ms;
     --launcher-motion-base: 150ms;
@@ -478,7 +484,7 @@ button:focus {
   z-index: 60;
   min-width: 120px;
   max-height: 260px;
-  padding: 5px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -495,7 +501,7 @@ button:focus {
   gap: 8px;
   width: 100%;
   border: 0;
-  border-radius: var(--launcher-radius-sm);
+  border-radius: var(--launcher-radius-md);
   background: transparent;
   color: var(--launcher-fg);
   font: inherit;
@@ -503,11 +509,13 @@ button:focus {
   text-align: left;
   padding: 6px 8px;
   cursor: pointer;
+  transition: background-color var(--launcher-motion-hover-out) var(--launcher-ease-move);
 }
 .launcher-menu-item:hover,
 .launcher-menu-item:focus {
   background: var(--launcher-hover);
   outline: none;
+  transition-duration: var(--launcher-motion-hover-in);
 }
 .launcher-menu-item[aria-selected='true'] {
   background: color-mix(in srgb, var(--launcher-accent) 16%, transparent);
@@ -529,18 +537,20 @@ button:focus {
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background var(--launcher-motion-instant) var(--launcher-ease-move),
-    border-color var(--launcher-motion-instant) var(--launcher-ease-move),
-    box-shadow var(--launcher-motion-instant) var(--launcher-ease-move),
-    opacity var(--launcher-motion-instant) var(--launcher-ease-move),
-    transform var(--launcher-motion-instant) var(--launcher-ease-move);
+    background var(--launcher-motion-hover-out) var(--launcher-ease-move),
+    border-color var(--launcher-motion-hover-out) var(--launcher-ease-move),
+    box-shadow var(--launcher-motion-hover-out) var(--launcher-ease-move),
+    opacity var(--launcher-motion-hover-out) var(--launcher-ease-move),
+    transform var(--launcher-motion-hover-out) var(--launcher-ease-move);
+}
+.launcher-btn:hover {
+  background: var(--launcher-active);
+  transition-duration: var(--launcher-motion-hover-in);
 }
 /* 按压反馈：只动 1px，够用且不会把相邻元素挤开 */
 .launcher-btn:active:not(:disabled) {
   transform: scale(0.97);
-}
-.launcher-btn:hover {
-  background: var(--launcher-active);
+  transition-duration: var(--launcher-motion-press);
 }
 .launcher-btn:disabled {
   opacity: 0.45;
@@ -607,12 +617,16 @@ button:focus {
   font-size: var(--launcher-text-ui);
   cursor: pointer;
   transition:
-    background var(--launcher-motion-instant) var(--launcher-ease-move),
-    color var(--launcher-motion-instant) var(--launcher-ease-move);
+    background var(--launcher-motion-hover-out) var(--launcher-ease-move),
+    color var(--launcher-motion-hover-out) var(--launcher-ease-move);
 }
 .launcher-tab:hover {
   background: var(--launcher-hover);
   color: var(--launcher-fg);
+  transition-duration: var(--launcher-motion-hover-in);
+}
+.launcher-tab:active {
+  transition-duration: var(--launcher-motion-press);
 }
 .launcher-tab:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--launcher-accent) 60%, transparent);
@@ -755,7 +769,7 @@ button:focus {
   --cx-radius-menu: 14px;
   --cx-radius-capsule: 999px;
   --cx-dur-fast: var(--launcher-motion-instant);
-  --cx-dur-base: var(--launcher-motion-fast);
+  --cx-dur-base: 180ms;
   --cx-dur-slow: var(--launcher-motion-base);
   --cx-ease-emphasized: var(--launcher-ease-enter);
   --cx-ease-exit: var(--launcher-ease-exit);
