@@ -144,6 +144,8 @@ pub struct CommandDecl {
     pub hidden: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_alive: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -651,6 +653,7 @@ fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDec
         capabilities: None,
         hidden: None,
         keep_alive: None,
+        timeout_ms: None,
     };
     if let Some(value) = object.get("subtitle") {
         let Some(text) = value.as_str() else {
@@ -682,6 +685,27 @@ fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDec
     }
     if command.keep_alive == Some(true) && command.mode != CommandMode::View {
         return Err(ManifestIssue::new("MANIFEST_INVALID", format!("commands[{index}].keepAlive 只能用于 view 命令")));
+    }
+    if let Some(value) = object.get("timeoutMs") {
+        let Some(ms) = value.as_u64() else {
+            return Err(ManifestIssue::new(
+                "MANIFEST_INVALID",
+                format!("commands[{index}].timeoutMs 必须是 1000–300000 的整数"),
+            ));
+        };
+        if command.mode == CommandMode::View {
+            return Err(ManifestIssue::new(
+                "MANIFEST_INVALID",
+                format!("commands[{index}].timeoutMs 只能用于 no-view 或 script 命令"),
+            ));
+        }
+        if !(1_000..=300_000).contains(&ms) {
+            return Err(ManifestIssue::new(
+                "MANIFEST_INVALID",
+                format!("commands[{index}].timeoutMs 必须在 1000–300000 之间"),
+            ));
+        }
+        command.timeout_ms = Some(ms);
     }
     if let Some(value) = object.get("placeholder") {
         let Some(text) = value.as_str() else {
@@ -1132,5 +1156,29 @@ mod tests {
             assert_eq!(err.code, "MANIFEST_INVALID");
             assert!(err.message.contains("view"), "应明确指出仅限 view 命令：{}", err.message);
         }
+    }
+
+    #[test]
+    fn validates_timeout_ms_only_on_non_view_commands() {
+        let mut raw = manifest_json();
+        raw["commands"] = json!([
+            { "name": "job", "title": "任务", "mode": "script", "timeoutMs": 60000 },
+            { "name": "bg", "title": "后台", "mode": "no-view", "timeoutMs": 5000 }
+        ]);
+        let manifest = validate_manifest(&raw).expect("script / no-view 声明合理 timeoutMs 应当通过");
+        assert_eq!(manifest.commands[0].timeout_ms, Some(60_000));
+        assert_eq!(manifest.commands[1].timeout_ms, Some(5_000));
+
+        let mut on_view = manifest_json();
+        on_view["commands"] = json!([{ "name": "panel", "title": "面板", "mode": "view", "timeoutMs": 15000 }]);
+        assert_eq!(validate_manifest(&on_view).unwrap_err().code, "MANIFEST_INVALID");
+
+        let mut too_small = manifest_json();
+        too_small["commands"] = json!([{ "name": "job", "title": "任务", "mode": "script", "timeoutMs": 500 }]);
+        assert_eq!(validate_manifest(&too_small).unwrap_err().code, "MANIFEST_INVALID");
+
+        let mut too_large = manifest_json();
+        too_large["commands"] = json!([{ "name": "job", "title": "任务", "mode": "script", "timeoutMs": 400000 }]);
+        assert_eq!(validate_manifest(&too_large).unwrap_err().code, "MANIFEST_INVALID");
     }
 }

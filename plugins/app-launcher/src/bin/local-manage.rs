@@ -34,17 +34,23 @@ fn dispatch(ctx: &Context) -> Result<()> {
             ctx.done(json!(results))
         }
         Some("scan") => {
-            let Some(mut config) = local::load(&ctx.storage()) else {
-                return ctx.fail("无法读取本地启动配置");
-            };
+            let mut config = local::load(&ctx.storage()).unwrap_or_default();
+            if let Some(root) = args["root"].as_str().map(str::trim).filter(|value| !value.is_empty()) {
+                if !config.roots.iter().any(|existing| local::key(existing) == local::key(root)) {
+                    config.roots.push(root.to_owned());
+                }
+            }
+            let before = config.items.len();
             let report = config.scan();
-            ctx.done(json!({ "config": config, "report": report }))
+            let added = config.items.len().saturating_sub(before);
+            ctx.done(json!({ "config": config, "report": report, "added": added }))
         }
         #[cfg(windows)]
         Some("launch") => {
             // 启动参数和工作目录只从本插件已保存的记录获取，禁止调用者传入任意命令行。
-            let Some(config) = local::load(&ctx.storage()).filter(|value| value.enabled) else {
-                return ctx.fail("本地启动未开启");
+            // 总开关仅控制是否参与搜索，管理页内显式点「打开」不因暂停搜索而受阻。
+            let Some(config) = local::load(&ctx.storage()) else {
+                return ctx.fail("无法读取本地启动配置");
             };
             let Some(item) = config.items.iter().find(|item| {
                 item.enabled && Some(item.path.as_str()) == args["path"].as_str() && local::is_exe(&item.path)
@@ -56,7 +62,10 @@ fn dispatch(ctx: &Context) -> Result<()> {
                 return ctx.fail("程序路径已失效");
             }
             let cwd = if item.working_directory.is_empty() {
-                path.parent().unwrap()
+                let Some(parent) = path.parent() else {
+                    return ctx.fail("程序路径缺少父目录");
+                };
+                parent
             } else {
                 std::path::Path::new(&item.working_directory)
             };
@@ -64,7 +73,10 @@ fn dispatch(ctx: &Context) -> Result<()> {
                 return ctx.fail("工作目录已失效");
             }
             match launcher_plugin_app_launcher::windows::launch_exe(path, &item.arguments, cwd) {
-                Ok(()) => ctx.done(json!({"ok":true})),
+                Ok(launcher_plugin_app_launcher::windows::LaunchOutcome::Launched) => ctx.done(json!({ "ok": true })),
+                Ok(launcher_plugin_app_launcher::windows::LaunchOutcome::Cancelled) => {
+                    ctx.done(json!({ "ok": false, "cancelled": true, "message": "已取消管理员授权" }))
+                }
                 Err(message) => ctx.fail(message),
             }
         }

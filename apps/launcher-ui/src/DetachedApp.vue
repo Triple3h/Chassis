@@ -23,7 +23,27 @@ const view = ref<PluginViewState>({ sid, url: initialUrl, pluginId, command, tit
 const footer = ref<FooterButtonView[]>([])
 const pluginRef = ref<InstanceType<typeof PluginView> | null>(null)
 const notice = ref('')
+const canNativeDrop = ref(false)
 let disposeEvents: (() => void) | null = null
+
+function onNativeDrop(event: Event): void {
+  if (!canNativeDrop.value) return
+  const paths: unknown = (event as CustomEvent).detail
+  if (Array.isArray(paths) && paths.every(path => typeof path === 'string')) {
+    pluginRef.value?.postEvent('dialog/drop', { paths })
+  }
+}
+
+function onNativeDragEnter(event: Event): void {
+  if (!canNativeDrop.value) return
+  const count = Number((event as CustomEvent).detail)
+  pluginRef.value?.postEvent('dialog/drag-enter', { count: Number.isFinite(count) ? count : 0 })
+}
+
+function onNativeDragLeave(): void {
+  if (!canNativeDrop.value) return
+  pluginRef.value?.postEvent('dialog/drag-leave', {})
+}
 
 function requestClose(): void {
   // 内核收到后关掉会话；壳随后销毁这个窗口（destroyed → 内核再兜一次，幂等）
@@ -42,10 +62,20 @@ function onFooter(button: { id: string }): void {
 onMounted(() => {
   document.documentElement.dataset.theme = theme
   document.documentElement.classList.add('is-detached')
+  window.addEventListener('chassis:drop', onNativeDrop)
+  window.addEventListener('chassis:drag-enter', onNativeDragEnter)
+  window.addEventListener('chassis:drag-leave', onNativeDragLeave)
   if (!initialUrl) {
     notice.value = '插件页地址缺失'
     return
   }
+  void api.plugins().then((res) => {
+    const plugin = res.plugins?.find(item => item.id === pluginId)
+    canNativeDrop.value = Boolean(
+      plugin?.builtin && plugin.essential && plugin.capabilities.includes('dialog.pick') &&
+      !plugin.deniedCapabilities.includes('dialog.pick'),
+    )
+  }).catch(() => undefined)
   disposeEvents = subscribeEvents((event, payload) => {
     if (event === 'ui/footer') {
       const data = payload as { sid: string; buttons: typeof footer.value }
@@ -61,6 +91,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('chassis:drop', onNativeDrop)
+  window.removeEventListener('chassis:drag-enter', onNativeDragEnter)
+  window.removeEventListener('chassis:drag-leave', onNativeDragLeave)
   disposeEvents?.()
 })
 </script>

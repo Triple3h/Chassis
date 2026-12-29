@@ -178,8 +178,14 @@ pub fn scan_applications() -> ScanResult {
     ScanResult { apps, scanned_dirs, duration_ms: started.elapsed().as_millis() as i64 }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchOutcome {
+    Launched,
+    Cancelled,
+}
+
 /// 普通进程仍由 CreateProcess 启动。只有目标要求提升时才请 Windows 显示 UAC。
-pub fn launch_exe(path: &Path, args: &[String], cwd: &Path) -> Result<(), String> {
+pub fn launch_exe(path: &Path, args: &[String], cwd: &Path) -> Result<LaunchOutcome, String> {
     use std::os::windows::ffi::OsStrExt;
     use std::process::{Command, Stdio};
 
@@ -212,18 +218,17 @@ pub fn launch_exe(path: &Path, args: &[String], cwd: &Path) -> Result<(), String
     })
 }
 
-fn finish_launch(started: std::io::Result<()>, prompt: impl FnOnce() -> windows::core::Result<()>) -> Result<(), String> {
+fn finish_launch(
+    started: std::io::Result<()>,
+    prompt: impl FnOnce() -> windows::core::Result<()>,
+) -> Result<LaunchOutcome, String> {
     match started {
-        Ok(()) => Ok(()),
-        Err(err) if err.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED.0 as i32) => {
-            prompt().map_err(|err| {
-                if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
-                    "已取消管理员授权".to_owned()
-                } else {
-                    format!("无法以管理员身份启动程序：{err}")
-                }
-            })
-        }
+        Ok(()) => Ok(LaunchOutcome::Launched),
+        Err(err) if err.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED.0 as i32) => match prompt() {
+            Ok(()) => Ok(LaunchOutcome::Launched),
+            Err(err) if err.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Ok(LaunchOutcome::Cancelled),
+            Err(err) => Err(format!("无法以管理员身份启动程序：{err}")),
+        },
         Err(err) => Err(format!("无法启动程序：{err}")),
     }
 }
@@ -353,15 +358,15 @@ mod tests {
 
     #[test]
     fn only_elevation_required_prompts() {
-        assert!(finish_launch(Ok(()), || panic!("已启动的程序不能重开")).is_ok());
+        assert_eq!(finish_launch(Ok(()), || panic!("已启动的程序不能重开")).unwrap(), LaunchOutcome::Launched);
         for code in [2, 5, 193] {
             let error = std::io::Error::from_raw_os_error(code);
             assert!(finish_launch(Err(error), || panic!("普通错误不能请求提升")).is_err());
         }
         let elevation = || Err(std::io::Error::from_raw_os_error(740));
-        assert!(finish_launch(elevation(), || Ok(())).is_ok());
+        assert_eq!(finish_launch(elevation(), || Ok(())).unwrap(), LaunchOutcome::Launched);
         let cancelled = finish_launch(elevation(), || Err(HRESULT::from_win32(1223).into()));
-        assert_eq!(cancelled.unwrap_err(), "已取消管理员授权");
+        assert_eq!(cancelled.unwrap(), LaunchOutcome::Cancelled);
     }
 
     #[test]

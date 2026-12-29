@@ -47,11 +47,11 @@ export interface ActionResult {
 }
 
 export type ActionDecl =
-  | { type: 'command'; command: string; args?: unknown }
-  | { type: 'invoke'; pluginId: string; command: string; args?: unknown }
-  | { type: 'open'; target: string; targetKind?: 'url' | 'path' | 'app' }
-  | { type: 'copy'; text: string }
-  | { type: 'host'; method: 'hostUi.setSearchContent' | 'hostUi.hide' }
+  | { type: 'command'; command: string; args?: unknown; title?: string; handsOff?: boolean }
+  | { type: 'invoke'; pluginId: string; command: string; args?: unknown; title?: string }
+  | { type: 'open'; target: string; targetKind?: 'url' | 'path' | 'app'; title?: string }
+  | { type: 'copy'; text: string; title?: string }
+  | { type: 'host'; method: 'hostUi.setSearchContent' | 'hostUi.hide'; title?: string }
 
 export interface ResultItem {
   id: string

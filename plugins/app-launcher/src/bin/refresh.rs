@@ -28,11 +28,11 @@ fn dispatch(ctx: &Context) -> Result<()> {
         Ok(value) => storage.set(INDEX_KEY, value)?,
         Err(err) => return Err(err),
     }
-    if let Some(mut config) = local::load(&storage).filter(|c| c.enabled && !c.roots.is_empty()) {
-        let before = json!(config);
-        config.scan();
-        if json!(config) != before && storage.get(local::KEY)?.as_ref() == Some(&before) {
-            storage.set(local::KEY, json!(config))?;
+    if let Some(before) = local::load(&storage).filter(|c| c.enabled && !c.roots.is_empty()) {
+        let mut updated = before.clone();
+        updated.scan();
+        if updated != before && local::load(&storage).as_ref() == Some(&before) {
+            storage.set(local::KEY, json!(updated))?;
         }
     }
     ctx.log(

@@ -125,6 +125,7 @@ my-plugin/
 | `capabilities` | 可选 | string[] | 该命令的额外能力（并入插件级，取并集） |
 | `hidden` | 可选 | boolean，默认 `false` | 不出现在搜索结果**与首页「已安装插件」清单**（仍可被 `invoke` 调用） |
 | `keepAlive` | 可选 | boolean，默认 `false` | 仅 `mode: "view"`；声明 `true` 时，离开插件页或窗口隐藏后宿主在后台保留 iframe 与会话，窗口重新唤出仍回到折叠搜索态，再次打开该插件页时复用原会话与内存态；仅在插件重载 / 停用 / 卸载、显式 `commands.close()` 或移入独立窗口时结束 |
+| `timeoutMs` | 可选 | number（1000–300000） | 仅 `mode: "no-view"` / `"script"`；声明该命令单次执行超时上限（默认 10000ms，上限受内核 5 分钟硬顶约束） |
 
 > `hidden` 是**双向**的：既退搜索结果、也退首页那一格 —— 管理面插件（`internal-settings` 的 `settings` / `manage`、
 > `internal-store` 的 `updates`）用它把入口收进固定位置（⌘, / 搜索栏齿轮 / 托盘「检查更新…」「设置…」「插件管理…」），
@@ -782,11 +783,11 @@ interface ResultItem {
 
 ```ts
 type ActionDecl =
-  | { type: 'command'; command: string; args?: unknown }                        // 本插件命令
-  | { type: 'invoke'; pluginId: string; command: string; args?: unknown }       // 其它插件命令（需被调用方允许）
-  | { type: 'open'; target: string; targetKind?: 'url' | 'path' | 'app' }
-  | { type: 'copy'; text: string }
-  | { type: 'host'; method: 'hostUi.setSearchContent' | 'hostUi.hide' }
+  | { type: 'command'; command: string; args?: unknown; title?: string; handsOff?: boolean }  // 本插件命令（title 用于次动作菜单文案；handsOff 表示将焦点交棒给外部窗口）
+  | { type: 'invoke'; pluginId: string; command: string; args?: unknown; title?: string }     // 其它插件命令（需被调用方允许）
+  | { type: 'open'; target: string; targetKind?: 'url' | 'path' | 'app'; title?: string }
+  | { type: 'copy'; text: string; title?: string }
+  | { type: 'host'; method: 'hostUi.setSearchContent' | 'hostUi.hide'; title?: string }
 ```
 
 **禁止**在 `ResultItem` 里出现能力特定的字段（如 `appPath`、`totpSecret`）。要传数据用 `action.args`，执行时再解释。
@@ -921,6 +922,7 @@ pnpm test                       # 全量测试（含各插件的 core·view 用�
 |---|---|---|---|
 | §3.3 清单校验 | 加载时 | 拒绝加载 + 设置页显示原因 | `MANIFEST_INVALID` / `API_VERSION_UNSUPPORTED` / `CAPABILITY_UNKNOWN` |
 | §3.2 `commands[].keepAlive`（布尔值且仅限 `view`） | 加载时 | 拒绝加载 + 设置页显示原因 | `MANIFEST_INVALID` |
+| §3.2 `commands[].timeoutMs`（1000–300000 整数且仅限 `no-view` / `script`） | 加载时 | 拒绝加载 + 设置页显示原因 | `MANIFEST_INVALID` |
 | §3.6 `session` 引用（命令存在 / 是 `script` / 至少一个动作） | 加载时 | 拒绝加载 + 设置页显示原因 | `MANIFEST_INVALID` |
 | §3.6 会话区状态（`active` / `activeMs` / `paused`） | 运行期 | 每 2 拍拉起一次 `status`；非 `active` ⇒ 撤掉会话区；命令失败 ⇒ 撤掉并记日志 | — |
 | N1 产物名一致（可执行产物存在） | 加载时 | 该命令标记 `error`，其余命令照常 | `ENTRY_MISSING` |

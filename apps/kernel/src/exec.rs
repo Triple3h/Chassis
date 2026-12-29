@@ -46,6 +46,8 @@ pub struct RuntimeOptions {
     pub handle_rpc: RpcHandler,
     /// 连续失败计数回调（连续 3 次 → 上层把插件标记 degraded）
     pub on_failure: Arc<dyn Fn(&str, &str) + Send + Sync>,
+    /// 单次执行成功回调（归零连续失败计数）
+    pub on_success: Arc<dyn Fn(&str) + Send + Sync>,
     /// 预算超时之后才到达的搜索结果（见 `LateResultHandler`）
     pub on_late_result: LateResultHandler,
 }
@@ -223,13 +225,17 @@ impl ScriptRuntime {
                         (self.options.on_failure)(plugin_id, command);
                         Err(KernelError::new("SCRIPT_ERROR", error_text(&value)))
                     }
-                    other => Ok(other.unwrap_or(Value::Null)),
+                    other => {
+                        (self.options.on_success)(plugin_id);
+                        Ok(other.unwrap_or(Value::Null))
+                    }
                 }
             }
             Ok(RunOutcome::Eof { result }) => {
                 // 子进程已退出（stdout EOF）：按退出码判定，与 v1 `worker.on('exit')` 一致
                 let code = process.wait().await.ok().and_then(|status| status.code());
                 if code.unwrap_or(0) == 0 {
+                    (self.options.on_success)(plugin_id);
                     Ok(result.unwrap_or(Value::Null))
                 } else {
                     (self.options.on_failure)(plugin_id, command);
@@ -628,6 +634,7 @@ mod tests {
             on_failure: Arc::new(move |_, _| {
                 failures_for_cb.fetch_add(1, Ordering::SeqCst);
             }),
+            on_success: Arc::new(|_| {}),
             on_late_result: Arc::new(|_, _, _| {}),
         })
     }

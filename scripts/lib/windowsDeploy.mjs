@@ -28,7 +28,12 @@ export function mergeManual(current, incoming) {
     const id = normal(item.path)
     if (seen.has(id)) continue
     seen.add(id)
-    items.push({ ...item, source: '' })
+    items.push({
+      ...item,
+      source: '',
+      arguments: item.arguments ?? [],
+      workingDirectory: item.workingDirectory ?? '',
+    })
   }
   const merged = { ...target, items }
   assert(items.length <= 500 && JSON.stringify(merged).length <= 220000, '合并结果超过本地启动容量，已停止')

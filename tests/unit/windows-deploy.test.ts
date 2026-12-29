@@ -4,14 +4,15 @@ import { assert, assertDeepEqual, assertEqual, run, test } from '../helpers/asse
 
 const moduleUrl = pathToFileURL(path.join(process.env.LAUNCHER_REPO_ROOT ?? process.cwd(), 'scripts/lib/windowsDeploy.mjs'))
 const { mergeManual } = await import(moduleUrl.href)
-const first = { name: '便携版', path: 'D:\\工具\\A.exe', aliases: ['a'], enabled: true, source: '', arguments: ['a b'] }
+const first = { name: '便携版', path: 'D:\\工具\\A.exe', aliases: ['a'], enabled: true, source: '', arguments: ['a b'], workingDirectory: '' }
 const other = { ...first, path: 'D:\\工具\\B.exe', name: '第二项' }
 
-test('首次迁移只复制手工启动项，重复执行不增加记录', () => {
-  const input = { items: [first, other, { ...first, path: 'D:\\C.exe', source: 'D:\\' }], roots: ['D:\\'] }
+test('首次迁移只复制手工启动项，重复执行不增加记录并补齐可选字段', () => {
+  const legacy = { name: '无参数项', path: 'D:\\工具\\B.exe', aliases: ['a'], enabled: true, source: '' }
+  const input = { items: [first, legacy, { ...first, path: 'D:\\C.exe', source: 'D:\\' }], roots: ['D:\\'] }
   const { merged, added } = mergeManual(undefined, input)
   assertEqual(added, 2)
-  assertDeepEqual(merged.items, [first, other])
+  assertDeepEqual(merged.items, [first, { ...legacy, arguments: [], workingDirectory: '' }])
   assertDeepEqual(merged.roots, [])
   assertEqual(mergeManual(merged, input).added, 0)
 })

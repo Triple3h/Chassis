@@ -394,7 +394,8 @@ fn resolve_icon_file(app_path: &Path, info: Option<&plist::Dictionary>) -> Optio
 
 /// 图标源是否是 `.app` bundle（没有 `.icns` 的新式 app）。
 pub fn is_app_bundle(source: &str) -> bool {
-    source.ends_with(".app") || source.ends_with(".app/")
+    let lower = source.to_lowercase();
+    lower.ends_with(".app") || lower.ends_with(".app/")
 }
 
 fn bundle_names(app_path: &Path, info: Option<&plist::Dictionary>) -> Vec<String> {

@@ -30,4 +30,9 @@
     outline-offset: 2px;
   }
   input[type="checkbox"] { accent-color: var(--launcher-accent); }
+  .drop-overlay {
+    border-color: var(--launcher-accent);
+    background: color-mix(in srgb, var(--launcher-panel-strong) 92%, transparent);
+    color: var(--launcher-fg);
+  }
 }

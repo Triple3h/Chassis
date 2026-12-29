@@ -31,6 +31,8 @@ export interface CommandDecl {
   hidden?: boolean
   /** 仅 view 命令：离开插件页或窗口隐藏后在后台保留 iframe 与会话，再次打开复用原会话 */
   keepAlive?: boolean
+  /** 仅 no-view / script 命令：单次执行超时（毫秒，1000–300000，默认 10000） */
+  timeoutMs?: number
 }
 
 export interface SettingOption {

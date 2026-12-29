@@ -278,6 +278,7 @@ mod tests {
             capabilities: None,
             hidden: None,
             keep_alive: None,
+            timeout_ms: None,
         }
     }
 

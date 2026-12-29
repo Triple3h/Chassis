@@ -77,6 +77,18 @@ function validateCommand(
   if (cmd.keepAlive === true && mode !== 'view') {
     return { ok: false, message: `commands[${index}].keepAlive 只能用于 view 命令` }
   }
+  if (raw.timeoutMs !== undefined) {
+    if (typeof raw.timeoutMs !== 'number' || !Number.isInteger(raw.timeoutMs)) {
+      return { ok: false, message: `commands[${index}].timeoutMs 必须是 1000–300000 的整数` }
+    }
+    if (mode === 'view') {
+      return { ok: false, message: `commands[${index}].timeoutMs 只能用于 no-view 或 script 命令` }
+    }
+    if (raw.timeoutMs < 1000 || raw.timeoutMs > 300000) {
+      return { ok: false, message: `commands[${index}].timeoutMs 必须在 1000–300000 之间` }
+    }
+    cmd.timeoutMs = raw.timeoutMs
+  }
   if (raw.placeholder !== undefined) {
     if (typeof raw.placeholder !== 'string') return { ok: false, message: `commands[${index}].placeholder 必须是字符串` }
     cmd.placeholder = raw.placeholder

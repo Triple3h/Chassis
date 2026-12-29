@@ -171,6 +171,15 @@ impl PluginManager {
             .unwrap_or(false)
     }
 
+    /// 某条命令声明的单次执行超时（仅 `no-view` / `script` 命令允许）。
+    pub fn command_timeout_ms(&self, id: &str, command: &str) -> Option<u64> {
+        self.records()
+            .get(id)
+            .and_then(|record| record.manifest.as_ref())
+            .and_then(|manifest| manifest.commands.iter().find(|item| item.name == command))
+            .and_then(|decl| decl.timeout_ms)
+    }
+
     pub fn data_path_for(&self, id: &str) -> PathBuf {
         plugin_data_path(&self.deps.data_root, id)
     }
@@ -961,6 +970,14 @@ impl PluginManager {
         }
     }
 
+    /// 脚本执行成功：归零连续失败计数，避免跨时段累计的零星错误把正常插件标为降级。
+    pub fn note_success(&self, id: &str) {
+        let Some(record) = self.get(id) else { return };
+        if record.failure_count > 0 {
+            self.set_state(id, |entry| entry.failure_count = 0);
+        }
+    }
+
     // ── 安装 / 卸载 ─────────────────────────────────────────────
 
     pub async fn install_from_directory(self: &Arc<Self>, source_input: &Path, overwrite: bool) -> Result<PluginRecord> {
@@ -1662,6 +1679,7 @@ mod tests {
             settings_for: Arc::new(|_| HashMap::new()),
             handle_rpc: Arc::new(|_, _, _| Box::pin(async { Err(KernelError::not_found("测试装置不提供 RPC")) })),
             on_failure: Arc::new(|_, _| {}),
+            on_success: Arc::new(|_| {}),
             on_late_result: Arc::new(|_, _, _| {}),
         }));
         let exec_for_entry = exec.clone();
@@ -1849,6 +1867,31 @@ mod tests {
 
         let err = manager.revert_to_builtin("demo").await.unwrap_err();
         assert_eq!(err.code, "FORBIDDEN", "第三方插件没有「出厂版本」可恢复");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn note_success_resets_consecutive_failure_count() {
+        let root = temp_root("failure-reset");
+        let builtin = root.join("builtin");
+        write_plugin_dir(&builtin.join("demo"), "demo", "1.0.0", false);
+        let manager = test_manager(&root, vec![builtin]);
+        manager.scan().await;
+        manager.set_state("demo", |entry| entry.state = PluginState::Active);
+
+        manager.note_failure("demo", "run");
+        manager.note_failure("demo", "run");
+        assert_eq!(manager.get("demo").unwrap().failure_count, 2);
+        assert_eq!(manager.get("demo").unwrap().state, PluginState::Active);
+
+        manager.note_success("demo");
+        assert_eq!(manager.get("demo").unwrap().failure_count, 0);
+
+        manager.note_failure("demo", "run");
+        manager.note_failure("demo", "run");
+        assert_eq!(manager.get("demo").unwrap().state, PluginState::Active, "非连续失败不应降级");
+        manager.note_failure("demo", "run");
+        assert_eq!(manager.get("demo").unwrap().state, PluginState::Degraded, "连续 3 次失败后才应降级");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

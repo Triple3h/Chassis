@@ -7,8 +7,13 @@ use std::path::Path;
 
 pub const KEY: &str = "local-launch-v1";
 pub const MAX_ITEMS: usize = 500;
+pub const MAX_CONFIG_BYTES: usize = 220_000;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub path: String,
@@ -21,14 +26,24 @@ pub struct Item {
     pub arguments: Vec<String>,
     #[serde(default)]
     pub working_directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub customized: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
     pub enabled: bool,
     pub roots: Vec<String>,
     pub ignored: Vec<String>,
     pub items: Vec<Item>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { enabled: true, roots: Vec::new(), ignored: Vec::new(), items: Vec::new() }
+    }
 }
 
 pub fn load(storage: &Storage) -> Option<Config> {
@@ -84,7 +99,8 @@ impl Config {
             .map(|item| key(&item.path))
             .chain(self.ignored.iter().map(|path| key(path)))
             .collect();
-        for root in &self.roots {
+        let roots = self.roots.clone();
+        for root in &roots {
             let dir = Path::new(root);
             if !dir.is_absolute() || dir.parent().is_none() || !dir.is_dir() {
                 report.unavailable.push(root.clone());
@@ -112,7 +128,14 @@ impl Config {
                             source: root.clone(),
                             arguments: vec![],
                             working_directory: String::new(),
+                            kind: Some("file".to_owned()),
+                            customized: false,
                         });
+                        if serde_json::to_vec(self).map_or(true, |bytes| bytes.len() > MAX_CONFIG_BYTES) {
+                            self.items.pop();
+                            report.limited = true;
+                            return false;
+                        }
                     }
                     true
                 },
@@ -168,12 +191,17 @@ fn visit(dir: &Path, depth: u8, budget: &mut usize, add: &mut impl FnMut(&Path) 
             return false;
         }
         *budget -= 1;
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        // Unix 上 `entry.metadata()` 会跟随符号链接导致 `is_symlink()` 恒为 false，
+        // 必须先按 `file_type()`（底层 lstat / d_type）跳过符号链接。
+        if file_type.is_symlink() {
+            continue;
+        }
         let Ok(meta) = entry.metadata() else {
             continue;
         };
-        if meta.is_symlink() {
-            continue;
-        }
         #[cfg(windows)]
         if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
             continue;
@@ -235,5 +263,31 @@ mod tests {
         cfg.scan();
         assert!(cfg.items.is_empty());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_skips_symlink_directories_on_unix() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("launcher-local-symlink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let real = root.join("real");
+        let outside = root.join("outside");
+        fs::create_dir_all(&real).unwrap();
+        fs::create_dir_all(outside.join("Linked.app")).unwrap();
+        fs::create_dir_all(real.join("Direct.app")).unwrap();
+        symlink(&outside, real.join("loop-link")).unwrap();
+        symlink(outside.join("Linked.app"), real.join("Alias.app")).unwrap();
+
+        let mut cfg = Config {
+            enabled: true,
+            roots: vec![real.to_string_lossy().into_owned()],
+            ignored: vec![],
+            items: vec![],
+        };
+        cfg.scan();
+        assert_eq!(cfg.items.len(), 1, "只应收录真实目录，跳过符号链接目录和符号链接应用");
+        assert_eq!(cfg.items[0].name, "Direct");
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -52,11 +52,23 @@ fn dispatch(ctx: &Context) -> Result<()> {
                     return None;
                 }
                 let mut result = runtime().block_on(to_item(&hit.app, hit.score, &icons, &home));
-                if saved.is_some() && local::is_exe(&hit.app.path) {
-                    result["action"] = json!({
-                        "type": "command", "command": "local-manage",
-                        "args": { "op": "launch", "path": hit.app.path }
-                    });
+                if saved.is_some() {
+                    if let Some(actions) = result["actions"].as_array_mut() {
+                        actions.push(json!({
+                            "type": "command",
+                            "command": "local",
+                            "args": { "editPath": hit.app.path },
+                            "title": "在本地启动中编辑"
+                        }));
+                    }
+                    if local::is_exe(&hit.app.path) {
+                        result["action"] = json!({
+                            "type": "command",
+                            "command": "local-manage",
+                            "args": { "op": "launch", "path": hit.app.path },
+                            "handsOff": true
+                        });
+                    }
                 }
                 Some(result)
             })
@@ -111,8 +123,8 @@ async fn to_item(app: &AppEntry, score: f64, icons: &IconCache, home: &str) -> V
         "score": score,
         "action": { "type": "open", "target": app.path, "targetKind": "app" },
         "actions": [
-            { "type": "open", "target": parent_of(&app.path), "targetKind": "path" },
-            { "type": "copy", "text": app.path },
+            { "type": "open", "target": parent_of(&app.path), "targetKind": "path", "title": "打开所在目录" },
+            { "type": "copy", "text": app.path, "title": "复制路径" },
         ],
     });
     // v1 是 `...(icon ? { icon } : {})`：没有图标时**不带这个字段**（而不是 null）

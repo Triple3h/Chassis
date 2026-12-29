@@ -159,7 +159,10 @@ pub fn search_apps(apps: &[AppEntry], query: &str, limit: usize) -> Vec<AppHit> 
                 let value = alias.to_lowercase();
                 if value == needle || value.starts_with(&needle) {
                     score = score.max(0.65);
-                    break;
+                } else if value.contains(&needle) {
+                    score = score.max(0.58);
+                } else if acronym(alias) == needle {
+                    score = score.max(0.52);
                 }
             }
             if score < 0.0 && acronym(&app.name) == needle {
@@ -292,10 +295,21 @@ mod tests {
         let hits = search_apps(&apps, "cal", 10);
         assert_eq!(hits[0].score, 0.9, "前缀命中");
 
-        // 别名
+        // 别名（精确 / 前缀 / 包含 / 首字母）
         let hits = search_apps(&apps, "微信", 10);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].score, 0.65);
+
+        let hits = search_apps(&apps, "code", 10);
+        assert_eq!(hits[0].app.name, "Visual Studio Code");
+
+        let custom = vec![app("My Tool", "/tmp/my-tool", &["工作台助手", "Data Grip"])];
+        let hits = search_apps(&custom, "助手", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].score, 0.58, "别名子串包含应命中");
+        let hits = search_apps(&custom, "dg", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].score, 0.52, "别名首字母应命中");
 
         // 首字母：`Visual Studio Code` 按空格分词 → "vsc"
         let hits = search_apps(&apps, "vsc", 10);

@@ -175,10 +175,18 @@ pub fn run() {
             // 独立插件窗口（`plugin-<sid>`）：原生标题栏关闭即销毁，销毁后通知内核结束会话。
             // 失焦隐藏 / 关窗转隐藏只属于主窗口 —— 独立窗口该像普通应用窗口一样留着。
             if let Some(sid) = window.label().strip_prefix(primitives::window::DETACHED_PREFIX) {
-                if matches!(event, tauri::WindowEvent::Destroyed) {
-                    if let Some(link) = window.app_handle().try_state::<Arc<Link>>() {
-                        link.notify("window/detachedClosed", json!({ "sid": sid }));
+                match event {
+                    tauri::WindowEvent::Destroyed => {
+                        if let Some(link) = window.app_handle().try_state::<Arc<Link>>() {
+                            link.notify("window/detachedClosed", json!({ "sid": sid }));
+                        }
                     }
+                    tauri::WindowEvent::DragDrop(drop_event) => {
+                        if let Some(view) = window.app_handle().get_webview_window(window.label()) {
+                            dispatch_drag_drop(&view, drop_event);
+                        }
+                    }
+                    _ => {}
                 }
                 return;
             }
@@ -186,13 +194,9 @@ pub fn run() {
                 return;
             }
             match event {
-                WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+                WindowEvent::DragDrop(drop_event) => {
                     if let Some(view) = window.app_handle().get_webview_window("main") {
-                        if let Ok(paths) = serde_json::to_string(paths) {
-                            let _ = view.eval(&format!(
-                                "window.dispatchEvent(new CustomEvent('chassis:drop', {{detail:{paths}}}))"
-                            ));
-                        }
+                        dispatch_drag_drop(&view, drop_event);
                     }
                 }
                 WindowEvent::Focused(true) => {
@@ -342,6 +346,29 @@ fn show_boot_error(app: &AppHandle, message: &str) {
         logging::log(&format!("[shell] 错误面板注入失败：{err}"));
     }
     let _ = primitives::window::show(app, &json!({ "focus": true }));
+}
+
+/// 将 Tauri 原生拖放事件派发给指定 WebView（路径不落日志，权限由 UI 核对前台插件会话）。
+fn dispatch_drag_drop(view: &tauri::WebviewWindow, event: &tauri::DragDropEvent) {
+    match event {
+        tauri::DragDropEvent::Enter { paths, .. } => {
+            let count = paths.len();
+            let _ = view.eval(&format!(
+                "window.dispatchEvent(new CustomEvent('chassis:drag-enter', {{detail:{count}}}))"
+            ));
+        }
+        tauri::DragDropEvent::Leave => {
+            let _ = view.eval("window.dispatchEvent(new CustomEvent('chassis:drag-leave'))");
+        }
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            if let Ok(paths) = serde_json::to_string(paths) {
+                let _ = view.eval(&format!(
+                    "window.dispatchEvent(new CustomEvent('chassis:drop', {{detail:{paths}}}))"
+                ));
+            }
+        }
+        _ => {}
+    }
 }
 
 /// 退出：先让内核 flush 落盘，再结束进程

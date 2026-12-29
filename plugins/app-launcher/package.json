@@ -75,7 +75,8 @@
     {
       "name": "local-manage",
       "title": "检查本地启动项",
-      "mode": "script"
+      "mode": "script",
+      "timeoutMs": 60000
     }
   ],
   "scripts": {

@@ -712,21 +712,42 @@ function onWindowPointerDown(event: PointerEvent): void {
 }
 
 // 原生拖放仅交给当前有选择权限的出厂基础视图，不发送给驻留 iframe。
-function onNativeDrop(event: Event): void {
+function activeDropSid(): string | null {
   const view = ui.pluginView
-  if (!view || windowHidden.value) return
+  if (!view || windowHidden.value) return null
   const plugin = data.plugins.find(item => item.id === view.pluginId)
   if (!plugin?.builtin || !plugin.essential || !plugin.capabilities.includes('dialog.pick') ||
-      plugin.deniedCapabilities.includes('dialog.pick')) return
+      plugin.deniedCapabilities.includes('dialog.pick')) return null
+  return view.sid
+}
+
+function onNativeDrop(event: Event): void {
+  const sid = activeDropSid()
+  if (!sid) return
   const paths: unknown = (event as CustomEvent).detail
   if (Array.isArray(paths) && paths.every(path => typeof path === 'string')) {
-    getPluginRef(view.sid)?.postEvent('dialog/drop', { paths })
+    getPluginRef(sid)?.postEvent('dialog/drop', { paths })
   }
+}
+
+function onNativeDragEnter(event: Event): void {
+  const sid = activeDropSid()
+  if (!sid) return
+  const count = Number((event as CustomEvent).detail)
+  getPluginRef(sid)?.postEvent('dialog/drag-enter', { count: Number.isFinite(count) ? count : 0 })
+}
+
+function onNativeDragLeave(): void {
+  const sid = activeDropSid()
+  if (!sid) return
+  getPluginRef(sid)?.postEvent('dialog/drag-leave', {})
 }
 
 // ── 初始化 ───────────────────────────────────────────────────
 onMounted(async () => {
   window.addEventListener('chassis:drop', onNativeDrop)
+  window.addEventListener('chassis:drag-enter', onNativeDragEnter)
+  window.addEventListener('chassis:drag-leave', onNativeDragLeave)
   applyTheme()
   try {
     await data.init()
@@ -768,6 +789,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('chassis:drop', onNativeDrop)
+  window.removeEventListener('chassis:drag-enter', onNativeDragEnter)
+  window.removeEventListener('chassis:drag-leave', onNativeDragLeave)
   disposeEvents?.()
   // 作废还在等「窗口能画」的那次揭示、还在等回执的那次离场：组件都卸载了，别再动相位
   visibilityToken += 1
@@ -1294,9 +1317,9 @@ async function executeResult(result: RankedResult): Promise<void> {
   const item: ResultItem = result.item
   const payload: Parameters<typeof api.exec>[0] = { pluginId: result.pluginId, command: result.command, item }
   if (item.action.type === 'command' && item.action.args !== undefined) payload.args = item.action.args
-  // 打开外部目标（应用 / 文件 / 链接）会把焦点交出去：隐藏广播到达时改播启动动效。
-  // 命令类结果可能只是更新界面（插件页 / toast），不参与。
-  const handsOff = item.action.type === 'open'
+  // 打开外部目标（应用 / 文件 / 链接，或显式声明 handsOff 的命令）会把焦点交出去：
+  // 隐藏广播到达时改播启动动效。
+  const handsOff = item.action.type === 'open' || (item.action.type === 'command' && item.action.handsOff === true)
   if (handsOff) {
     clearLaunchPending()
     launchPending.value = true
@@ -1337,6 +1360,14 @@ function handleResult(result?: ActionResult): void {
   }
   if (result.kind === 'view' && result.data) {
     openViewWithSize(result.data as PluginViewState)
+    return
+  }
+  if (result.kind === 'script' && result.data && typeof result.data === 'object') {
+    const payload = result.data as { ok?: unknown; message?: unknown }
+    if (payload.ok === false && typeof payload.message === 'string' && payload.message) {
+      clearLaunchPending()
+      ui.showToast(payload.message)
+    }
   }
 }
 
@@ -1633,7 +1664,8 @@ const extraActions = computed(() => {
   }))
 })
 
-function actionLabel(action: { type: string }, index: number): string {
+function actionLabel(action: { type: string; title?: string }, index: number): string {
+  if (typeof action.title === 'string' && action.title.trim()) return action.title.trim()
   switch (action.type) {
     case 'copy':
       return '复制'

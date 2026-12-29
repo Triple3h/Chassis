@@ -377,6 +377,7 @@ impl Kernel {
                 let weak_for_dir = weak.clone();
                 let weak_for_settings = weak.clone();
                 let weak_for_failure = weak.clone();
+                let weak_for_success = weak.clone();
                 let weak_for_rpc = weak.clone();
                 let storage_for_rpc = storage.clone();
                 let root_for_data = data_root.clone();
@@ -409,6 +410,11 @@ impl Kernel {
                     on_failure: Arc::new(move |plugin_id: &str, command: &str| {
                         if let Some(kernel) = weak_for_failure.upgrade() {
                             kernel.plugins.note_failure(plugin_id, command);
+                        }
+                    }),
+                    on_success: Arc::new(move |plugin_id: &str| {
+                        if let Some(kernel) = weak_for_success.upgrade() {
+                            kernel.plugins.note_success(plugin_id);
                         }
                     }),
                     // 预算超时后才回来的搜索结果：写进 hub 并补位推送（v1 在这里丢弃）
@@ -1148,7 +1154,8 @@ impl Kernel {
         if ctx.mode == crate::manifest::CommandMode::View {
             return self.open_session(&ctx.plugin_id, &ctx.command, ctx.args.clone()).await;
         }
-        match self.exec.run(&ctx.plugin_id, &ctx.command, ctx.args.clone(), None).await {
+        let timeout_ms = self.plugins.command_timeout_ms(&ctx.plugin_id, &ctx.command);
+        match self.exec.run(&ctx.plugin_id, &ctx.command, ctx.args.clone(), timeout_ms).await {
             Ok(data) => ActionResult::with_data("script", data),
             Err(err) => ActionResult::failure("script", &err.code, err.message),
         }

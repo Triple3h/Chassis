@@ -85,7 +85,7 @@ interface AuditLike {
   error?: { code: string; message: string }
 }
 
-type TabId = 'general' | 'appearance' | 'shortcuts' | 'local' | 'history' | 'plugins' | 'diagnostics' | 'about'
+type TabId = 'general' | 'appearance' | 'shortcuts' | 'history' | 'plugins' | 'diagnostics' | 'about'
 
 interface NavItem {
   id: TabId
@@ -101,8 +101,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { id: 'general', label: '常规', icon: 'sliders-horizontal', subtitle: '全局热键、窗口唤出行为与系统偏好' },
       { id: 'appearance', label: '外观', icon: 'sun', subtitle: '主题外观、强调色与结果网格密度' },
       { id: 'shortcuts', label: '快捷入口', icon: 'zap', subtitle: '配置搜索栏右侧的插件圆钮与显示顺序' },
-      { id: 'local', label: '本地启动', icon: 'app-window', subtitle: '添加免安装程序、文件和文件夹' },
-      { id: 'history', label: '搜索与历史', icon: 'history', subtitle: '管理最近使用记录、历史上限与本地数据目录' },
+      { id: 'history', label: '搜索与历史', icon: 'history', subtitle: '管理最近使用记录、本地启动入口与数据目录' },
     ],
   },
   {
@@ -756,6 +755,21 @@ function renderHistoryPage(): string {
                 />
                 <output class="range-value" id="historyLimitVal" for="historyLimit">${limit} 条</output>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head"><h3 class="section-title">本地启动</h3></div>
+        <div class="section-card">
+          <div class="row">
+            <div class="label">
+              <div class="label-title">自定义本地启动项</div>
+              <div class="hint">添加免安装程序、快捷方式、文件和文件夹，支持别名搜索与目录扫描</div>
+            </div>
+            <div class="row-control">
+              <button type="button" class="btn" id="open-local-launch">打开管理页 ${iconSvg('external-link', 13, 1.7) ?? ''}</button>
             </div>
           </div>
         </div>
@@ -1656,11 +1670,6 @@ function renderSidebar(): void {
 }
 
 function switchTab(next: TabId): void {
-  if (next === 'local') {
-    void guard(() => settings.pluginAction('openView', { command: 'app-launcher:local' }), null)
-      .then(result => { if (!result) toast('本地启动暂时不可用，请检查应用启动器') })
-    return
-  }
   if (activeTab !== 'plugins') lastPreferenceTab = activeTab
   if (next !== 'plugins') lastPreferenceTab = next
   activeTab = next
@@ -1775,6 +1784,10 @@ function bind(): void {
     if (!window.confirm('确定清空所有最近使用记录？已固定的项目会保留。')) return
     await guard(() => settings.clearHistory(), undefined)
     toast('最近使用已清空')
+  })
+  on('open-local-launch', 'click', () => {
+    void guard(() => settings.pluginAction('openView', { command: 'app-launcher:local' }), null)
+      .then(result => { if (!result) toast('本地启动暂时不可用，请检查应用启动器') })
   })
   on('open-data', 'click', () => void guard(() => settings.openDataDir(), undefined))
   on('copy-data-dir', 'click', () => void copyText(aboutInfo.dataRoot, '数据目录路径已复制'))
@@ -2515,7 +2528,7 @@ tabsEl.addEventListener('keydown', (event) => {
   const next = buttons[(index + delta + buttons.length) % buttons.length]
   const id = next?.dataset.tab as TabId | undefined
   if (!id) return
-  if (id !== 'local') switchTab(id)
+  switchTab(id)
   tabsEl.querySelector<HTMLElement>(`[data-tab="${id}"]`)?.focus()
 })
 
