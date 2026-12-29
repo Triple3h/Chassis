@@ -752,43 +752,47 @@ struct SessionManifest {
     files: Vec<String>,
 }
 
+/// 临时目录内唯一持久锁文件（不按会话创建/删除，避免锁文件生命周期竞争）。
+const TEMP_LOCK_FILE: &str = ".ocr-tmp.lock";
+const TEMP_LOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[derive(Debug)]
 struct SessionLock {
-    path: PathBuf,
+    file: std::fs::File,
 }
 
 impl SessionLock {
-    /// 会话级文件锁：避免 heartbeat 与新建/清理并发写 manifest 互相覆盖。
-    fn acquire(dir: &Path, session: &str) -> Result<Self, OcrError> {
-        let path = dir.join(format!(".ocr-{session}.lock"));
+    fn acquire(dir: &Path, _session: &str) -> Result<Self, OcrError> {
+        Self::try_acquire_with_timeout(dir, TEMP_LOCK_TIMEOUT)
+    }
+
+    /// 跨平台文件句柄锁（`std::fs::File::try_lock`）：由操作系统维护互斥，
+    /// 持锁进程崩溃/退出时句柄关闭自动释放；锁文件持久存在，不做创建-删除竞争。
+    /// 单一持久锁文件对临时目录操作提供跨进程会话互斥（比按会话建删锁文件更稳）。
+    fn try_acquire_with_timeout(
+        dir: &Path,
+        timeout: std::time::Duration,
+    ) -> Result<Self, OcrError> {
+        let path = dir.join(TEMP_LOCK_FILE);
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .map_err(|error| err(ERR_TEMP_FAILED, format!("打开临时会话锁失败：{error}")))?;
         let started = std::time::Instant::now();
         loop {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(_) => return Ok(Self { path }),
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    // 持锁进程异常退出会留下锁文件：超过 30s 视为陈旧锁清理
-                    if let Ok(meta) = std::fs::symlink_metadata(&path) {
-                        if let Ok(modified) = meta.modified() {
-                            if modified
-                                .elapsed()
-                                .map(|age| age.as_secs() >= 30)
-                                .unwrap_or(false)
-                            {
-                                let _ = std::fs::remove_file(&path);
-                                continue;
-                            }
-                        }
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { file }),
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    if started.elapsed() >= timeout {
+                        return Err(err(ERR_TEMP_FAILED, "等待临时会话锁超时"));
                     }
-                    if started.elapsed() >= std::time::Duration::from_millis(1500) {
-                        return Err(err(ERR_TEMP_FAILED, "临时会话正忙，请稍后重试"));
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    std::thread::sleep(std::time::Duration::from_millis(5));
                 }
-                Err(error) => {
-                    return Err(err(ERR_TEMP_FAILED, format!("创建临时会话锁失败：{error}")))
+                Err(std::fs::TryLockError::Error(error)) => {
+                    return Err(err(ERR_TEMP_FAILED, format!("获取临时会话锁失败：{error}")));
                 }
             }
         }
@@ -797,7 +801,8 @@ impl SessionLock {
 
 impl Drop for SessionLock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        // 关闭句柄前主动释放；即使 unlock 失败，句柄关闭时 OS 也会释放
+        let _ = self.file.unlock();
     }
 }
 
@@ -856,13 +861,35 @@ pub fn is_temp_png_name(name: &str) -> bool {
     parse_temp_name(name).is_some()
 }
 
-/// 本插件前缀的 PNG（包括旧版/异常残留命名）；只用于识别自己留下的残留，不用于误删其它文件。
-fn is_own_png_name(name: &str) -> bool {
-    name.starts_with(TEMP_PREFIX)
-        && name.ends_with(".png")
-        && name.len() > TEMP_PREFIX.len() + 4
-        && !name.contains('/')
-        && !name.contains('\\')
+/// 旧版命名显式规则：`ocr-<13 位毫秒时间戳>-<pid>-<seq>.png`。
+/// 只用于识别旧版本遗留临时图；其它任何 `ocr-*.png`（如 `ocr-personal.png`）都不据此判归属。
+fn parse_legacy_temp_created_ms(name: &str) -> Option<u64> {
+    let stem = name.strip_prefix(TEMP_PREFIX)?.strip_suffix(".png")?;
+    if stem.contains('/') || stem.contains('\\') {
+        return None;
+    }
+    let mut parts = stem.split('-');
+    let millis = parts.next()?;
+    let pid = parts.next()?;
+    let seq = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    if millis.len() != 13 || !millis.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    if pid.is_empty() || !pid.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    if seq.is_empty() || !seq.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    millis.parse().ok()
+}
+
+fn legacy_temp_expired(name: &str, now: u128) -> bool {
+    parse_legacy_temp_created_ms(name)
+        .is_some_and(|created| now.saturating_sub(created as u128) >= TEMP_TTL_MS)
 }
 
 fn marker_name(session: &str) -> String {
@@ -1051,35 +1078,37 @@ pub fn new_temp_png_path(data_path: &Path, session: &str) -> Result<PathBuf, Ocr
     Ok(dir.join(name))
 }
 
-/// 读取其它会话 marker 的新鲜度与登记文件：
-/// - `(false, None)`：失联/过期；
-/// - `(true, Some(files))`：manifest 合法且新鲜，只保护登记文件（严格归属）；
-/// - `(true, None)`：manifest 解析失败但文件 mtime 仍新鲜，保守保护该会话全部文件。
-fn marker_status(path: &Path, session: &str, now: u128) -> (bool, Option<HashSet<String>>) {
-    if let Ok(text) = std::fs::read_to_string(path) {
-        if let Ok(manifest) = serde_json::from_str::<SessionManifest>(&text) {
-            let session_ok = manifest.session.is_empty() || manifest.session == session;
-            let fresh = session_ok
-                && manifest.updated_at > 0
-                && now.saturating_sub(manifest.updated_at as u128) < TEMP_SESSION_STALE_MS;
-            if !fresh {
-                return (false, None);
-            }
-            let files: HashSet<String> = manifest
-                .files
-                .into_iter()
-                .filter(|name| parse_temp_name(name).is_some_and(|info| info.session == session))
-                .collect();
-            return (true, Some(files));
-        }
+#[derive(Debug, Clone)]
+enum MarkerState {
+    /// 心跳仍在租约内：保留其全部文件与 marker
+    Active,
+    /// 合法 manifest 且已失联：只允许清理清单登记文件
+    Stale { files: HashSet<String> },
+    /// manifest 损坏 / 会话不匹配：归属无法确认，文件与 manifest 默认保留
+    Invalid,
+}
+
+fn read_marker_state(path: &Path, session: &str, now: u128) -> MarkerState {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return MarkerState::Invalid;
+    };
+    let Ok(manifest) = serde_json::from_str::<SessionManifest>(&text) else {
+        return MarkerState::Invalid;
+    };
+    if !manifest.session.is_empty() && manifest.session != session {
+        return MarkerState::Invalid;
     }
-    let fresh = std::fs::symlink_metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|modified| modified.elapsed().ok())
-        .map(|age| age.as_millis() < TEMP_SESSION_STALE_MS)
-        .unwrap_or(false);
-    (fresh, None)
+    let fresh = manifest.updated_at > 0
+        && now.saturating_sub(manifest.updated_at as u128) < TEMP_SESSION_STALE_MS;
+    if fresh {
+        return MarkerState::Active;
+    }
+    let files: HashSet<String> = manifest
+        .files
+        .into_iter()
+        .filter(|name| parse_temp_name(name).is_some_and(|info| info.session == session))
+        .collect();
+    MarkerState::Stale { files }
 }
 
 struct TempDirEntry {
@@ -1156,8 +1185,9 @@ fn cleanup_session(
             continue;
         }
         let Some(path) = safe_owned_file(dir, name) else {
-            // 文件已不存在 / 被替换成非普通文件：只从清单摘除，绝不删除非普通文件
-            if dir.join(name).exists() || std::fs::symlink_metadata(dir.join(name)).is_ok() {
+            // 文件已不存在：从清单摘除；被替换成符号链接/目录联接/非普通文件：不跟进、不删除并计失败
+            if std::fs::symlink_metadata(dir.join(name)).is_ok() {
+                report.failed += 1;
                 remaining.push(name.clone());
             }
             continue;
@@ -1180,73 +1210,83 @@ fn cleanup_session(
 }
 
 fn sweep_temp(dir: &Path, session: &str, now: u128) -> Result<TempCleanupReport, OcrError> {
-    // 当前会话心跳先刷新，并只保护 manifest 中登记的文件（未登记残留仍会被清理）
+    // 当前会话心跳先刷新；当前会话文件一律保护
     let _ = touch_session_for_dir(dir, session, now);
-    let own_files: HashSet<String> = read_manifest(dir, session)
-        .map(|manifest| manifest.files.into_iter().collect())
-        .unwrap_or_default();
     let entries = scan_temp_dir(dir)?;
 
-    // 先读取所有其它会话 marker 的新鲜度与登记归属；新鲜会话（含后台/当前）受保护
-    let mut active_other: HashMap<String, Option<HashSet<String>>> = HashMap::new();
+    // 读取其它会话 marker 状态；无法解析的异常清单默认不删任何文件
+    let mut marker_states: HashMap<String, MarkerState> = HashMap::new();
     for entry in &entries {
         let Some(owner) = parse_marker_session(&entry.name) else {
             continue;
         };
-        if owner == session {
+        if owner == session || !entry.regular {
             continue;
         }
-        if entry.regular {
-            let (fresh, files) = marker_status(&entry.path, owner, now);
-            if fresh {
-                active_other.insert(owner.to_string(), files);
-            }
-        }
+        marker_states.insert(
+            owner.to_string(),
+            read_marker_state(&entry.path, owner, now),
+        );
     }
 
     let mut report = TempCleanupReport::default();
     let mut failed_sessions: HashSet<String> = HashSet::new();
     for entry in &entries {
-        if !is_own_png_name(&entry.name) {
+        let Some(info) = parse_temp_name(&entry.name) else {
+            // 不符合当前新命名规则的普通文件：
+            // 只有明确的旧版规则 + 已过期才清理；ocr-personal.png / ocr-photo.png 等默认保留
+            if legacy_temp_expired(&entry.name, now) {
+                if entry.regular {
+                    match std::fs::remove_file(&entry.path) {
+                        Ok(()) => report.removed += 1,
+                        Err(_) => report.failed += 1,
+                    }
+                } else {
+                    report.failed += 1;
+                }
+            }
+            continue;
+        };
+
+        if info.session == session {
+            // 当前会话文件全部保留（含未登记文件，默认不误删）
             continue;
         }
-        let should_keep = match parse_temp_name(&entry.name) {
-            Some(info) if info.session == session => own_files.contains(&entry.name),
-            Some(info) => match active_other.get(&info.session) {
-                // 合法 manifest 只保护登记在册的文件（严格归属）
-                Some(Some(files)) => files.contains(&entry.name),
-                // marker 解析失败但仍在租约内：保守保护该会话文件
-                Some(None) => true,
-                None => false,
-            },
-            None => false,
+
+        let removable = match marker_states.get(&info.session) {
+            Some(MarkerState::Active) => false,
+            Some(MarkerState::Stale { files }) => files.contains(&entry.name),
+            // 异常清单无法确认归属：默认保留；无清单文件仅旧版规则命中时按过期策略处理
+            Some(MarkerState::Invalid) => false,
+            None => legacy_temp_expired(&entry.name, now),
         };
-        if should_keep {
+        if !removable {
             continue;
         }
         if !entry.regular {
+            // 符号链接 / 目录联接 / 非普通文件：不跟进、不删除，计数为失败以便清单保留重试
+            report.failed += 1;
+            failed_sessions.insert(info.session);
             continue;
         }
         match std::fs::remove_file(&entry.path) {
             Ok(()) => report.removed += 1,
             Err(_) => {
                 report.failed += 1;
-                if let Some(info) = parse_temp_name(&entry.name) {
-                    failed_sessions.insert(info.session);
-                }
+                failed_sessions.insert(info.session);
             }
         }
     }
 
-    // 清理失联/异常会话 marker（当前会话与仍新鲜的其它会话保留；删除失败的会话保留待重试）
+    // 清理 marker：仅清理合法且失联、并且没有删除失败的会话；异常清单与活跃会话保留
     for entry in &entries {
         let Some(owner) = parse_marker_session(&entry.name) else {
             continue;
         };
-        if owner == session || active_other.contains_key(owner) || failed_sessions.contains(owner) {
+        if owner == session || !entry.regular || failed_sessions.contains(owner) {
             continue;
         }
-        if entry.regular {
+        if matches!(marker_states.get(owner), Some(MarkerState::Stale { .. })) {
             let _ = std::fs::remove_file(&entry.path);
         }
     }
@@ -1718,33 +1758,47 @@ mod tests {
         assert_eq!(cross_session.code, ERR_BAD_ARGS);
         assert!(other.exists());
 
-        // 启动 Sweep：清理旧格式 / 异常残留，保留活跃会话（s2）的临时图
-        let legacy = dir.join("ocr-123-4-0.png");
-        std::fs::write(&legacy, b"legacy").unwrap();
-        let stale_name = format!(
-            "{TEMP_PREFIX}{s3}-{}-0.png",
+        // 启动 Sweep（OCR-14）：只清理明确的旧版过期文件；无法确认归属的 ocr-*.png 默认保留
+        let legacy_expired_name = format!(
+            "{TEMP_PREFIX}{:013}-1234-0.png",
             now_millis().saturating_sub(TEMP_TTL_MS + 1000)
         );
-        let stale = dir.join(stale_name);
-        std::fs::write(&stale, b"stale").unwrap();
+        let legacy_expired = dir.join(legacy_expired_name);
+        std::fs::write(&legacy_expired, b"legacy-old").unwrap();
+        let legacy_recent_name = format!("{TEMP_PREFIX}{:013}-1234-1.png", now_millis());
+        let legacy_recent = dir.join(legacy_recent_name);
+        std::fs::write(&legacy_recent, b"legacy-new").unwrap();
+        let personal = dir.join("ocr-personal.png");
+        let photo = dir.join("ocr-photo.png");
+        std::fs::write(&personal, b"personal").unwrap();
+        std::fs::write(&photo, b"photo").unwrap();
+        let unowned_new = dir.join(format!(
+            "{TEMP_PREFIX}{s3}-{}-0.png",
+            now_millis().saturating_sub(TEMP_TTL_MS + 1000)
+        ));
+        std::fs::write(&unowned_new, b"unowned").unwrap();
         let sweep = cleanup_temp_files(&data_path, s3, None, TempCleanupMode::Sweep).unwrap();
-        assert!(sweep.removed >= 2, "旧格式与过期文件都应清理：{sweep:?}");
-        assert!(!legacy.exists());
-        assert!(!stale.exists());
+        assert_eq!(sweep.removed, 1, "只应清理明确的旧版过期文件：{sweep:?}");
+        assert!(!legacy_expired.exists());
+        assert!(legacy_recent.exists(), "未过期旧版文件应保留");
+        assert!(personal.exists(), "ocr-personal.png 默认保留");
+        assert!(photo.exists(), "ocr-photo.png 默认保留");
+        assert!(unowned_new.exists(), "无法确认归属的新式命名文件默认保留");
         assert!(other.exists(), "活跃的其它会话应被保留");
 
-        // 模拟 s2 异常退出（会话心跳过期）：下次 Sweep 清理其残留
+        // 模拟 s2 异常退出（会话心跳过期，但 manifest 仍登记归属文件）：Sweep 只清理登记文件
         let marker = dir.join(marker_name(s2));
+        let other_name = other.file_name().unwrap().to_string_lossy().to_string();
         std::fs::write(
             &marker,
             format!(
-                "{{\"updatedAt\":{}}}",
+                "{{\"version\":1,\"session\":\"{s2}\",\"updatedAt\":{},\"files\":[\"{other_name}\"]}}",
                 now_millis() - TEMP_SESSION_STALE_MS - 1000
             ),
         )
         .unwrap();
         cleanup_temp_files(&data_path, s1, None, TempCleanupMode::Sweep).unwrap();
-        assert!(!other.exists(), "心跳过期的会话残留应在下次启动被清理");
+        assert!(!other.exists(), "心跳过期会话的登记文件应被清理");
         assert!(!marker.exists(), "过期会话标记应被清理");
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -1784,14 +1838,14 @@ mod tests {
             "未登记文件不得被 keep 当作归属文件，也不得被误删"
         );
 
-        // 另一个活跃会话 sweep：本会话归属文件保留；未登记残留被清理
+        // 另一个活跃会话 sweep：本会话归属文件与无法确认归属的普通文件都保留
         let s2_owned = new_temp_png_path(&data_path, s2).unwrap();
         std::fs::write(&s2_owned, b"other").unwrap();
         let sweep = cleanup_temp_files(&data_path, s2, None, TempCleanupMode::Sweep).unwrap();
         assert_eq!(sweep.failed, 0);
         assert!(owned.exists(), "活跃会话 s1 的归属文件必须保留");
         assert!(s2_owned.exists(), "当前活跃会话自己的文件也必须保留");
-        assert!(!unowned.exists(), "未登记残留应被清理");
+        assert!(unowned.exists(), "未登记/无法确认归属的文件默认保留");
         assert!(outside.exists(), "tmp 之外的正常用户文件不能被碰");
 
         let _ = std::fs::remove_dir_all(&base);
@@ -1895,6 +1949,418 @@ mod tests {
         );
         assert!(active_file.exists(), "仍有心跳的活跃会话文件必须保留");
         assert!(dir.join(marker_name(active)).exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_sweep_preserves_unowned_personal_files_and_cleans_explicit_owned() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-own2-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let dir = temp_dir(&data_path);
+        let active_a = "activeaaa111";
+        let active_b = "activebbb222";
+        let dead_d = "deadsessdd33";
+        let bad_x = "badmanifxx44";
+        let sweep_c = "sweepercc555";
+
+        let owned_a = new_temp_png_path(&data_path, active_a).unwrap();
+        let owned_b = new_temp_png_path(&data_path, active_b).unwrap();
+        let dead_file = new_temp_png_path(&data_path, dead_d).unwrap();
+        std::fs::write(&owned_a, b"a").unwrap();
+        std::fs::write(&owned_b, b"b").unwrap();
+        std::fs::write(&dead_file, b"dead").unwrap();
+        // dead_d 异常退出：manifest 仍有效但心跳过期，登记文件允许清理
+        let dead_stale = json!({
+            "version": 1,
+            "session": dead_d,
+            "updatedAt": now_millis().saturating_sub(TEMP_SESSION_STALE_MS + 1000) as u64,
+            "files": [dead_file.file_name().unwrap().to_string_lossy().to_string()],
+        });
+        std::fs::write(dir.join(marker_name(dead_d)), dead_stale.to_string()).unwrap();
+
+        // 各类无法确认归属的普通文件：一律默认保留
+        let personal = dir.join("ocr-personal.png");
+        let photo = dir.join("ocr-photo.png");
+        let notes = dir.join("ocr-notes.png");
+        let unowned_new = dir.join(format!("{TEMP_PREFIX}{sweep_c}-{}-0.png", now_millis()));
+        let corrupt_file = dir.join(format!("{TEMP_PREFIX}{bad_x}-{}-0.png", now_millis()));
+        std::fs::write(&personal, b"personal").unwrap();
+        std::fs::write(&photo, b"photo").unwrap();
+        std::fs::write(&notes, b"notes").unwrap();
+        std::fs::write(&unowned_new, b"unowned").unwrap();
+        std::fs::write(&corrupt_file, b"corrupt-manifest-file").unwrap();
+        std::fs::write(dir.join(marker_name(bad_x)), b"{not valid json").unwrap();
+
+        // 旧版命名显式规则：仅 13 位时间戳 + pid + seq 且过期才清理
+        let old13 = format!("{:013}", now_millis().saturating_sub(TEMP_TTL_MS + 5000));
+        let legacy_expired = dir.join(format!("{TEMP_PREFIX}{old13}-4321-0.png"));
+        let now13 = format!("{:013}", now_millis());
+        let legacy_recent = dir.join(format!("{TEMP_PREFIX}{now13}-4321-1.png"));
+        std::fs::write(&legacy_expired, b"legacy-old").unwrap();
+        std::fs::write(&legacy_recent, b"legacy-new").unwrap();
+
+        let sweep = cleanup_temp_files(&data_path, sweep_c, None, TempCleanupMode::Sweep).unwrap();
+        assert_eq!(
+            sweep.removed, 2,
+            "只应清理失联会话登记文件 + 旧版过期文件：{sweep:?}"
+        );
+        assert_eq!(sweep.failed, 0);
+        assert!(!dead_file.exists(), "失联会话登记文件应清理");
+        assert!(!legacy_expired.exists(), "旧版过期文件应清理");
+        assert!(owned_a.exists(), "活跃会话 sA 登记图片必须保留");
+        assert!(owned_b.exists(), "活跃会话 sB 登记图片必须保留");
+        assert!(personal.exists(), "ocr-personal.png 必须保留");
+        assert!(photo.exists(), "ocr-photo.png 必须保留");
+        assert!(notes.exists(), "ocr-notes.png 必须保留");
+        assert!(unowned_new.exists(), "无法确认归属的新式命名文件默认保留");
+        assert!(corrupt_file.exists(), "异常清单对应文件不得删除");
+        assert!(legacy_recent.exists(), "未过期旧版文件保留");
+        assert!(
+            !dir.join(marker_name(dead_d)).exists(),
+            "失联且清理完成的 marker 可移除"
+        );
+        assert!(
+            dir.join(marker_name(bad_x)).exists(),
+            "异常清单保留，不擅自删除"
+        );
+        assert!(dir.join(marker_name(active_a)).exists());
+        assert!(dir.join(marker_name(active_b)).exists());
+
+        // 手动清理同样不得误删 personal / photo
+        let manual = clean_temp_files(&data_path, "manualclean66").unwrap();
+        assert_eq!(manual.failed, 0);
+        assert!(personal.exists());
+        assert!(photo.exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_manifest_anomalies_and_links_are_not_followed() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-link-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let dir = temp_dir(&data_path);
+        std::fs::create_dir_all(&dir).unwrap();
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let victim = outside.join("victim.png");
+        std::fs::write(&victim, b"do-not-touch").unwrap();
+
+        // 1) 异常清单（损坏 JSON）+ 同名文件：默认保留文件与清单
+        let bad = "badmanifxx55";
+        let bad_file = dir.join(format!("{TEMP_PREFIX}{bad}-{}-0.png", now_millis()));
+        std::fs::write(&bad_file, b"bad-manifest-file").unwrap();
+        std::fs::write(dir.join(marker_name(bad)), b"{\"session\":").unwrap();
+
+        // 2) 恶意清单条目：路径穿越 / 非临时图文件名 被 read_manifest 过滤，不当成归属
+        let mask = "masksession66";
+        let owned = new_temp_png_path(&data_path, mask).unwrap();
+        std::fs::write(&owned, b"mask-owned").unwrap();
+        let personal = dir.join("ocr-personal.png");
+        std::fs::write(&personal, b"personal").unwrap();
+        let malicious = json!({
+            "version": 1,
+            "session": mask,
+            "updatedAt": now_millis() as u64,
+            "files": ["../victim.png", "ocr-personal.png", "ocr-photo.png", owned.file_name().unwrap().to_string_lossy()],
+        });
+        std::fs::write(dir.join(marker_name(mask)), malicious.to_string()).unwrap();
+        let mask_cleanup =
+            cleanup_temp_files(&data_path, mask, None, TempCleanupMode::Session).unwrap();
+        assert_eq!(mask_cleanup.removed, 1, "只删除合法登记的归属文件");
+        assert!(victim.exists());
+        assert!(
+            personal.exists(),
+            "恶意清单中的 ocr-personal.png 不得被当作归属文件删除"
+        );
+        assert_eq!(
+            cleanup_temp_files(&data_path, mask, Some(&personal), TempCleanupMode::Session)
+                .unwrap_err()
+                .code,
+            ERR_BAD_ARGS,
+        );
+        assert!(personal.exists());
+
+        // 3) 符号链接 / 目录联接：清单登记的文件实际是链接，清理不得跟进删除目标
+        let link_session = "linktest7777";
+        let link_name = format!("{TEMP_PREFIX}{link_session}-{}-0.png", now_millis());
+        let link_path = dir.join(&link_name);
+        create_directory_link(&link_path, &outside);
+        let link_manifest = json!({
+            "version": 1,
+            "session": link_session,
+            "updatedAt": now_millis().saturating_sub(TEMP_SESSION_STALE_MS + 1000) as u64,
+            "files": [link_name],
+        });
+        std::fs::write(
+            dir.join(marker_name(link_session)),
+            link_manifest.to_string(),
+        )
+        .unwrap();
+
+        let sweep_report =
+            cleanup_temp_files(&data_path, "sweepother99", None, TempCleanupMode::Sweep).unwrap();
+        assert_eq!(sweep_report.removed, 0, "链接不得被当成普通文件删除");
+        assert!(
+            sweep_report.failed >= 1,
+            "链接类非普通文件应计入失败便于重试/排查"
+        );
+        assert!(link_path.exists(), "符号链接/目录联接本身保留");
+        assert!(victim.exists(), "链接目标中的文件绝不能被误删");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"do-not-touch");
+        assert!(!is_session_temp_path(&data_path, link_session, &link_path));
+
+        let session_report =
+            cleanup_temp_files(&data_path, link_session, None, TempCleanupMode::Session).unwrap();
+        assert_eq!(session_report.removed, 0);
+        assert_eq!(session_report.failed, 1);
+        assert!(link_path.exists());
+        assert!(victim.exists());
+        assert!(bad_file.exists(), "异常清单文件仍保留");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    fn create_directory_link(link: &Path, target: &Path) {
+        #[cfg(unix)]
+        {
+            let _ = (link, target);
+            std::os::unix::fs::symlink(target, link).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .expect("执行 mklink /J 失败");
+            assert!(status.success(), "创建目录联接失败：{link:?} -> {target:?}");
+        }
+    }
+
+    fn spawn_temp_worker(
+        mode: &str,
+        data_path: &Path,
+        session: &str,
+        rounds: usize,
+        extra_env: &[(&str, String)],
+    ) -> std::process::Child {
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "tests::temp_cross_process_worker",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("OCR_TMP_WORKER_MODE", mode)
+            .env("OCR_TMP_WORKER_DATA", data_path)
+            .env("OCR_TMP_WORKER_SESSION", session)
+            .env("OCR_TMP_WORKER_ROUNDS", rounds.to_string())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        for (key, value) in extra_env {
+            command.env(key, value);
+        }
+        command.spawn().expect("启动 OCR 跨进程测试 worker 失败")
+    }
+
+    /// 跨进程测试 worker 入口：仅由父测试通过 `--ignored` 拉起，不计入普通测试通过数。
+    #[test]
+    #[ignore = "跨进程测试 worker，由父测试显式拉起"]
+    fn temp_cross_process_worker() {
+        let mode = std::env::var("OCR_TMP_WORKER_MODE").expect("worker 缺少 OCR_TMP_WORKER_MODE");
+        let data_path = PathBuf::from(std::env::var("OCR_TMP_WORKER_DATA").unwrap());
+        let session = std::env::var("OCR_TMP_WORKER_SESSION").unwrap();
+        match mode.as_str() {
+            "mutate" => {
+                let rounds: usize = std::env::var("OCR_TMP_WORKER_ROUNDS")
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(12);
+                for index in 0..rounds {
+                    let path = new_temp_png_path(&data_path, &session).unwrap();
+                    std::fs::write(&path, b"worker").unwrap();
+                    touch_session(&data_path, &session).unwrap();
+                    if index % 3 == 0 {
+                        cleanup_temp_files(&data_path, &session, None, TempCleanupMode::Sweep)
+                            .unwrap();
+                    }
+                    if index % 6 == 5 {
+                        cleanup_temp_files(&data_path, &session, None, TempCleanupMode::Session)
+                            .unwrap();
+                    }
+                }
+                let last = new_temp_png_path(&data_path, &session).unwrap();
+                std::fs::write(&last, b"worker-final").unwrap();
+                touch_session(&data_path, &session).unwrap();
+            }
+            "hold-lock" => {
+                let ready = PathBuf::from(std::env::var("OCR_TMP_WORKER_READY").unwrap());
+                let hold_ms: u64 = std::env::var("OCR_TMP_WORKER_HOLD_MS")
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(5000);
+                let dir = ensure_temp_dir(&data_path).unwrap();
+                let file = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(dir.join(TEMP_LOCK_FILE))
+                    .unwrap();
+                file.lock().unwrap();
+                std::fs::write(&ready, b"locked").unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(hold_ms));
+                let _ = file.unlock();
+            }
+            other => panic!("未知 worker 模式：{other}"),
+        }
+    }
+
+    #[test]
+    fn temp_cross_process_concurrent_create_heartbeat_and_cleanup() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-xproc-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let dir = temp_dir(&data_path);
+        let parent_session = "parentproc01";
+        let child_sessions = ["crossproc111", "crossproc222", "crossproc333"];
+
+        // 干扰文件：任何并发清理都不得删掉
+        let _ = ensure_temp_dir(&data_path).unwrap();
+        let personal = dir.join("ocr-personal.png");
+        std::fs::write(&personal, b"personal").unwrap();
+
+        let children: Vec<_> = child_sessions
+            .iter()
+            .map(|session| spawn_temp_worker("mutate", &data_path, session, 18, &[]))
+            .collect();
+
+        for index in 0..24 {
+            let path = new_temp_png_path(&data_path, parent_session).unwrap();
+            std::fs::write(&path, b"parent").unwrap();
+            touch_session(&data_path, parent_session).unwrap();
+            if index % 3 == 0 {
+                cleanup_temp_files(&data_path, parent_session, None, TempCleanupMode::Sweep)
+                    .unwrap();
+            }
+            if index % 7 == 6 {
+                cleanup_temp_files(&data_path, parent_session, None, TempCleanupMode::Session)
+                    .unwrap();
+            }
+        }
+        let last_parent = new_temp_png_path(&data_path, parent_session).unwrap();
+        std::fs::write(&last_parent, b"parent-final").unwrap();
+        touch_session(&data_path, parent_session).unwrap();
+
+        for (index, child) in children.into_iter().enumerate() {
+            let output = child.wait_with_output().unwrap();
+            assert!(
+                output.status.success(),
+                "跨进程 worker {} 失败：{}",
+                index,
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        for session in child_sessions
+            .iter()
+            .copied()
+            .chain(std::iter::once(parent_session))
+        {
+            let manifest = read_manifest(&dir, session)
+                .unwrap_or_else(|| panic!("会话 {session} 的 manifest 应保持合法可读"));
+            assert!(
+                !manifest.files.is_empty(),
+                "会话 {session} 应保留最终临时图登记"
+            );
+            for name in &manifest.files {
+                assert!(
+                    dir.join(name).is_file(),
+                    "会话 {session} 登记的临时图必须真实存在：{name}"
+                );
+            }
+        }
+        assert!(personal.exists(), "跨进程清理不得误删 ocr-personal.png");
+
+        for session in child_sessions
+            .iter()
+            .copied()
+            .chain(std::iter::once(parent_session))
+        {
+            let report =
+                cleanup_temp_files(&data_path, session, None, TempCleanupMode::Session).unwrap();
+            assert_eq!(report.failed, 0, "会话 {session} 清理不应失败");
+            assert!(report.removed >= 1);
+            assert!(
+                !dir.join(marker_name(session)).exists(),
+                "清理后 marker 应移除"
+            );
+        }
+        assert!(personal.exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn temp_lock_timeout_and_abnormal_process_exit_release() {
+        let base = std::env::temp_dir().join(format!(
+            "ocr-tmp-lockto-{}-{}",
+            std::process::id(),
+            now_millis()
+        ));
+        let data_path = base.join("data");
+        let dir = ensure_temp_dir(&data_path).unwrap();
+        let ready = base.join("lock-ready");
+        let mut child = spawn_temp_worker(
+            "hold-lock",
+            &data_path,
+            "locksession88",
+            0,
+            &[
+                ("OCR_TMP_WORKER_READY", ready.to_string_lossy().to_string()),
+                ("OCR_TMP_WORKER_HOLD_MS", "8000".to_string()),
+            ],
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !ready.exists() {
+            if let Some(status) = child.try_wait().unwrap() {
+                panic!("持锁 worker 提前退出：{status}");
+            }
+            assert!(std::time::Instant::now() < deadline, "等待持锁 worker 超时");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
+        // 另一个进程持锁时：等待超时返回明确错误，不得静默成功
+        let timeout_error =
+            SessionLock::try_acquire_with_timeout(&dir, std::time::Duration::from_millis(200))
+                .unwrap_err();
+        assert_eq!(timeout_error.code, ERR_TEMP_FAILED);
+        assert!(
+            timeout_error.message.contains("超时"),
+            "{}",
+            timeout_error.message
+        );
+
+        // 持锁进程被强制终止（异常退出）：OS 关闭句柄自动释放锁，后续可正常获取
+        let _ = child.kill();
+        let _ = child.wait();
+        let guard = SessionLock::try_acquire_with_timeout(&dir, std::time::Duration::from_secs(3))
+            .expect("持锁进程异常退出后锁应自动释放");
+        drop(guard);
         let _ = std::fs::remove_dir_all(&base);
     }
 
