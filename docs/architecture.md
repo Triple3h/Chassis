@@ -15,7 +15,7 @@
 │ sidecar.rs：拉起/监督/重启/回收内核二进制               │
 │ update.rs · kernel_swap.rs：壳自更新 / Windows 换核     │
 │ primitives/{window,hotkey,tray,notify,clipboard,opener,  │
-│             dialog,screenshot,selection,usage}          │
+│             dialog,screenshot,selection,surface,usage}   │
 └───────▲────────────────────────────────────┬────────────┘
         │ JSON-RPC（内核→壳：原语；壳→内核：通知）  │ spawn launcher-kernel
         │                                        ▼
@@ -286,7 +286,7 @@ Windows 打包在压缩前逐项核对源清单和组装结果。缺少出厂插
 | D20 | §6.1「壳只提供系统原语，零业务逻辑」 | **应用（壳）自更新归壳**（2026-09-19）：检查 / 下载 / 解压由内核侧编排（复用 `internal-store` 的 `check-app` / `download-app`，同一套代理降级 + 白名单 + sha256），**候选包自检 / 台账 / 替换 / 重启在壳**（`apps/shell/src/update.rs` + 脱离壳进程树的 helper） | 壳就是应用本体，「换自己」只能是它的职责：它要在内核起不来时也能更新自己，而替换动作必须发生在壳**完全退出之后**（内核随后被停掉，整个应用一起重启）。这不是业务逻辑而是自身运维，与「零能力」不冲突；触发时机由内核守护掌握（`spawn_app_update_check` 只检查并提示：托盘常驻「检查更新…」点击打开更新页，「关于」页更新卡片；`config.autoUpdateCheck` 可关；**下载 / 替换 / 重启由用户确认后触发**），机制细节见 `docs/shell-hot-update.md` |
 | D21 | §3.1「窗口几何记忆」（2026-09-17 新增「尺寸记忆」；2026-09-20 扩展为位置 + 尺寸；2026-12-02 收敛为只记插件页；**2026-12-03 移除**） | **自动记忆移除，改为显式保存。** 插件页初始尺寸默认来自清单 `windowSize`（plugin-spec §3.7，缺省 720×560），进入时 UI 调 `window.setBounds` 应用；拖动本身**不记忆**，用户点 footer「保存当前大小」才把当前尺寸写进 `config.windowSizes`（按插件 id，宽 480–2000 / 高 240–1400），下次打开（含独立窗口）沿用；「恢复默认大小」删除覆盖、回到声明值。宿主仍固定居中；从插件页返回时用会话内的 `window.bounds` 值还原位置。想要「一直开着、随意拖大小」的场景改走**独立窗口**：footer「独立窗口」→ 内核 `/api/window/detach` → 壳 `window.detach` 建原生窗口（label `plugin-<sid>`，原生标题栏 / 缩放），会话沿用；窗口销毁时壳通知 `window/detachedClosed` ⇒ 会话结束。旧配置里的 `windowBounds` 字段不再解析 | 记尺寸只解决了「下次还是这个大小」，却把误存的折叠高度 / 拖歪状态永久化（本仓库就踩过 720×74 的记忆）；用户要的是「这个页面持续保留、自由缩放」 ⇒ 独立窗口才是正确形态，尺寸交给系统管。移除后内核少一份状态、UI 少一套 flush/restore 时序 |
 | D22 | §3.1「状态显示」（2026-09-17 新增） | 状态条显示的是**启动台自身**的占用：内核报自己（`sysinfo` 读本进程 RSS + 累计 CPU），壳用新原语 `app.usage` 报另一半（`task_info(MACH_TASK_BASIC_INFO)` 的 resident_size + user/system time），内核合并并差分出"占整机百分比"；UI 每 3s 拉 `/api/system/stats`；**不进插件 API**（底座自用，与 `app.info` 同级） | 用户要判断的是"这个启动台轻不轻"，所以要的是两个进程之和，不是整机负载 —— 整机数字（`sysinfo`）只留作 tooltip 里的对照。跨进程的"另一半"只有壳给得了（内核自己的 `os` 看不到壳的 RSS） |
-| D23 | §3.1 未规定窗口材质 | **中性表面语言**（2026-11-10 曾实验 Liquid Glass CSS 近似；**2026-11-11 起收敛为中性表面**：接近实色的中性面板 + 1px 发丝边，移除边缘折射、镜面高光与彩色光斑），玻璃层只放在伪元素并用 `clip-path` 在圆角内裁剪 | 不采用 macOS 26 `NSGlassEffectView` 与 WKWebView 私有材质：项目承诺 macOS 11+ 与 Windows 便携版，壳层不引入平台材质分支；`.shell` 上直接加 `backdrop-filter` / `box-shadow` 的实测退化见 [`motion.md`](motion.md) §4。材质令牌与动效同源（`app.css` / `theme.css`），插件页只消费令牌 |
+| D23 | §3.1 未规定窗口材质 | **双端原生玻璃优先 + 中性表面降级**：macOS 26+ 挂载 `NSGlassEffectContainerView`/`NSGlassEffectView`（macOS 11–15 回落 `NSVisualEffectView`）；Windows 10/11 在 `apps/shell` 通过 DirectComposition（`topmost=false` 位于 `WRY_WEBVIEW` 子窗口下方）+ D3D11 合成交换链 + DXGI Desktop Duplication（按 `HMONITOR` 匹配适配器，并设置 `WCA_EXCLUDED_FROM_DDA` / `WDA_EXCLUDEFROMCAPTURE` 防止自折射，窗口隐藏即释放采集）+ HLSL 连续曲率折射着色器消费同一套 `window.setSurface` `regions` 协议，返回 `mode: "liquid-glass"`；GPU/采集不可用（如 RDP、旋转屏）或浏览器开发态返回 `supported: false`，UI 自动回落高不透明度中性表面（伪元素 + `clip-path` 双重裁剪） | 保持前端零改动、零平台分叉：多区域折叠态（搜索胶囊 + 多个独立圆钮）无法用单窗口 `DWMWA_SYSTEMBACKDROP_TYPE` 切出透明间隙，采用 DirectComposition 独立视觉层可同时覆盖折叠态多胶囊与展开态 24px 连续曲率圆角，且静态链接 CRT 不引入额外运行库；`.shell` 上禁止直接加 `backdrop-filter` / `box-shadow` 的退化约束见 [`motion.md`](motion.md) §4 |
 
 ---
 

@@ -198,7 +198,7 @@ pub fn run() {
                 WindowEvent::Focused(true) => {
                     primitives::window::mark_focused();
                 }
-                WindowEvent::Resized(_) => {
+                WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
                     if let Some(webview) = window.app_handle().get_webview_window("main") {
                         primitives::surface::sync_bounds(&webview);
                     }
@@ -251,6 +251,7 @@ pub fn run() {
                 }
             }
             if let RunEvent::Exit = event {
+                primitives::surface::shutdown();
                 if let Some(sidecar) = app.try_state::<Arc<Sidecar>>() {
                     sidecar.shutdown();
                 }
@@ -346,6 +347,7 @@ fn show_boot_error(app: &AppHandle, message: &str) {
 /// 退出：先让内核 flush 落盘，再结束进程
 pub fn shutdown(app: &AppHandle) {
     logging::log("[shell] 退出");
+    primitives::surface::shutdown();
     if let Some(sidecar) = app.try_state::<Arc<Sidecar>>() {
         sidecar.shutdown();
     }

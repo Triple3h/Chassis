@@ -5,48 +5,17 @@
 //!   实时折射桌面壁纸与背后窗口，并随 Chassis 主题同步 `NSAppearance`。
 //! - **macOS 11–15**：运行时未检测到 `NSGlassEffectView` 时自动回落为 `NSVisualEffectView`
 //!   （`BehindWindow` 原生毛玻璃 + continuous 圆角）。
-//! - **非 macOS（Windows / Linux）**：返回 `{ supported: false, mode: "none" }`，由 UI 的 CSS
+//! - **Windows 10/11**：在 `WRY_WEBVIEW` 子窗口正下方绑定 DirectComposition 视觉层
+//!   （`topmost = false`）与预乘 Alpha 合成交换链，利用 DXGI Desktop Duplication + HLSL
+//!   连续曲率折射着色器渲染实时液态玻璃；不支持环境自动回落 `{ supported: false, mode: "none" }`。
+//! - **其余平台（Linux 等）**：返回 `{ supported: false, mode: "none" }`，由 UI 的 CSS
 //!   玻璃降级样式承接。
 
-use serde::Deserialize;
+#[cfg(target_os = "macos")]
+use super::surface_model::SurfaceRegion;
+use super::surface_model::SurfaceRequest;
 use serde_json::Value;
 use tauri::AppHandle;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SurfaceRegion {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub radius: f64,
-    #[serde(default = "default_alpha")]
-    pub alpha: f64,
-    #[serde(default)]
-    pub style: Option<String>,
-    #[serde(default)]
-    pub interactive: bool,
-    /// 为 true 时自动撑满 `contentView.bounds` 并随窗口缩放同步（展开态 / 插件页零延迟贴合）
-    #[serde(default)]
-    pub fill_window: bool,
-}
-
-fn default_alpha() -> f64 {
-    1.0
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SurfaceRequest {
-    #[serde(default)]
-    pub regions: Vec<SurfaceRegion>,
-    #[serde(default)]
-    pub theme: Option<String>,
-    #[serde(default)]
-    pub spacing: Option<f64>,
-    #[serde(default)]
-    pub duration_ms: Option<f64>,
-}
 
 pub fn set_surface(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let req: SurfaceRequest =
@@ -54,8 +23,8 @@ pub fn set_surface(app: &AppHandle, params: &Value) -> Result<Value, String> {
     apply_platform_surface(app, req)
 }
 
-/// 窗口尺寸变化后立即把 `fill_window` 原生玻璃层同步到最新 `contentView.bounds`。
-/// 使用非阻塞主线程派发，既可在 IPC 线程的 `set_height`/`set_bounds` 后调用，也可在主线程 `WindowEvent::Resized` 中安全调用。
+/// 窗口尺寸或位置变化后同步原生玻璃层。
+/// 使用非阻塞派发，可在 IPC 线程 `set_height`/`set_bounds` 与主线程 `WindowEvent::Resized`/`Moved` 中安全调用。
 pub fn sync_bounds(window: &tauri::WebviewWindow) {
     #[cfg(target_os = "macos")]
     {
@@ -64,15 +33,46 @@ pub fn sync_bounds(window: &tauri::WebviewWindow) {
             macos_impl::sync_bounds_on_main(&win_handle);
         });
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        super::surface_win::sync_bounds(window);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = window;
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+/// 窗口显隐变化通知：Windows 下隐藏时立即暂停 Desktop Duplication 并休眠渲染线程（0 占用）。
+pub fn on_visibility_changed(window: &tauri::WebviewWindow, visible: bool) {
+    #[cfg(windows)]
+    {
+        super::surface_win::on_visibility_changed(window, visible);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, visible);
+    }
+}
+
+/// 应用退出前收口原生表面线程与 GPU 资源。
+pub fn shutdown() {
+    #[cfg(windows)]
+    {
+        super::surface_win::shutdown();
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn apply_platform_surface(_app: &AppHandle, _req: SurfaceRequest) -> Result<Value, String> {
     Ok(serde_json::json!({ "supported": false, "mode": "none" }))
+}
+
+#[cfg(windows)]
+fn apply_platform_surface(app: &AppHandle, req: SurfaceRequest) -> Result<Value, String> {
+    use crate::primitives::window::main_window;
+    let window = main_window(app)?;
+    super::surface_win::apply(&window, req)
 }
 
 #[cfg(target_os = "macos")]

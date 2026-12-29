@@ -167,6 +167,7 @@ pub fn show(app: &AppHandle, params: &Value) -> Result<Value, String> {
     // 选中文本**必须在窗口上屏之前**读：窗口一显示，前台 App 就成了自己（见 selection.rs）
     let selection = crate::primitives::selection::read_for_show(app);
     window.show().map_err(|err| err.to_string())?;
+    crate::primitives::surface::on_visibility_changed(&window, true);
     // 诊断（临时）：唤起时窗口的真实尺寸 vs 页面自报视口
     let (w, h, scale) = match (window.inner_size(), window.scale_factor()) {
         (Ok(size), Ok(scale)) if scale > 0.0 => (
@@ -251,6 +252,7 @@ pub fn hide(app: &AppHandle) -> Result<Value, String> {
     }
     let window = main_window(app)?;
     window.hide().map_err(|err| err.to_string())?;
+    crate::primitives::surface::on_visibility_changed(&window, false);
     // 落地了就没有「排队中的隐藏」了：不清的话，热键下一次按会被当成「取消隐藏」
     // （而窗口其实早藏了），表现是「按了热键没反应」。
     cancel_pending_hide();
@@ -291,6 +293,7 @@ pub fn arm_hide_fallback(app: &AppHandle) {
         log("[window] 隐藏兜底到点（没等到回执），直接落地");
         if let Some(window) = handle.get_webview_window("main") {
             let _ = window.hide();
+            crate::primitives::surface::on_visibility_changed(&window, false);
         }
     });
 }
@@ -436,6 +439,7 @@ pub fn set_bounds(app: &AppHandle, params: &Value) -> Result<Value, String> {
         } else if let Some(monitor) = &target_monitor {
             shift_into_work_area(&window, monitor);
         }
+        crate::primitives::surface::sync_bounds(&window);
     }
     log(&format!("[window] set_bounds {params}（用户记忆几何）"));
     bounds(app)

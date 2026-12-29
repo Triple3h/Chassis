@@ -9,6 +9,9 @@ pub mod opener;
 pub mod screenshot;
 pub mod selection;
 pub mod surface;
+pub(crate) mod surface_model;
+#[cfg(windows)]
+mod surface_win;
 pub mod tray;
 pub mod usage;
 pub mod window;

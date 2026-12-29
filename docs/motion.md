@@ -10,21 +10,25 @@
 
 | 令牌 | 值 | 用途 |
 |---|---|---|
-| `--motion-instant` | 140ms | 按压、hover、选中 |
+| `--motion-press` | 80ms | 按下瞬时反馈（克制下压） |
+| `--motion-hover-in` | 100ms | 悬停进入（跟手响应） |
+| `--motion-hover-out` | 180ms | 悬停离开（柔和余韵，避免网格闪烁） |
+| `--motion-instant` | 140ms | 常规状态切换、选中 |
 | `--motion-fast` | 140ms | 离场 |
-| `--motion-base` | 220ms | 窗口 / 面板进场 |
+| `--motion-base` | 240ms | 窗口 / 面板进场 |
 | `--motion-slow` | 320ms | 大块内容（骨架） |
-| `--motion-ease-enter` | `cubic-bezier(0.2, 0, 0, 1)` | 进场：强减速，不过冲 |
+| `--motion-ease-enter` | `cubic-bezier(0.22, 1, 0.36, 1)` | 进场：强减速，不过冲 |
 | `--motion-ease-exit` | `cubic-bezier(0.4, 0, 1, 1)` | 离场：加速「果断走」 |
-| `--motion-ease-move` | `cubic-bezier(0.2, 0, 0, 1)` | 位移 / 颜色 |
-| `--motion-ease-spring` | `cubic-bezier(0.2, 0, 0, 1)` | 旧名，与进场曲线同源，不再过冲 |
-| `--motion-ease-pop` | `cubic-bezier(0.2, 0, 0, 1)` | 与进场曲线同源；窗口显隐不再使用回弹 |
+| `--motion-ease-move` | `cubic-bezier(0.22, 1, 0.36, 1)` | 位移 / 颜色 |
+| `--motion-ease-spring` | `cubic-bezier(0.22, 1, 0.36, 1)` | 旧名，与进场曲线同源，不再过冲 |
+| `--motion-ease-pop` | `cubic-bezier(0.22, 1, 0.36, 1)` | 与进场曲线同源；窗口显隐不再使用回弹 |
 | `--motion-launch-scale` | `1.04` | 执行「打开应用 / 文件 / 链接」时的启动放大；减弱动态归 1 |
 
 两条硬规矩：
 
 - **离场一定比进场短。** 离场时用户已经在等结果，拖长只会让人觉得卡。
-- **`prefers-reduced-motion` 只重定义令牌**：缩放归 1、位移归 0，时长只压短（120 / 150 / 180ms）、**不归零**。
+- **悬停进入快于离开，按压快于悬停。** 进入 100ms 跟手、离开 180ms 柔化余韵、按下 80ms 干脆落指。
+- **`prefers-reduced-motion` 只重定义令牌**：缩放归 1、位移归 0、指针扫光关闭，微交互归 1ms，进出场时长只压短（120 / 150 / 180ms）、**不归零**。
   保留淡入淡出是刻意的：全压成 1ms 等于把动效整个丢掉，用户看到的是硬跳。组件里不再写第二遍媒体查询。
 
 命名刻意避开 `--ease-*` / `--duration-*`：那是 Tailwind v4 的主题命名空间，同名会被覆盖。
@@ -66,15 +70,18 @@
   （400ms 兜底）、再等 `waitForPaint()`（页面可见后两帧；120ms 上限 + setTimeout 保险），然后才摘掉隐藏态。
   白屏比没有动画严重得多。
 - 所有 Vue `<Transition>` 显式传 `:duration`，收尾走定时器而不是 `transitionend`。
-- 窗口高度逐帧 `setHeight`（220ms，与面板内容同一条减速曲线），顺序发送、不并发 —— 并发会让到达顺序不确定，窗口来回抖。
+- 窗口高度逐帧 `setHeight` 由**临界阻尼弹簧（ζ = 1.0，零过冲、解析解帧率无关）**驱动，中途目标变更保留当前位置与速度自然转向，顺序发送、不并发 —— 并发会让到达顺序不确定，窗口来回抖。
+- 指针实时反馈遵守克制上限：搜索胶囊支持中性边缘扫光；折叠态快捷圆钮组支持原位余弦波浪（最大 `1.08` 缩放 + `2px` 轻上浮，不做大幅横移以贴合 macOS 原生圆形玻璃）；结果网格仅图标本体微放大 `1.05` + `1.5px` 轻抬（文字静止）。减弱动态下上述缩放、位移与扫光全部归零。
+- 嵌套圆角遵守同心关系 `r_内 = max(r_外 - 边距, 4)`；隐藏滚动条的结果网格在内容溢出侧加 16px 动态 `mask-image` 渐隐提示。
 - 任何新的隐藏入口都必须走 `hideWindowAnimated()`（内核侧）或 `window::toggle()`（壳侧），否则回执链路会断。
 
 ## 4. 窗口材质：原生液态玻璃与跨平台降级
 
-> 启动台采用 **macOS 原生液态玻璃（Liquid Glass）优先、全平台优雅降级** 策略：
+> 启动台采用 **双端原生液态玻璃（Liquid Glass）优先、全平台优雅降级** 策略：
 > - **macOS 26+**：壳层通过 `window.setSurface` 在透明 `WKWebView` 下方挂载原生 `NSGlassEffectContainerView` 与 `NSGlassEffectView`（折叠态为搜索胶囊与每个快捷圆钮分别提供独立玻璃体，展开态合并为 24px 连续曲率圆角大面板），同步设置 `contentView.layer` 连续曲率裁剪与 `NSWindow` 圆角掩码并在窗口缩放时刷新系统投影（杜绝底部两角露出矩形投影边角），实时折射并柔和模糊桌面壁纸与背后窗口，并随 Chassis 主题同步 `NSAppearance`。
 > - **macOS 11–15**：运行时未检测到 `NSGlassEffectView` 时，自动回落为原生 `NSVisualEffectView`（`BehindWindow` 原生毛玻璃）。
-> - **Windows / 浏览器开发态**：`window.setSurface` 返回 `supported: false`，UI 自动启用多层 CSS 玻璃高光与中性表面降级，确保跨平台可用且文字对比度 ≥ 4.5:1。
+> - **Windows 10/11**：壳层通过 `window.setSurface` 在 `WRY_WEBVIEW` 子窗口下方绑定 DirectComposition 视觉层（`topmost=false`）与预乘 Alpha 的 D3D11 合成交换链，利用 DXGI Desktop Duplication 捕获背后桌面并通过 HLSL 连续曲率着色器实时渲染多区域（折叠态胶囊 + 圆钮 / 展开态 24px 圆角面板）边缘折射与柔焦毛玻璃，窗口隐藏时立即暂停采集；返回 `mode: "liquid-glass"`，前端零改动复用同一套原生玻璃样式。若环境不支持 Desktop Duplication（如远程桌面或受限显卡），自动返回 `supported: false` 无缝回落 CSS。
+> - **不支持环境 / 浏览器开发态**：`window.setSurface` 返回 `supported: false`，UI 自动启用多层 CSS 玻璃高光与中性表面降级，确保跨平台可用且文字对比度 ≥ 4.5:1。
 > - 插件页内容区仍保持中性实心面板 + 1px 发丝边，避免繁杂信息在玻璃上可读性下降。
 
 ### 4.1 三层结构
@@ -127,7 +134,7 @@
 ### 4.4 动效与材质的关系
 
 材质不改变 §1 的时长档位。面板进出场沿用 `--motion-*` / `--motion-ease-*`，
-全局只有一条减速曲线（`cubic-bezier(0.2, 0, 0, 1)`），窗口也不过冲。
+全局只有一条减速曲线（`cubic-bezier(0.22, 1, 0.36, 1)`），窗口也不过冲。
 `prefers-reduced-motion` 仍然只重定义令牌（缩放归 1、弹出曲线归 linear）。
 
 窗口在原生表面模式（`data-native-surface="liquid-glass" | "vibrancy"`）下，由壳层原生视图承接桌面模糊与折射，

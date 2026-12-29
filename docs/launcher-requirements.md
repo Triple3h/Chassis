@@ -352,7 +352,7 @@ Chassis/
 | `window.closeDetached` | `{ sid }` | `void` | 关掉该会话的独立窗口（不存在 = 幂等成功） |
 | `window.setHeight` | `{ height: number }` | `void` | 启动台自适应高度，钳制 64–640（折叠态 96 = 顶部 16 + 胶囊 56 + 底部 24 透明阴影与折射安全区；宽度一并回到 720） |
 | `window.setShadow` | `{ enabled: boolean }` | `{ enabled: boolean }` | 系统窗口投影开关：折叠态无壳必须关闭（透明窗口的矩形投影会形成双重黑边），展开态 / 插件页恢复 |
-| `window.setSurface` | `{ regions: SurfaceRegion[], theme?: 'light'\|'dark', spacing?: number, durationMs?: number }` | `{ supported: boolean, mode: 'liquid-glass'\|'vibrancy'\|'none' }` | 原生窗口玻璃表面原语：macOS 26+ 在 WebView 下方管理 `NSGlassEffectContainerView` + 多个 `NSGlassEffectView`（折叠态分别托起胶囊与圆钮，展开态托起整窗面板）；macOS 11–15 自动回落 `NSVisualEffectView`；非 macOS 返回 `supported: false` 由 CSS 降级 |
+| `window.setSurface` | `{ regions: SurfaceRegion[], theme?: 'light'\|'dark', spacing?: number, durationMs?: number }` | `{ supported: boolean, mode: 'liquid-glass'\|'vibrancy'\|'none' }` | 原生窗口玻璃表面原语：macOS 26+ 在 WebView 下方管理 `NSGlassEffectContainerView` + 多个 `NSGlassEffectView`（折叠态分别托起胶囊与圆钮，展开态托起整窗面板）；macOS 11–15 自动回落 `NSVisualEffectView`；Windows 10/11 通过 DirectComposition（`topmost=false` 位于 WebView2 下方）+ D3D11 + DXGI Desktop Duplication + HLSL 连续曲率折射着色器渲染实时液态玻璃（窗口隐藏时暂停采集释放占用，初始化失败或环境不支持时返回 `supported: false`）；其余平台返回 `supported: false` 由 CSS 降级 |
 | `window.setResizable` | `{ enabled: boolean }` | `{ enabled: boolean }` | 原生缩放开关：**宿主搜索态（折叠与展开）必须关闭**（否则边缘出现「调整大小」光标、还能把窗口拉高），插件页打开；程序化 `setSize` 不受影响 |
 | `window.startDragging` | — | `void` | 无边框窗口：**插件页**在拖拽区按下时调用，之后的移动交给系统（宿主固定，不调用） |
 | `window.startResizeDragging` | `{ direction: 'north'\|'south'\|'east'\|'west'\|'northEast'\|'northWest'\|'southEast'\|'southWest' }` | `void` | 插件页的四边 / 四角缩放 |
