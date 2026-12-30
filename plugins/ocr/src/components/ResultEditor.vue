@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import UiDialog from '@launcher/ui/UiDialog.vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 import { APP } from '../locales/zh-CN'
 import { engineLabel, formatConfidence, formatElapsed, languageLabel } from '../core/format'
@@ -21,6 +23,8 @@ const emit = defineEmits<{
   (e: 'clear'): void
   (e: 'error-action'): void
 }>()
+
+const comparing = ref(false)
 
 function onInput(event: Event): void {
   const target = event.target as HTMLTextAreaElement | null
@@ -99,9 +103,18 @@ function onInput(event: Event): void {
           <UiIcon name="trash" :size="14" />
           {{ APP.pane.clear }}
         </button>
+        <button
+          v-if="props.current.metadata.rawText && props.current.metadata.rawText !== props.current.text"
+          class="launcher-btn ghost"
+          :disabled="props.busyAny"
+          @click="comparing = true"
+        >{{ APP.result.compare }}</button>
         <span class="flex-1" />
         <span v-if="props.current.fromHistory" class="text-caption text-faint">{{ APP.result.historyNoSource }}</span>
       </div>
     </div>
   </section>
+  <UiDialog v-if="comparing" size="wide" :title="APP.result.rawTitle" :subtitle="APP.result.rawHint" @close="comparing = false">
+    <pre class="select-text whitespace-pre-wrap break-all text-body">{{ props.current.metadata.rawText }}</pre>
+  </UiDialog>
 </template>

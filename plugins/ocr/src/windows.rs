@@ -10,6 +10,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::mixed::{combine, Row, Word};
 use serde_json::{Map, Value};
 use windows::core::{w, HSTRING};
 use windows::Globalization::Language;
@@ -181,12 +182,89 @@ fn create_engine(tag: &str) -> Result<OcrEngine, OcrError> {
     })
 }
 
+/// 通过水平投影估计字高，只增强背景接近纯色的小字截图。
+fn enhance_small_text(source: &image::DynamicImage, max_dim: u32) -> Option<image::DynamicImage> {
+    let (w, h) = (source.width(), source.height());
+    if w.max(h) >= max_dim || u64::from(w) * u64::from(h) > 4_000_000 {
+        return None;
+    }
+    let mut gray = source.to_luma8();
+    let mut tones = [0usize; 256];
+    for &v in gray.as_raw() {
+        tones[v as usize] += 1
+    }
+    let (bg, &count) = tones.iter().enumerate().max_by_key(|(_, n)| *n)?;
+    if count < gray.len() / 3 || (65..190).contains(&bg) {
+        return None;
+    }
+    let dark = bg < 65;
+    let mut heights = Vec::new();
+    let mut run = 0;
+    for row in gray.rows() {
+        if row.filter(|p| (p[0] as usize).abs_diff(bg) > 28).count() >= (w as usize / 200).max(2) {
+            run += 1;
+        } else {
+            if run >= 4 {
+                heights.push(run);
+            }
+            run = 0;
+        }
+    }
+    if run >= 4 {
+        heights.push(run);
+    }
+    if heights.is_empty() {
+        return None;
+    }
+    heights.sort_unstable();
+    let height = heights[heights.len() / 2];
+    if height >= 27 {
+        return None;
+    }
+    let factor = (30.0 / height as f64)
+        .min(4.0)
+        .min(max_dim as f64 / w.max(h) as f64)
+        .min((5_000_000.0 / (w as f64 * h as f64)).sqrt());
+    if factor < 1.2 {
+        return None;
+    }
+    // 浅色链接取相对背景反差最大的通道，暗底反相。
+    use image::GenericImageView;
+    for (x, y, pixel) in gray.enumerate_pixels_mut() {
+        let [r, g, b, a] = source.get_pixel(x, y).0;
+        let v = if dark {
+            r.max(g).max(b)
+        } else {
+            r.min(g).min(b)
+        };
+        let diff = if dark {
+            v.saturating_sub(bg as u8)
+        } else {
+            (bg as u8).saturating_sub(v)
+        };
+        pixel[0] = 255
+            - ((diff as u32 * a as u32) / bg.abs_diff(if dark { 255 } else { 0 }) as u32).min(255)
+                as u8;
+    }
+    let gray = if height < 10 {
+        image::imageops::unsharpen(&gray, 0.8, 4)
+    } else {
+        gray
+    };
+    Some(image::DynamicImage::ImageLuma8(image::imageops::resize(
+        &gray,
+        (w as f64 * factor).round() as u32,
+        (h as f64 * factor).round() as u32,
+        image::imageops::FilterType::Lanczos3,
+    )))
+}
+
 fn run_ocr(
     engine: &OcrEngine,
     image: &image::DynamicImage,
     width: u32,
     height: u32,
-) -> Result<Vec<RawLine>, OcrError> {
+) -> Result<Vec<Row>, OcrError> {
     let bgra = to_bgra_premultiplied(image, width, height);
     let writer = DataWriter::new()
         .map_err(|error| err(ERR_BITMAP_FAILED, format!("创建位图缓冲区失败：{error}")))?;
@@ -219,8 +297,9 @@ fn run_ocr(
     let lines = result
         .Lines()
         .map_err(|error| err(ERR_OCR_FAILED, format!("读取 WinRT OCR 结果失败：{error}")))?;
-    let mut out: Vec<RawLine> = Vec::new();
+    let mut out = Vec::new();
     for line in &lines {
+        let mut tokens = Vec::new();
         let text = line
             .Text()
             .map(|value| value.to_string())
@@ -234,6 +313,14 @@ fn run_ocr(
             let mut any = false;
             for word in &words {
                 if let Ok(rect) = word.BoundingRect() {
+                    if let Ok(value) = word.Text() {
+                        tokens.push(Word {
+                            text: value.to_string(),
+                            left: rect.X,
+                            right: rect.X + rect.Width,
+                            height: rect.Height,
+                        });
+                    }
                     min_x = min_x.min(rect.X);
                     min_y = min_y.min(rect.Y);
                     max_x = max_x.max(rect.X + rect.Width);
@@ -252,7 +339,19 @@ fn run_ocr(
                 });
             }
         }
-        out.push(RawLine::new(text, None, bounding_box));
+        // WinRT 的词数据缺失时保留原始行，避免用不完整的单词重建内容。
+        if !tokens
+            .iter()
+            .flat_map(|t| t.text.chars())
+            .filter(|c| !c.is_whitespace())
+            .eq(text.chars().filter(|c| !c.is_whitespace()))
+        {
+            tokens.clear();
+        }
+        out.push(Row {
+            line: RawLine::new(text, None, bounding_box),
+            words: tokens,
+        });
     }
     let _ = bitmap.Close();
     Ok(out)
@@ -272,8 +371,31 @@ pub fn recognize(
     init_com();
     let engine = create_engine(&choice.primary)?;
     let max_dim = OcrEngine::MaxImageDimension().unwrap_or(2600);
-    let (width, height) = fit_for_ocr(image.width(), image.height(), max_dim)?;
-    let lines = run_ocr(&engine, image, width, height)?;
+    let enhanced = enhance_small_text(image, max_dim);
+    let input = enhanced.as_ref().unwrap_or(image);
+    let (width, height) = fit_for_ocr(input.width(), input.height(), max_dim)?;
+    let primary = run_ocr(&engine, input, width, height)?;
+    let raw = primary
+        .iter()
+        .map(|r| r.line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut tags = vec![choice.primary.clone()];
+    let english = choice
+        .tags
+        .iter()
+        .find(|tag| *tag != &choice.primary && crate::normalize_language_tag(tag) == "en")
+        .and_then(|tag| {
+            let rows = run_ocr(&create_engine(tag).ok()?, input, width, height).ok()?;
+            tags.push(tag.clone());
+            Some(rows)
+        })
+        .unwrap_or_default();
+    let lines = if crate::normalize_language_tag(&choice.primary).starts_with("zh") {
+        combine(primary, &english)
+    } else {
+        primary.into_iter().map(|r| r.line).collect()
+    };
 
     let engine_language = engine
         .RecognizerLanguage()
@@ -281,8 +403,12 @@ pub fn recognize(
         .and_then(|value| value.LanguageTag().ok())
         .map(|value| value.to_string())
         .unwrap_or_else(|| choice.primary.clone());
-    let canonical = crate::normalize_language_tag(&engine_language);
+    let canonical = crate::join_canonical_languages(&tags);
     let mut metadata = Map::new();
+    metadata.insert("recognitionLanguages".into(), serde_json::json!(tags));
+    if serde_json::to_vec(&raw).is_ok_and(|bytes| bytes.len() <= 65536) {
+        metadata.insert("rawText".into(), Value::String(raw));
+    }
     metadata.insert("engineLanguage".into(), Value::String(engine_language));
     metadata.insert("fallback".into(), Value::Bool(choice.fallback));
     metadata.insert("ocrWidth".into(), Value::from(width));
@@ -455,6 +581,22 @@ pub fn grab_clipboard_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn enhance_small_colored_text_but_not_large_text() {
+        let sample = |height: u32| {
+            let mut gray = image::RgbImage::from_pixel(320, 60, image::Rgb([255, 255, 255]));
+            for y in 4..4 + height {
+                for x in 30..70 {
+                    gray.put_pixel(x, y, image::Rgb([75, 150, 255]));
+                }
+            }
+            image::DynamicImage::ImageRgb8(gray)
+        };
+        let enlarged = enhance_small_text(&sample(10), 1000).unwrap();
+        assert_eq!((enlarged.width(), enlarged.height()), (960, 180));
+        assert!(enhance_small_text(&sample(32), 1000).is_none());
+        assert!(enhance_small_text(&sample(10), 320).is_none());
+    }
 
     #[test]
     fn fit_for_ocr_scales_large_and_small_images() {

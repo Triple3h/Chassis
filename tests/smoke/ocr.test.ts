@@ -8,7 +8,7 @@
  */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { assert, assertEqual, run, test } from '../helpers/assert'
+import { assert, assertDeepEqual, assertEqual, run, test } from '../helpers/assert'
 import { createHarness, repoRoot } from '../helpers/harness'
 import { OCR_FIXTURE_PNG_BASE64 } from '../helpers/ocrFixture'
 
@@ -84,6 +84,17 @@ test('真内核调用 OCR 识别固定测试图（中 / 英 / 数字）', async 
   assert(flat.includes('文字'), `识别结果缺少中文关键字「文字」：${flat}`)
   assert(flat.includes('识别'), `识别结果缺少中文关键字「识别」：${flat}`)
   assert(flat.includes('测试'), `识别结果缺少中文关键字「测试」：${flat}`)
+
+  if (process.platform === 'win32' && languages.some(item => item.canonical === 'en')) {
+    assertDeepEqual(ocr.metadata.recognitionLanguages, [chinese.tag], '手动选择只调用指定语言')
+    const mixed = await h.bridge(sid, token, 'ctx.exec.run', {
+      command: 'recognize', args: { source: 'file', path: imagePath, session }, timeoutMs: 60_000,
+    })
+    const result = mixed.result as OcrDoc
+    assert(mixed.ok && result.ok && result.language?.includes('+en'), '自动模式应调用中英文引擎')
+    assert(typeof result.metadata?.rawText === 'string', '应保留原文供对照')
+    assert(result.text?.includes('文字识别测试') && result.text.includes('1234567890'), '自动模式保留中文和数字')
+  }
 
   // 临时图会话接口在真实内核里可用：sweep 正常返回清理计数
   const sweep = await h.bridge(sid, token, 'ctx.exec.run', {

@@ -33,6 +33,8 @@ pub mod macos;
 pub mod unsupported;
 #[cfg(target_os = "windows")]
 pub mod windows;
+#[cfg(any(windows, test))]
+mod mixed;
 
 #[cfg(target_os = "macos")]
 pub use macos as backend;
@@ -288,7 +290,7 @@ pub fn clean_line(raw: &str) -> String {
                 (Some(p), Some(n)) => {
                     (is_wide_script(p) && (is_wide_script(n) || is_punct_like(n)))
                         || (is_punct_like(p) && is_wide_script(n))
-                        || (p.is_ascii_digit() && n.is_ascii_digit())
+                        || (p.is_ascii_digit() && n.is_ascii_digit() && spaced_year(&chars, index))
                 }
                 _ => false,
             };
@@ -299,6 +301,23 @@ pub fn clean_line(raw: &str) -> String {
         out.push(c);
     }
     out
+}
+
+// 没有坐标时只还原有明确“年”后缀的四位年份，不合并独立的数值。
+fn spaced_year(chars: &[char], gap: usize) -> bool {
+    [1, 3, 5].into_iter().any(|offset| {
+        let Some(start) = gap.checked_sub(offset) else {
+            return false;
+        };
+        let Some(year) = chars.get(start..start + 7) else {
+            return false;
+        };
+        if start > 0 && chars[start - 1].is_ascii_digit() {
+            return false;
+        }
+        year.iter().enumerate().all(|(i, c)| if i % 2 == 0 { c.is_ascii_digit() } else { *c == ' ' })
+            && matches!(chars[start + 7..], ['年', ..] | [' ', '年', ..])
+    })
 }
 
 fn sanitize_box(b: BoundingBox) -> BoundingBox {
@@ -1390,6 +1409,8 @@ mod tests {
 
     #[test]
     fn clean_line_collapses_whitespace_and_joins_cjk() {
+        assert_eq!(clean_line("端口 8080 2026-12-30 123 456"), "端口 8080 2026-12-30 123 456");
+        assert_eq!(clean_line("IP 192.168.1.100 8080"), "IP 192.168.1.100 8080");
         assert_eq!(clean_line("  Hello   world \t"), "Hello world");
         assert_eq!(clean_line("你 好 世 界"), "你好世界");
         assert_eq!(clean_line("你 好 , 世 界"), "你好,世界");

@@ -24,6 +24,7 @@ export interface OcrImageMeta {
 }
 
 export interface OcrMetadata {
+  rawText?: string
   elapsedMs?: number
   confidence?: number | null
   truncated?: boolean
