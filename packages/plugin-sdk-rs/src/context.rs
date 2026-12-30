@@ -53,6 +53,7 @@ pub(crate) struct Inner {
     pub(crate) mode: Mode,
     pub(crate) args: Value,
     pub(crate) settings: Map<String, Value>,
+    capabilities: Vec<String>,
     pub(crate) out: Out,
     pub(crate) rpc: RpcClient,
     pub(crate) done: AtomicBool,
@@ -105,6 +106,7 @@ impl Context {
                 .unwrap_or(Mode::Run),
             args: raw.get("args").cloned().unwrap_or(Value::Null),
             settings: raw.get("settings").and_then(Value::as_object).cloned().unwrap_or_default(),
+            capabilities: serde_json::from_value(raw["capabilities"].clone()).unwrap_or_default(),
             out,
             rpc,
             done: AtomicBool::new(false),
@@ -114,6 +116,11 @@ impl Context {
         });
         spawn_reader(inner.clone());
         Self { inner }
+    }
+
+    /// 进程启动时宿主授予的能力；不信任调用方 args，旧宿主未提供时默认拒绝。
+    pub fn has_capability(&self, name: &str) -> bool {
+        self.inner.capabilities.iter().any(|cap| cap == name)
     }
 
     pub fn plugin_id(&self) -> &str {

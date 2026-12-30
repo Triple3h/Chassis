@@ -243,7 +243,7 @@ await test('偏好保存失败回滚到上一次配置；保存期间拒绝并�
   shouldFail = true
   const failedUpdate = await controller.update({ saveHistory: true })
   assert.equal(failedUpdate.ok, false)
-  assert.deepEqual(controller.value, { language: 'zh-Hans-CN', saveHistory: false }, '失败后回滚到上次成功配置')
+  assert.deepEqual(controller.value, { language: 'zh-Hans-CN', saveHistory: false, autoClipboard: true }, '失败后回滚到上次成功配置')
 
   shouldFail = false
   hold = true
@@ -255,7 +255,7 @@ await test('偏好保存失败回滚到上一次配置；保存期间拒绝并�
   gate.resolve()
   const done = await pending
   assert.equal(done.ok, true)
-  assert.deepEqual(controller.value, { language: 'en-US', saveHistory: false })
+  assert.deepEqual(controller.value, { language: 'en-US', saveHistory: false, autoClipboard: true })
   assert.equal(saved.length, 3)
 })
 

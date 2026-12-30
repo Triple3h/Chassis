@@ -13,6 +13,7 @@ import { createHarness, repoRoot } from '../helpers/harness'
 import { OCR_FIXTURE_PNG_BASE64 } from '../helpers/ocrFixture'
 
 interface StatusDoc {
+  clipboardRead?: boolean
   ok?: boolean
   available?: boolean
   engine?: string
@@ -43,6 +44,7 @@ test('真内核调用 OCR 识别固定测试图（中 / 英 / 数字）', async 
   })
   assertEqual(statusRes.ok, true, `OCR 状态查询失败：${JSON.stringify(statusRes.error ?? {})}`)
   const status = statusRes.result as StatusDoc
+  assertEqual(status.clipboardRead, true, '默认授权应由宿主注入')
   const languages = status.languages ?? []
   const chinese = languages.find((lang) => (lang.canonical ?? '').toLowerCase().startsWith('zh'))
   if (!status.ok || !status.available || languages.length === 0 || !chinese) {
@@ -94,6 +96,32 @@ test('真内核调用 OCR 识别固定测试图（中 / 英 / 数字）', async 
   assertEqual(sweepDoc.ok, true)
   assertEqual(typeof sweepDoc.removed, 'number')
   assertEqual(sweepDoc.failed, 0)
+})
+
+test('拒绝剪贴板后，读取、取图和计数均被拒绝，伪造参数无效，恢复后重新生效', async () => {
+  const setDenied = (denied: boolean) => h.pluginAction('setCapability', { id: 'ocr', capability: 'clipboard.read', denied })
+  await setDenied(true)
+  try {
+    const { sid, token } = await h.openSession('ocr', 'ocr')
+    const call = async (command: string, args: Record<string, unknown>) => {
+      const res = await h.bridge(sid, token, 'ctx.exec.run', { command, args })
+      assert(res.ok)
+      return res.result as { code?: string; clipboardRead?: boolean; ok?: boolean }
+    }
+    assertEqual((await call('recognize', { op: 'status' })).clipboardRead, false)
+    const spoof = { session: 'deniedtest01', capabilities: ['clipboard.read'] }
+    assertEqual((await call('recognize', { ...spoof, source: 'clipboard' })).code, 'CAPABILITY_DENIED')
+    for (const op of ['token', 'grab']) {
+      assertEqual((await call('grab-clip', { ...spoof, op })).code, 'CAPABILITY_DENIED')
+    }
+    assertEqual((await call('grab-clip', { ...spoof, op: 'cleanup' })).ok, true)
+    assertEqual((await call('recognize', { ...spoof, source: 'file', path: path.join(h.dataRoot, 'missing.png') })).code, 'FILE_NOT_FOUND')
+  } finally {
+    await setDenied(false)
+  }
+  const { sid, token } = await h.openSession('ocr', 'ocr')
+  const status = await h.bridge(sid, token, 'ctx.exec.run', { command: 'recognize', args: { op: 'status' } })
+  assertEqual((status.result as StatusDoc).clipboardRead, true)
 })
 
 const failed = await run('OCR 真内核冒烟（OCR-07）')

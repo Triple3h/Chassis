@@ -100,9 +100,12 @@ test('错误码映射为可读标题、说明与主操作', () => {
 test('偏好设置解析容错且历史默认关闭', () => {
   assert.deepEqual(parsePrefs(null), DEFAULT_PREFS)
   assert.equal(DEFAULT_PREFS.saveHistory, false)
+  assert.equal(parsePrefs({}).autoClipboard, true)
+  assert.equal(parsePrefs({ autoClipboard: false }).autoClipboard, false)
   assert.deepEqual(parsePrefs({ language: 'zh-Hans-CN', saveHistory: true }), {
     language: 'zh-Hans-CN',
     saveHistory: true,
+    autoClipboard: true,
   })
   assert.deepEqual(parsePrefs({ language: 7, saveHistory: 'yes' }), DEFAULT_PREFS)
 })

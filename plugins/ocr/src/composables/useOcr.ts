@@ -1,6 +1,5 @@
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import { clipboard, dialog } from '@launcher/api'
-import { copyText } from '@launcher/ui/clipboard'
 import { APP } from '../locales/zh-CN'
 import {
   cleanupSessionTemp,
@@ -174,7 +173,7 @@ export function useOcr(options: UseOcrOptions) {
     return state
   }
 
-  function applyResult(result: OcrResult, sourceKind: SourceKind, chosenPath: string): void {
+  function applyResult(result: OcrResult, sourceKind: SourceKind, chosenPath: string, automatic = false): void {
     const metadata: OcrMetadata = result.metadata ?? {}
     const tempPath = typeof metadata.tempPath === 'string' ? metadata.tempPath : ''
     const previousTemp = current.value?.metadata.tempPath
@@ -183,7 +182,7 @@ export function useOcr(options: UseOcrOptions) {
     clearFailure()
     // 新结果成功：释放旧临时图/失败残留，只保留当前会话正在使用的那一张
     if (tempPath || previousTemp) cleanupOwnTemp(tempPath || undefined)
-    if (options.onRecognized) void Promise.resolve(options.onRecognized(state)).catch(() => undefined)
+    if (!automatic && options.onRecognized) void Promise.resolve(options.onRecognized(state)).catch(() => undefined)
   }
 
   function applyHistoryEntry(entry: CurrentResult): void {
@@ -245,8 +244,12 @@ export function useOcr(options: UseOcrOptions) {
     }
   }
 
-  async function takeClipboard(): Promise<void> {
+  async function takeClipboard(mode: 'auto' | 'manual' = 'manual'): Promise<void> {
     if (busy.value || !available.value) return
+    if (!status.value?.clipboardRead) {
+      if (mode === 'manual') setFailure(makeFailure('CAPABILITY_DENIED', APP.clipboardDenied), { kind: 'status' })
+      return
+    }
     const taskId = ++taskSeq
     activeTask = taskId
     clearFailure()
@@ -255,10 +258,11 @@ export function useOcr(options: UseOcrOptions) {
       const result = await recognizeClipboard(language.value, session)
       if (!alive || taskId !== activeTask) return
       if (isScriptFailure(result)) {
+        if (mode === 'auto' && result.code === 'CLIPBOARD_NO_IMAGE') return
         setFailure(result, { kind: 'clipboard' })
         return
       }
-      applyResult(result, 'clipboard', '')
+      applyResult(result, 'clipboard', '', mode === 'auto')
     } finally {
       if (alive && taskId === activeTask && busy.value === 'clipboard') busy.value = ''
     }
@@ -309,7 +313,8 @@ export function useOcr(options: UseOcrOptions) {
       await clipboard.writeText(text, { timeoutMs: 3000 })
       copied = true
     } catch {
-      copied = await copyText(text)
+      // 宿主未授权或写入失败时，不绕过权限改用浏览器剪贴板。
+      copied = false
     }
     if (copied) toast.ok(APP.footer.copied)
     else toast.err(APP.footer.copyFailed)

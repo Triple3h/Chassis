@@ -39,6 +39,7 @@ const MAX_LINE_BYTES: usize = 1_000_000;
 
 #[derive(Clone)]
 pub struct RuntimeOptions {
+    pub capabilities_of: crate::bridge::CapabilitiesFn,
     pub data_root: PathBuf,
     pub resolve_plugin_dir: Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>,
     pub data_path_for: Arc<dyn Fn(&str) -> PathBuf + Send + Sync>,
@@ -328,6 +329,7 @@ impl ScriptRuntime {
             "dataRoot": self.options.data_root.to_string_lossy(),
             "mode": mode,
             "args": args.unwrap_or(Value::Null),
+            "capabilities": (self.options.capabilities_of)(plugin_id),
             "settings": settings,
             "host": "launcher",
             "apiVersion": 2,
@@ -614,6 +616,7 @@ mod tests {
         let failures_for_cb = failures.clone();
         let rpc_for_cb = seen_rpc.clone();
         ScriptRuntime::new(RuntimeOptions {
+            capabilities_of: Arc::new(|_| Default::default()),
             data_root: data_root.clone(),
             resolve_plugin_dir: Arc::new(move |_| Some(plugin_dir.clone())),
             data_path_for: Arc::new(move |_| data_root.join("plugins").join("demo")),

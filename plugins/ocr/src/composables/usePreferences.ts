@@ -11,8 +11,9 @@ import type { ToastLike } from './types'
  * 修改先更新界面，落盘失败时回滚到上一次成功配置并提示；同一时刻只允许一个保存在途。
  */
 export function usePreferences(toast: ToastLike) {
-  const language = ref('')
-  const saveHistory = ref(false)
+  const language = ref(DEFAULT_PREFS.language)
+  const saveHistory = ref(DEFAULT_PREFS.saveHistory)
+  const autoClipboard = ref(DEFAULT_PREFS.autoClipboard)
   const saving = ref(false)
   const controller = new PreferencesController(
     {
@@ -27,24 +28,24 @@ export function usePreferences(toast: ToastLike) {
     controller.load(prefs)
     language.value = prefs.language
     saveHistory.value = prefs.saveHistory
+    autoClipboard.value = prefs.autoClipboard
   }
 
   async function update(patch: Partial<Prefs>): Promise<boolean> {
     if (saving.value) return false
-    const previous: Prefs = { language: language.value, saveHistory: saveHistory.value }
+    const previous = controller.value
     const next: Prefs = { ...previous, ...patch }
     language.value = next.language
     saveHistory.value = next.saveHistory
+    autoClipboard.value = next.autoClipboard
     saving.value = true
     try {
       const result = await controller.update(patch)
       if (result.busy) {
-        language.value = previous.language
-        saveHistory.value = previous.saveHistory
+        applyLoaded(previous)
         return false
       }
-      language.value = result.prefs.language
-      saveHistory.value = result.prefs.saveHistory
+      applyLoaded(result.prefs)
       if (!result.ok) {
         toast.err(APP.settings.prefsSaveFailed)
         return false
@@ -58,6 +59,8 @@ export function usePreferences(toast: ToastLike) {
   return {
     language,
     saveHistory,
+    autoClipboard,
+    updateAutoClipboard: (value: boolean) => update({ autoClipboard: value }),
     saving,
     applyLoaded,
     updateLanguage: (value: string) => update({ language: value }),

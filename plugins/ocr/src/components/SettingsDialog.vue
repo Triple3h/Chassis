@@ -5,6 +5,8 @@ import UiIcon from '@launcher/ui/UiIcon.vue'
 import { APP } from '../locales/zh-CN'
 
 const props = defineProps<{
+  autoClipboard: boolean
+  clipboardRead: boolean
   saveHistory: boolean
   hasHistory: boolean
   engineText: string
@@ -13,6 +15,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'update:autoClipboard', value: boolean): void
   (e: 'close'): void
   (e: 'update:saveHistory', value: boolean): void
   (e: 'clearHistory'): void
@@ -47,6 +50,23 @@ function onClearHistory(): void {
 <template>
   <UiDialog :title="APP.settings.title" :subtitle="APP.settings.subtitle" size="md" @close="emit('close')">
     <div class="ocr-dialog-stack">
+      <div class="ocr-setting-row">
+        <div class="min-w-0 flex-1">
+          <div class="text-ui font-medium text-fg">{{ APP.settings.autoClipboard }}</div>
+          <div class="mt-1 text-caption leading-4 text-muted">{{ clipboardRead ? APP.settings.autoClipboardHint : APP.clipboardDenied }}</div>
+        </div>
+        <button
+          class="ocr-switch"
+          :class="{ 'is-on': clipboardRead && autoClipboard }"
+          role="switch"
+          :aria-checked="clipboardRead && autoClipboard"
+          :aria-label="APP.settings.autoClipboard"
+          :disabled="busy || !clipboardRead"
+          @click="emit('update:autoClipboard', !autoClipboard)"
+        >
+          <span class="ocr-switch-thumb" />
+        </button>
+      </div>
       <div class="ocr-setting-row">
         <div class="min-w-0 flex-1">
           <div class="text-ui font-medium text-fg">{{ APP.settings.saveHistory }}</div>

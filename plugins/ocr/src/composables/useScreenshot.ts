@@ -28,6 +28,10 @@ export function useScreenshot(options: UseScreenshotOptions) {
   const waitShot = ref(false)
 
   const screenNotice = computed(() => {
+    if (options.status.value?.available) {
+      if (!options.status.value.clipboardRead) return APP.clipboardDenied
+      if (!options.status.value.screenshotAllowed) return APP.screenshotDenied
+    }
     const permission = options.status.value?.screenPermission
     if (!permission?.supported || permission.granted !== false) return ''
     return permission.hint ?? ''
@@ -68,7 +72,9 @@ export function useScreenshot(options: UseScreenshotOptions) {
       return
     }
     if (screenNotice.value) {
-      options.setFailure(makeFailure('PERMISSION_DENIED', '', screenNotice.value), { kind: 'status' })
+      const code = options.status.value?.clipboardRead && options.status.value.screenshotAllowed
+        ? 'PERMISSION_DENIED' : 'CAPABILITY_DENIED'
+      options.setFailure(makeFailure(code, screenNotice.value), { kind: 'status' })
       return
     }
     options.clearFailure()

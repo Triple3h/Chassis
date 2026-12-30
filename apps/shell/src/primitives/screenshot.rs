@@ -169,7 +169,6 @@ fn run_macos() -> Result<Value, String> {
 
 #[cfg(windows)]
 fn run_windows() -> Result<Value, String> {
-    use std::process::Command;
     use std::time::{Duration, Instant};
 
     use windows::core::w;
@@ -177,7 +176,9 @@ fn run_windows() -> Result<Value, String> {
     use windows::Win32::System::DataExchange::{
         GetClipboardSequenceNumber, IsClipboardFormatAvailable, RegisterClipboardFormatW,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SW_SHOWNORMAL};
 
     const CF_DIB: u32 = 8;
     const CF_DIBV5: u32 = 17;
@@ -211,16 +212,25 @@ fn run_windows() -> Result<Value, String> {
     let initial_foreground = unsafe { GetForegroundWindow() };
     let initial_pid = window_pid(initial_foreground);
 
-    // explorer 处理 `ms-screenclip:` 协议：直接拉出截图覆盖层，不经过 cmd 窗口。
-    let status = match Command::new("explorer").arg("ms-screenclip:").status() {
-        Ok(status) => status,
-        Err(err) => {
-            log_line(&format!("[screenshot] explorer 启动失败：{err}"));
-            return Ok(json!({ "ok": false, "reason": "failed", "detail": err.to_string() }));
-        }
+    // Explorer 可能成功转交协议后返回非零状态。直接向系统请求打开固定的截图协议。
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: w!("open"),
+        lpFile: w!("ms-screenclip:"),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
     };
-    if !status.success() {
-        log_line("[screenshot] 无法唤起系统截图工具（ms-screenclip:）");
+    let launched = unsafe {
+        let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = ShellExecuteExW(&mut info);
+        if initialized {
+            CoUninitialize();
+        }
+        result
+    };
+    if let Err(error) = launched {
+        log_line(&format!("[screenshot] 无法唤起系统截图工具：{error}"));
         return Ok(json!({ "ok": false, "reason": "failed" }));
     }
 

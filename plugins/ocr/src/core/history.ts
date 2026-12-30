@@ -3,7 +3,7 @@ import type { HistoryEntry, Prefs, SourceKind } from './types'
 export const PREFS_KEY = 'ocr:prefs'
 export const HISTORY_KEY = 'ocr:history'
 
-export const DEFAULT_PREFS: Prefs = { language: '', saveHistory: false }
+export const DEFAULT_PREFS: Prefs = { language: '', saveHistory: false, autoClipboard: true }
 
 export const HISTORY_LIMIT = 100
 export const HISTORY_MAX_TOTAL_CHARS = 300_000
@@ -21,6 +21,7 @@ export function parsePrefs(raw: unknown): Prefs {
   return {
     language: typeof value.language === 'string' ? value.language : '',
     saveHistory: value.saveHistory === true,
+    autoClipboard: value.autoClipboard !== false,
   }
 }
 

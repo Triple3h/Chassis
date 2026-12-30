@@ -7,6 +7,7 @@ import type { BusyKind } from '../core/types'
 const props = defineProps<{
   busy: BusyKind
   canAct: boolean
+  clipboardRead: boolean
   waitShot: boolean
   screenshotBlocked: boolean
   screenshotHint: string
@@ -46,7 +47,7 @@ function onLanguage(value: string | number): void {
       <UiIcon name="image" :size="14" />
       {{ props.busy === 'pick' ? APP.toolbar.pickBusy : APP.toolbar.pick }}
     </button>
-    <button class="launcher-btn" :disabled="!props.canAct" @click="emit('clipboard')">
+    <button class="launcher-btn" :disabled="!props.canAct || !clipboardRead" :title="clipboardRead ? undefined : APP.clipboardDenied" @click="emit('clipboard')">
       <UiIcon name="clipboard" :size="14" />
       {{ props.busy === 'clipboard' ? APP.toolbar.clipboardBusy : APP.toolbar.clipboard }}
     </button>

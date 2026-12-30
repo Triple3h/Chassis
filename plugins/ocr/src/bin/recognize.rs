@@ -27,7 +27,10 @@ fn dispatch(ctx: &Context) -> Result<()> {
     let op = args.get("op").and_then(Value::as_str).unwrap_or("");
     if op == "status" || (op.is_empty() && args.get("source").is_none()) {
         let status = backend::status();
-        return ctx.done(status.to_value());
+        let mut value = status.to_value();
+        value["clipboardRead"] = json!(ctx.has_capability("clipboard.read"));
+        value["screenshotAllowed"] = json!(ctx.has_capability("screenshot"));
+        return ctx.done(value);
     }
     if !op.is_empty() && op != "recognize" {
         let error = err(ERR_BAD_ARGS, format!("未知操作：{op}"));
@@ -104,6 +107,9 @@ fn run_recognize(ctx: &Context, args: &Value) -> std::result::Result<Value, OcrE
             (path, is_temp.then(|| PathBuf::from(raw)))
         }
         "clipboard" => {
+            if !ctx.has_capability("clipboard.read") {
+                return Err(err("CAPABILITY_DENIED", "未授予剪贴板读取权限"));
+            }
             let temp = new_temp_png_path(data_path, &session)?;
             if let Err(error) = backend::grab_clipboard_image(&temp, None, 0) {
                 let _ = std::fs::remove_file(&temp);

@@ -67,6 +67,8 @@ export interface ScriptFailure {
 }
 
 export interface StatusResult {
+  clipboardRead: boolean
+  screenshotAllowed: boolean
   ok: boolean
   engine: OcrEngine
   available: boolean
@@ -88,6 +90,7 @@ export interface GrabResult {
 export type ExecOutcome = ScriptFailure | Record<string, unknown>
 
 export interface Prefs {
+  autoClipboard: boolean
   language: string
   saveHistory: boolean
 }

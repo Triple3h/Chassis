@@ -23,6 +23,7 @@
     "hostUi",
     "storage",
     "screenshot",
+    "clipboard.read",
     "clipboard.write",
     "exec.spawn",
     "dialog.pick"

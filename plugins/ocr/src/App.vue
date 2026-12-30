@@ -33,7 +33,7 @@ const toast = useToast()
 const session = createSessionId()
 
 const prefs = usePreferences(toast)
-const { language, saveHistory, saving: prefsSaving, applyLoaded, updateLanguage, updateSaveHistory } = prefs
+const { language, saveHistory, autoClipboard, saving: prefsSaving, applyLoaded, updateLanguage, updateSaveHistory } = prefs
 const historyState = useHistory(toast, saveHistory)
 const { entries: historyEntries, busy: historyBusy, load: loadHistory, append: appendHistory, remove: removeHistory, clear: clearHistory } = historyState
 
@@ -125,11 +125,12 @@ const footerStatus = computed(() => {
   return `${APP.footer.offline} · ${APP.footer.engineReady}`
 })
 
+const storageUnavailable = Symbol('storageUnavailable')
 async function safeStorageGet(key: string): Promise<unknown> {
   try {
     return await storage.get(key)
   } catch {
-    return null
+    return storageUnavailable
   }
 }
 
@@ -146,6 +147,10 @@ async function initHost(): Promise<void> {
   setStatus(statusResult)
   endInit()
   syncFooter()
+  if (statusResult.clipboardRead && prefsRaw !== storageUnavailable && autoClipboard.value && !failure.value &&
+      !current.value && !historyOpen.value && !settingsOpen.value) {
+    await takeClipboard('auto')
+  }
 }
 
 function openHistory(): void {
@@ -335,6 +340,7 @@ onUnmounted(() => {
       <OcrToolbar
         :busy="busy"
         :can-act="canAct"
+        :clipboard-read="status?.clipboardRead === true"
         :wait-shot="waitShot"
         :screenshot-blocked="screenshotBlocked"
         :screenshot-hint="screenNotice"
@@ -426,6 +432,9 @@ onUnmounted(() => {
 
     <SettingsDialog
       v-if="inHost && settingsOpen"
+      :auto-clipboard="autoClipboard"
+      :clipboard-read="status?.clipboardRead === true"
+      @update:auto-clipboard="prefs.updateAutoClipboard"
       :save-history="saveHistory"
       :has-history="historyEntries.length > 0"
       :engine-text="engineText"

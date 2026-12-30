@@ -1,5 +1,7 @@
 /** 「文字识别」全部用户可见文案（单一来源）。 */
 export const APP = {
+  clipboardDenied: '未获得剪贴板读取权限。可选择本地图片，或在插件管理中恢复 clipboard.read。',
+  screenshotDenied: '未获得截图权限。可在插件管理中恢复 screenshot。',
   title: '文字识别',
   offlineChip: '纯本地离线',
   windowSubtitle: '截图 / 图片 / 剪贴板图片本地离线识字，可复制、编辑、重新识别',
@@ -82,6 +84,8 @@ export const APP = {
   settings: {
     title: '设置',
     subtitle: '偏好与本地数据',
+    autoClipboard: '打开时自动识别剪贴板图片',
+    autoClipboardHint: '每次打开只读取一次，有图就识别。自动识别的结果不写入历史。',
     saveHistory: '保存识别历史',
     saveHistoryHint: '默认关闭。开启后识别文本与元信息（语言、引擎、耗时）会明文保存在本机插件数据目录；不会保存图片和原始路径。',
     privacyTitle: '隐私与本地数据',

@@ -114,6 +114,8 @@ export async function fetchStatus(): Promise<StatusResult> {
     return {
       ok: false,
       engine: 'unsupported',
+      clipboardRead: false,
+      screenshotAllowed: false,
       available: false,
       languages: [],
       screenPermission: { supported: false, granted: null },
@@ -122,6 +124,8 @@ export async function fetchStatus(): Promise<StatusResult> {
   }
   const error = result.error && typeof result.error === 'object' ? asFailure(result.error) : undefined
   const status: StatusResult = {
+    clipboardRead: result.clipboardRead === true,
+    screenshotAllowed: result.screenshotAllowed === true,
     ok: true,
     engine: asEngine(result.engine),
     available: result.available === true,

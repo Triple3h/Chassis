@@ -26,6 +26,9 @@ fn main() {
 fn dispatch(ctx: &Context) -> Result<()> {
     let args = ctx.raw_args().clone();
     let op = args.get("op").and_then(Value::as_str).unwrap_or("token");
+    if matches!(op, "token" | "grab") && !ctx.has_capability("clipboard.read") {
+        return ctx.done(error_response(&err("CAPABILITY_DENIED", "未授予剪贴板读取权限")));
+    }
     let outcome = match op {
         "token" => op_token(),
         "grab" => op_grab(ctx, &args),

@@ -1211,7 +1211,8 @@ fn cleanup_session(
 
 fn sweep_temp(dir: &Path, session: &str, now: u128) -> Result<TempCleanupReport, OcrError> {
     // 当前会话心跳先刷新；当前会话文件一律保护
-    let _ = touch_session_for_dir(dir, session, now);
+    let _lock = SessionLock::acquire(dir, session)?;
+    touch_session_for_dir(dir, session, now)?;
     let entries = scan_temp_dir(dir)?;
 
     // 读取其它会话 marker 状态；无法解析的异常清单默认不删任何文件
@@ -1294,7 +1295,6 @@ fn sweep_temp(dir: &Path, session: &str, now: u128) -> Result<TempCleanupReport,
 }
 
 fn touch_session_for_dir(dir: &Path, session: &str, now: u128) -> Result<(), OcrError> {
-    let _lock = SessionLock::acquire(dir, session)?;
     let files = read_manifest(dir, session)
         .map(|manifest| manifest.files)
         .unwrap_or_default();
