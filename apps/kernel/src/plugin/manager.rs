@@ -1673,6 +1673,7 @@ mod tests {
     fn test_manager(root: &Path, builtin_roots: Vec<PathBuf>) -> Arc<PluginManager> {
         let log: LogFn = Arc::new(|_, _| {});
         let exec = Arc::new(ScriptRuntime::new(crate::exec::RuntimeOptions {
+            capabilities_of: Arc::new(|_| Default::default()),
             data_root: root.to_path_buf(),
             resolve_plugin_dir: Arc::new(|_| None),
             data_path_for: Arc::new(|_| std::env::temp_dir()),

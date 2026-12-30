@@ -8,6 +8,7 @@ import { exec, host, screenshot } from '@launcher/api'
 import { accountInitial, accountTone } from '../core/avatar'
 import { decryptBackup, parseBackupText } from '../core/backup'
 import { pickImportFile, readLocalImportFile } from '../core/hostFile'
+import { describeScreenshotStartError } from '../core/screenshot'
 import { parseMigrationUri } from '../core/migration'
 import { isMigrationUri, isOtpAuthUri, parseOtpAuthUri } from '../core/otpauth'
 import { decodeQrFromBlob, decodeQrFromVideo, warmupQr } from '../core/qr'
@@ -59,7 +60,6 @@ let stream: MediaStream | null = null
 let cameraSession = 0
 let cameraLoopTimer = 0
 let scanTimer = 0
-let waitingScreenshotFocus = false
 
 const checkedCount = computed(() => checked.value.size)
 const bannerTone = computed(() => {
@@ -275,26 +275,20 @@ async function hostScreenshot() {
   }
   stage.value = 'idle'
   hint.value = '正在唤起系统截图…'
-  const startedAt = performance.now()
   try {
-    const ok = await screenshot.start()
+    // 新版截图原语在 macOS / Windows 都会等用户完成或取消后才返回；false 仅表示取消
+    const ok = await screenshot.start({ timeoutMs: 180_000 })
     if (!ok) {
       hint.value = '已取消截图'
       return
     }
   } catch (err) {
     stage.value = 'error'
-    hint.value = `无法唤起截图：${err instanceof Error ? err.message : '请检查宿主截图权限'}`
+    hint.value = describeScreenshotStartError(err)
     return
   }
 
-  const elapsedMs = performance.now() - startedAt
-  if (!isMac && elapsedMs < 500) {
-    waitingScreenshotFocus = true
-    hint.value = `系统截图已唤起：框选完成后回到此窗口，按 ${pasteKey} 或点「粘贴剪贴板」即可识别`
-    return
-  }
-
+  // 截图完成时剪贴板已写入新图，不再根据 elapsedMs 进入旧版「等待窗口聚焦再粘贴」分支
   await new Promise((r) => setTimeout(r, 250))
   const blob = await readClipboardImage()
   if (blob) {
@@ -304,16 +298,7 @@ async function hostScreenshot() {
   hint.value = `截图已就绪：按 ${pasteKey} 把截图粘贴进来（或点「粘贴剪贴板」）`
 }
 
-function onWindowFocus() {
-  if (!waitingScreenshotFocus) return
-  waitingScreenshotFocus = false
-  if (stage.value === 'idle') {
-    hint.value = `截图好了吗？直接按 ${pasteKey} 粘贴，或点「粘贴剪贴板」识别`
-  }
-}
-
 async function fromClipboard() {
-  waitingScreenshotFocus = false
   stage.value = 'decoding'
   hint.value = '正在读取剪贴板…'
   const blob = await readClipboardImage()
@@ -351,7 +336,6 @@ function onPaste(e: ClipboardEvent) {
   const image = fileFromDataTransfer(e.clipboardData, true)
   if (image) {
     e.preventDefault()
-    waitingScreenshotFocus = false
     void handleBlob(image)
     return
   }
@@ -664,7 +648,6 @@ function mask(secret?: string) {
 
 onMounted(() => {
   window.addEventListener('paste', onPaste)
-  window.addEventListener('focus', onWindowFocus)
   void warmupQr().catch(() => undefined)
   if (props.seed) {
     manual.value = props.seed
@@ -679,7 +662,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('paste', onPaste)
-  window.removeEventListener('focus', onWindowFocus)
   clearTimeout(scanTimer)
   stopCamera()
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)

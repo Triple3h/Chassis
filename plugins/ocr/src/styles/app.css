@@ -1,0 +1,323 @@
+@import "tailwindcss";
+@import "../../../../packages/ui/styles/theme.css";
+
+/* Tailwind v4 不会自动跨目录扫描，必须显式声明 */
+@source "../";
+@source "../../../../packages/ui";
+
+/* ── 键盘焦点环（design.md §1.4）──────────────────────────────── */
+button:focus-visible,
+textarea:focus-visible,
+[role='switch']:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--launcher-accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+/* ── 工具条 / 提示条 ──────────────────────────────────────────── */
+.ocr-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--launcher-line);
+}
+
+.ocr-language {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ocr-language .launcher-selectbox {
+  width: 240px;
+  max-width: 100%;
+}
+
+.ocr-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 12px 0;
+}
+
+.ocr-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-panel-2);
+  color: var(--launcher-fg);
+  font-size: var(--launcher-text-ui);
+}
+
+.ocr-banner-warn {
+  border-color: color-mix(in srgb, var(--launcher-warn) 32%, var(--launcher-line));
+  background: color-mix(in srgb, var(--launcher-warn) 12%, var(--launcher-panel));
+  color: var(--launcher-fg);
+}
+
+.ocr-banner-danger {
+  border-color: color-mix(in srgb, var(--launcher-danger) 34%, var(--launcher-line));
+  background: var(--launcher-del-bg);
+  color: var(--launcher-del-fg);
+}
+
+/* ── 工作区两栏（窄宽度上下堆叠）──────────────────────────────── */
+.ocr-workspace {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.ocr-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-lg);
+  background: var(--launcher-panel);
+}
+
+.ocr-pane-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--launcher-line);
+}
+
+.ocr-pane-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+}
+
+.ocr-preview-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-sunken);
+}
+
+.ocr-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--launcher-radius-sm);
+}
+
+.ocr-meta-row {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ocr-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 140px;
+  resize: none;
+  padding: 12px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-sunken);
+  color: var(--launcher-fg);
+  font-size: var(--launcher-text-body);
+  line-height: 1.65;
+}
+
+.ocr-editor::placeholder {
+  color: var(--launcher-faint);
+}
+
+.ocr-result-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ocr-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  padding: 12px 16px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-lg);
+  background: var(--launcher-panel);
+}
+
+.ocr-error-detail {
+  max-width: 420px;
+  text-align: center;
+}
+
+/* ── 对话框内部 ───────────────────────────────────────────────── */
+.ocr-dialog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ocr-setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-panel-2);
+}
+
+.ocr-info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-panel-2);
+}
+
+.ocr-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+  line-height: 1.55;
+}
+
+.ocr-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--launcher-line);
+  border-radius: 999px;
+  background: var(--launcher-line);
+  cursor: pointer;
+  transition: background var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.ocr-switch.is-on {
+  background: var(--launcher-accent);
+  border-color: transparent;
+}
+
+.ocr-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--launcher-accent-fg);
+  transition: transform var(--launcher-motion-instant) var(--launcher-ease-move);
+}
+
+.ocr-switch.is-on .ocr-switch-thumb {
+  transform: translateX(16px);
+}
+
+/* ── 历史虚拟列表 ─────────────────────────────────────────────── */
+.ocr-history-list {
+  position: relative;
+  height: 340px;
+  overflow-y: auto;
+  border: 1px solid var(--launcher-line);
+  border-radius: var(--launcher-radius-md);
+  background: var(--launcher-panel-2);
+}
+
+.ocr-history-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--launcher-line);
+}
+
+.ocr-history-row:last-child {
+  border-bottom: 0;
+}
+
+.ocr-history-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ocr-history-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ocr-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 820px) {
+  .ocr-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .ocr-pane {
+    min-height: 220px;
+  }
+
+  .ocr-language .launcher-selectbox {
+    width: 180px;
+  }
+}

@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::contract::{AuditRecord, ErrorShape};
 use crate::util::now_ms;
-use crate::util::text::truncate_for_audit;
+use crate::util::text::{render_audit_value_text, summarize_audit_args, truncate_for_audit};
 
 /// 内存环形缓冲容量（设置页「最近审计」与「导出日志」的会话范围都取它）
 pub const RING_SIZE: usize = 500;
@@ -91,7 +91,12 @@ impl AuditLog {
         }
 
         if let Some(args) = &input.args {
-            let text = truncate_for_audit(args, 200);
+            // 敏感方法只落白名单摘要（长度 / 键名 / 字节数等），其余方法沿用通用打码。
+            let text = match summarize_audit_args(&record.method, args) {
+                Some(summary) if summary.as_object().is_some_and(|map| map.is_empty()) => String::new(),
+                Some(summary) => render_audit_value_text(&summary, 200),
+                None => truncate_for_audit(args, 200),
+            };
             if !text.is_empty() {
                 record.truncated_args = Some(text);
             }
@@ -240,9 +245,15 @@ mod tests {
             .collect();
         assert_eq!(files.len(), 1, "只有非豁免记录落盘");
 
-        // 打码与截断
-        let masked = log.record(AuditInput { args: Some(json!({ "token": "secret-value" })), ..input("third-party", "storage.set", true) });
-        assert!(masked.truncated_args.as_deref().unwrap_or_default().contains("***"));
+        // 存储写入只保留脱敏后的键名与数据大小（敏感键名打码），绝不保留值
+        let masked = log.record(AuditInput {
+            args: Some(json!({ "key": "token", "value": "secret-value" })),
+            ..input("third-party", "storage.set", true)
+        });
+        let args = masked.truncated_args.as_deref().unwrap_or_default();
+        assert!(args.contains("***"), "敏感键名要打码：{args}");
+        assert!(args.contains("bytes"), "应记录值大小：{args}");
+        assert!(!args.contains("secret-value"), "不得记录存储值：{args}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

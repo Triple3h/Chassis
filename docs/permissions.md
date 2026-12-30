@@ -26,7 +26,7 @@
 | 系统设置里的名字 | 谁在用 | 不给会怎样 |
 |---|---|---|
 | **辅助功能** | 壳 `primitives/selection.rs`：唤出时读前台选中的文本 | 唤出不带选区，其余照常（可随时在系统设置里补授权） |
-| **屏幕录制** | 壳 `apps/shell/src/primitives/screenshot.rs` 调 `screencapture`（内核只做能力校验、审计与转发）：`screenshot` 能力（TOTP 扫码的前置） | 截图只有壁纸、扫不出码 |
+| **屏幕录制** | 壳 `apps/shell/src/primitives/screenshot.rs` 调 `screencapture`（内核只做能力校验、审计与转发）：`screenshot` 能力（TOTP 扫码、OCR 插件「截图识字」的前置）；macOS 截图前用 `CGPreflightScreenCaptureAccess` 预检，未授权返回 `PERMISSION_DENIED` 并由 UI 引导 | 截图被明确拒绝（不会静默截出壁纸），扫不出码 / 识别不到桌面文字 |
 | **自动化 / Apple 事件**（弹窗文案：「想控制此 Mac 并访问你的数据」） | `host-manager` 的提权写入：`osascript -e 'do shell script … with administrator privileges'` 把托管区写进 hosts | **只有**「写入托管区」这一个动作失败；读、预览与其它插件都不受影响 |
 | 通知 | `notify` 能力（操作完成提示） | 少提示，不影响功能 |
 | **摄像头**（`NSCameraUsageDescription`） | 插件页内按需扫码（如 TOTP 双重验证器开启摄像头扫描二维码） | 摄像头扫码不可用，截图/图片/手动导入照常 |
@@ -36,6 +36,7 @@
 
 - **打开应用 / 文件 / 网址走的是 `/usr/bin/open`（LaunchServices），不需要任何权限** —— 所以「自动化」那条只在真的动 hosts 时才弹，不是启动就弹。
 - **原生选择 / 保存面板（`dialog.pick` / `dialog.save`）不触发 TCC**：面板由系统画，路径由用户选；保存框只返回路径，写盘仍由插件脚本按自己的权限完成。
+- **OCR**：`ocr` 插件的文字识别本身不新增系统权限——macOS 走系统 Vision Framework，Windows 走系统 WinRT OCR；仅「截图识字」沿用上面的屏幕录制权限。Windows 需要先在「设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项 → 可选功能」安装「光学字符识别」语言能力，缺失时插件会给出提示与降级，不静默失败。
 - TCC 授权是**绑代码签名身份**的：用固定证书签名（默认路径）时重新打包不影响授权；回落 ad-hoc 时每次重新打包都会被系统当成「第一次」重弹一次。
 - 弹窗里只有「拒绝 / 打开系统设置」（没有「允许」）时，说明之前拒绝过或签名已变 —— 去 系统设置 → 隐私与安全性 → 对应分类**删掉旧条目再重新授权**（旧条目对应旧身份，留着也不生效）。
 
@@ -48,6 +49,8 @@
 从网络下载的 `.app` 会带 quarantine 属性（未公证），首次打开需要：**右键 → 打开**，或 `xattr -dr com.apple.quarantine Chassis.app`。
 
 ## 5. Windows 侧对照
+
+OCR 在 macOS 与 Windows 均需获得插件的剪贴板读取权限才能自动识别、手动读取和截图识字；仅授予截图权限不足以读取结果。拒绝后仍可选择本地图片。
 
 - **上面这些授权一个都不需要**：读选中文本走 UI Automation（系统 API，无需授权；只对实现了 TextPattern 的控件有效，其余静默跳过）；hosts 写入走 UAC 授权框（「是否允许此应用对你的设备进行更改？」，与 macOS 的提权框对应）；区域截图唤起系统截图（等同 `Win+Shift+S`）。
 - **摄像头扫码**：壳对本机 `http://127.0.0.1:*` 插件页在 WebView2 中自动放行摄像头与剪贴板权限请求（避免弹出系统权限气泡抢走无边框窗口焦点导致窗口自动隐藏），最终仍受 Windows「设置 → 隐私和安全性 → 相机」开关约束。

@@ -1,0 +1,11 @@
+# Changelog — ocr
+
+本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+
+## [0.1.0] - 2026-12-28
+
+### Added
+
+- 初始版本：本地离线 OCR（macOS Vision Framework / Windows WinRT `Windows.Media.Ocr`），支持截图识字、选择图片识字、剪贴板图片识字
+- 结果可编辑、复制与重新识别；支持语言选择、语言包/权限/引擎缺失的明确引导
+- 历史默认关闭，可选明文保存到本机插件数据目录，并支持清空与临时图片清理

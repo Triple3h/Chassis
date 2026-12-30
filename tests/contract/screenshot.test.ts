@@ -57,6 +57,41 @@ test('截图调用进审计（capability = screenshot）', async () => {
   assertEqual(String(shot?.capability ?? ''), 'screenshot')
 })
 
+
+test('壳结构化结果：取消返回 false，超时/权限拒绝/任务冲突/系统调用失败分别报不同错误码', async () => {
+  const source = await writePlugin('shot-reasons', ['screenshot'])
+  const installed = await h.pluginAction('installDir', { path: source, overwrite: true })
+  assert(installed.ok, `安装应当成功：${JSON.stringify(installed.error ?? {})}`)
+  const { sid, token } = await h.openSession('shot-reasons', 'panel')
+
+  h.shell!.setScreenshotReply({ ok: false, reason: 'cancelled' })
+  const cancelled = await h.bridge(sid, token, 'ctx.screenshot.start')
+  assertEqual(cancelled.ok, true, '用户取消是正常结果而非异常')
+  assertEqual(cancelled.result, false, '取消返回 false')
+
+  const cases: Array<[string, string]> = [
+    ['timeout', 'TIMEOUT'],
+    ['permission', 'PERMISSION_DENIED'],
+    ['busy', 'SCREENSHOT_BUSY'],
+    ['failed', 'SCREENSHOT_FAILED'],
+    ['unsupported', 'SCREENSHOT_FAILED'],
+  ]
+  for (const [reason, expectedCode] of cases) {
+    h.shell!.setScreenshotReply({ ok: false, reason })
+    const result = await h.bridge(sid, token, 'ctx.screenshot.start')
+    assertEqual(result.ok, false, `reason=${reason} 应当返回结构化失败而不是取消`)
+    assertEqual(result.error?.code, expectedCode, `reason=${reason} 错误码`)
+  }
+
+  const rows = (await h.audit(100)).filter(
+    (row) => row.pluginId === 'shot-reasons' && row.method === 'ctx.screenshot.start' && !row.ok,
+  )
+  assert(rows.length >= cases.length, '失败的截图调用也要进审计')
+  assert(rows.some((row) => (row.error as { code?: string } | undefined)?.code === 'SCREENSHOT_BUSY'), '审计应保留具体错误码')
+
+  h.shell!.setScreenshotReply({ ok: true })
+})
+
 const failed = await run('截图原语（壳执行）')
 await h.stop()
 if (failed > 0) process.exit(1)

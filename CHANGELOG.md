@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Added
+
+- **ocr**: 新增「文字识别」出厂插件（macOS Vision / Windows WinRT 本地离线 OCR，支持截图、选择图片与剪贴板图片识字）
+
 ## [0.1.27] - 2026-12-28
 
 ### Changed

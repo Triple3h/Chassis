@@ -1,0 +1,89 @@
+{
+  "name": "ocr",
+  "title": "文字识别",
+  "author": "triple3h",
+  "description": "本地离线 OCR：截图识字、图片识字、剪贴板图片识字（macOS Vision / Windows WinRT OCR）",
+  "version": "0.1.0",
+  "windowSize": {
+    "width": 1080,
+    "height": 720
+  },
+  "private": true,
+  "type": "module",
+  "apiVersion": "2",
+  "icon": "image",
+  "categories": [
+    "tool"
+  ],
+  "platforms": [
+    "macos",
+    "windows"
+  ],
+  "capabilities": [
+    "hostUi",
+    "storage",
+    "screenshot",
+    "clipboard.read",
+    "clipboard.write",
+    "exec.spawn",
+    "dialog.pick"
+  ],
+  "commands": [
+    {
+      "name": "ocr",
+      "title": "文字识别",
+      "subtitle": "截图 / 图片 / 剪贴板图片本地离线识字，可复制、编辑、重新识别",
+      "mode": "view",
+      "searchable": true,
+      "placeholder": "OCR 文字识别：截图识字 / 提取文字 / 图片转文字",
+      "keywords": [
+        "ocr",
+        "文字识别",
+        "截图识字",
+        "提取文字",
+        "图片转文字",
+        "识图",
+        "图片识字",
+        "ocr识别",
+        "文字提取"
+      ],
+      "icon": "image"
+    },
+    {
+      "name": "recognize",
+      "title": "文字识别（脚本）",
+      "mode": "script",
+      "icon": "image"
+    },
+    {
+      "name": "grab-clip",
+      "title": "读取剪贴板图片（脚本）",
+      "mode": "script",
+      "icon": "clipboard"
+    }
+  ],
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "build:scripts": "cargo build --release -p launcher-plugin-ocr && node ../../scripts/build-plugin.mjs ocr --copy-scripts --keep-dist && node scripts/build-macos-engine.mjs",
+    "build": "npm run build:view && npm run build:scripts",
+    "test": "node ../../scripts/run-ts.mjs test/core.test.ts && node ../../scripts/run-ts.mjs test/history.test.ts && node ../../scripts/run-ts.mjs test/screenshot.test.ts && node ../../scripts/run-ts.mjs test/retry.test.ts",
+    "test:scripts": "cargo test -p launcher-plugin-ocr"
+  },
+  "dependencies": {
+    "@launcher/api": "workspace:*",
+    "@launcher/ui": "workspace:*",
+    "vue": "^3.5.42"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.10.2",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11"
+  }
+}

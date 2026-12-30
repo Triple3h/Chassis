@@ -374,6 +374,7 @@ impl Kernel {
             };
 
             let exec = {
+                let weak_for_caps = weak.clone();
                 let weak_for_dir = weak.clone();
                 let weak_for_settings = weak.clone();
                 let weak_for_failure = weak.clone();
@@ -382,6 +383,9 @@ impl Kernel {
                 let storage_for_rpc = storage.clone();
                 let root_for_data = data_root.clone();
                 Arc::new(ScriptRuntime::new(RuntimeOptions {
+                    capabilities_of: Arc::new(move |id| {
+                        weak_for_caps.upgrade().map(|kernel| kernel.plugins.capabilities_of(id)).unwrap_or_default()
+                    }),
                     data_root: data_root.clone(),
                     resolve_plugin_dir: Arc::new(move |plugin_id| {
                         weak_for_dir.upgrade().and_then(|kernel| kernel.plugins.dir_of(plugin_id))
