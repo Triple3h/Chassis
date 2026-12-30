@@ -2,6 +2,21 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.1.28] - 2026-12-30
+
+### Added
+
+- **ocr**: 支持打开自动识别剪贴板并校验宿主授权
+- **app-launcher**: 优化本地启动交互流程并修复提权与扫描缺陷
+- **shell**: 新增 Windows 原生 GPU 折射玻璃表面后端
+- **ui**: 升级启动台物理动效、指针微反馈与菜单交互
+- **ocr**: 新增文字识别出厂插件
+
+### Fixed
+
+- **ocr**: 完善临时图归属与截图失败分类（OCR-09~12）
+- **ocr**: 完成首轮整改并补齐审计与集成测试
+
 ## [Unreleased]
 
 ### Added
