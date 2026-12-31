@@ -776,6 +776,7 @@ dependencies = [
  "launcher-plugin-sdk",
  "objc2-app-kit",
  "objc2-foundation",
+ "pinyin",
  "plist",
  "serde",
  "serde_json",

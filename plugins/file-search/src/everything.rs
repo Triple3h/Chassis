@@ -50,13 +50,14 @@ mod ipc {
     /// `EVERYTHING_IPC_IS_DB_LOADED`
     const IPC_IS_DB_LOADED: usize = 401;
     /// 回复 tag 基址（高位固定，低位放查询序号 —— 用于丢弃迟到回复）
-    const REPLY_TAG_BASE: usize = 0x4348_5000_0000;
+    // QUERYW 的 reply_copydata_message 只有 32 位，回复比对也必须使用相同宽度。
+    const REPLY_TAG_BASE: usize = 0x4350_0000;
     /// 单次查询的等待上限：Everything 在内存里查，正常是毫秒级
     const QUERY_TIMEOUT_MS: u32 = 3000;
     /// 每次向 Everything 要的结果条数（宿主还会再截，多要一点给打分排序留余地）
     const MAX_RESULTS: u32 = 200;
     /// 搜索词长度软上限（超长查询对 Everything 也没意义）
-    pub(super) const MAX_QUERY_CHARS: usize = 200;
+    pub(super) const MAX_QUERY_CHARS: usize = 320;
 
     /// 最近一次回复的落点（WndProc 写、查询线程取）
     fn reply_slot() -> &'static Mutex<Option<Vec<super::RawHit>>> {
@@ -188,7 +189,7 @@ mod ipc {
         let event = ensure_event()?;
 
         let seq = QUERY_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
-        let tag = REPLY_TAG_BASE | (seq & 0xFFFF_FFFF);
+        let tag = REPLY_TAG_BASE | (seq & 0xFFFF);
         EXPECTED_TAG.store(tag, Ordering::SeqCst);
         *reply_slot().lock().unwrap_or_else(|err| err.into_inner()) = None;
         // 把可能已被上一次置位的事件消费掉，免得这次白等
@@ -244,16 +245,26 @@ const REPLY_WNDCLASS: &str = "ChassisFileSearchEverythingIpc";
 pub type RawHit = (String, String);
 
 /// 用 Everything 搜文件名；返回 `None` = 后端不可用（调用方回退自建索引）。
-pub fn search(query: &str, limit: usize) -> Option<Vec<crate::FileHit>> {
+pub fn search(query: &str, limit: usize, kind: crate::SearchKind) -> Option<Vec<crate::FileHit>> {
     let needle = query.trim().to_lowercase();
-    if needle.chars().count() < 2 {
+    if needle.is_empty() {
         return Some(Vec::new());
     }
 
     #[cfg(windows)]
     {
         let hwnd = ipc::probe()?;
-        let raw = ipc::query_raw(hwnd, &needle)?;
+        use crate::SearchKind;
+        let filter = match kind {
+            SearchKind::All => String::new(),
+            SearchKind::File => "file: ".to_string(),
+            SearchKind::Folder => "folder: ".to_string(),
+            SearchKind::Extensions(list) => format!("file: ext:{list} "),
+        };
+        if needle.contains('"') {
+            return Some(Vec::new());
+        }
+        let raw = ipc::query_raw(hwnd, &format!("{filter}\"{needle}\""))?;
         let mut hits: Vec<crate::FileHit> = raw
             .into_iter()
             .map(|(name, folder)| {
@@ -268,7 +279,7 @@ pub fn search(query: &str, limit: usize) -> Option<Vec<crate::FileHit>> {
     }
     #[cfg(not(windows))]
     {
-        let _ = (needle, limit);
+        let _ = (needle, limit, kind);
         None
     }
 }
@@ -400,15 +411,14 @@ mod tests {
     }
 
     #[test]
-    fn short_queries_do_not_touch_ipc() {
-        // <2 字符：不查（与其它后端同一门槛）
-        assert_eq!(search("a", 8).map(|hits| hits.len()), Some(0));
+    fn blank_queries_do_not_touch_ipc() {
+        assert_eq!(search(" ", 8, crate::SearchKind::All).map(|hits| hits.len()), Some(0));
     }
 
     #[cfg(not(windows))]
     #[test]
     fn non_windows_reports_backend_unavailable() {
         // 非 Windows 平台没有 Everything：后端必须如实报"不可用"，而不是空结果
-        assert!(search("report", 8).is_none());
+        assert!(search("report", 8, crate::SearchKind::All).is_none());
     }
 }

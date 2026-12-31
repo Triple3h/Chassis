@@ -23,7 +23,7 @@ fn dispatch(ctx: &Context) -> Result<()> {
     let result = runtime().block_on(scan_applications());
     ctx.progress(0.75, json!({ "step": "save", "apps": result.apps.len() }))?;
 
-    let payload = AppIndex { version: 1, scanned_at: now_ms(), apps: result.apps.clone() };
+    let payload = AppIndex { version: 2, scanned_at: now_ms(), apps: result.apps.clone() };
     match serde_json::to_value(&payload).map_err(|err| launcher_plugin_sdk::SdkError::new("INTERNAL", err.to_string())) {
         Ok(value) => storage.set(INDEX_KEY, value)?,
         Err(err) => return Err(err),

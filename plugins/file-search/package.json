@@ -6,47 +6,67 @@
   "private": true,
   "type": "module",
   "apiVersion": "2",
-  "description": "用 Spotlight 索引搜索本机文件，可打开或在 Finder 中显示",
+  "description": "按名称查找文件与文件夹，支持类型筛选、打开、定位和复制路径",
   "author": "launcher",
   "icon": "file-search",
   "keywords": [
-    "file",
     "文件",
+    "文件夹",
     "搜索",
-    "mdfind",
-    "spotlight"
+    "file",
+    "find",
+    "fs",
+    "folder"
   ],
-  "essential": true,
   "history": false,
   "capabilities": [
     "storage",
-    "shell.open"
+    "shell.open",
+    "exec.spawn",
+    "clipboard.write",
+    "dialog.pick"
   ],
   "commands": [
     {
+      "name": "panel",
+      "title": "文件搜索",
+      "mode": "view",
+      "searchable": true,
+      "icon": "file-search",
+      "placeholder": "输入文件名或文件夹名"
+    },
+    {
       "name": "files",
-      "title": "文件",
+      "title": "检索本地索引",
       "mode": "script",
-      "contributes": true,
-      "keywords": [
-        "file",
-        "文件",
-        "查找",
-        "find"
-      ],
-      "placeholder": "输入文件名",
-      "icon": "file-search"
+      "hidden": true
     },
     {
       "name": "reveal",
-      "title": "在 Finder 中显示",
+      "title": "在文件管理器中显示",
       "mode": "script",
       "hidden": true
     }
   ],
   "scripts": {
-    "build": "node ../../scripts/build-plugin.mjs file-search --copy-scripts",
-    "build:scripts": "cargo build --release -p launcher-plugin-file-search && node ../../scripts/build-plugin.mjs file-search --copy-scripts",
-    "test:scripts": "cargo test -p launcher-plugin-file-search"
+    "build": "npm run build:view && npm run build:scripts",
+    "build:scripts": "cargo build --release -p launcher-plugin-file-search && node ../../scripts/build-plugin.mjs file-search --copy-scripts --keep-dist",
+    "test:scripts": "cargo test -p launcher-plugin-file-search",
+    "dev": "vite",
+    "build:view": "vue-tsc --noEmit -p tsconfig.json && vite build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@launcher/ui": "workspace:*",
+    "@launcher/api": "workspace:*",
+    "vue": "^3.5.42"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vue-tsc": "^3.3.11"
   }
 }

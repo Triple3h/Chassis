@@ -30,6 +30,7 @@ pub trait ViewSessions: Send + Sync {
 }
 
 pub struct SearchDeps {
+    pub is_primary: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     pub registry: Arc<CommandRegistry>,
     pub hub: Arc<SearchResultHub>,
     pub history: Arc<HistoryStore>,
@@ -102,14 +103,12 @@ impl SearchEngine {
     }
 
     async fn run_search(self: &Arc<Self>, query: &str, token: u64) -> SearchResponse {
+        let extended = self.deps.config.get().extended_search;
         self.deps.hub.open(token, query);
 
         // 1) 贡献型：逻辑层子进程（常驻）
         let mut script_tasks = Vec::new();
-        for entry in self.deps.registry.contributors() {
-            if entry.decl.mode == CommandMode::View {
-                continue;
-            }
+        for entry in self.script_sources(extended) {
             let exec = self.deps.exec.clone();
             let hub = self.deps.hub.clone();
             let engine = self.clone();
@@ -146,7 +145,7 @@ impl SearchEngine {
         }
 
         // 2) 贡献型：活跃 view 会话（postMessage 广播）
-        for (sid, plugin_id) in self.deps.sessions.list() {
+        for (sid, plugin_id) in self.active_sessions(extended) {
             let contributes = self
                 .deps
                 .registry
@@ -178,33 +177,51 @@ impl SearchEngine {
     /// 少一个分区或多一个 pending 都会让界面跳变。
     fn compose(&self, token: u64, query: &str) -> SearchResponse {
         let config = self.deps.config.get();
-        let local_commands = self.score_commands(query);
-        let pinned = self.pinned_results(query);
-        let recent = if config.history_in_search { self.recent_results(query) } else { Vec::new() };
+        let extended = config.extended_search;
+        let local_commands = self.score_commands(query, extended);
+        let recent = if extended && config.history_in_search { self.recent_results(query) } else { Vec::new() };
+        let mut seen = HashSet::new();
+        let mut pending: Vec<String> = Vec::new();
+        for entry in self.script_sources(extended) {
+            if seen.insert(entry.plugin_id.clone()) {
+                pending.push(entry.plugin_id.clone());
+            }
+        }
 
         let mut contributed: Vec<RankedResult> = Vec::new();
         for (plugin_id, items) in self.deps.hub.results(token) {
+            if !extended && !seen.contains(&plugin_id) {
+                continue;
+            }
             for item in items {
                 contributed.push(self.rank_plugin_item(&plugin_id, item, query));
             }
         }
 
         let merged = self.dedupe(local_commands.into_iter().chain(contributed).collect());
-        let best: Vec<RankedResult> = self.stable_sort(merged).into_iter().take(MAX_BEST).collect();
+        let mut best = self.stable_sort(merged);
+        let pinned = if extended {
+            self.pinned_results(query)
+        } else {
+            // 只提升实时匹配项，避免旧快照重新带入范围外的结果。
+            let mut pinned = Vec::new();
+            best.retain(|item| {
+                if self.deps.history.is_pinned(&item.item_key) {
+                    let mut hit = item.clone();
+                    hit.pinned = Some(true);
+                    pinned.push(hit);
+                    false
+                } else {
+                    true
+                }
+            });
+            pinned
+        };
+        best.truncate(MAX_BEST);
         self.remember_order(&best);
 
         // pending 与 `run_search` 同款：贡献型脚本命令 + 活跃 view 会话（顺序也一致）
-        let mut seen = HashSet::new();
-        let mut pending: Vec<String> = Vec::new();
-        for entry in self.deps.registry.contributors() {
-            if entry.decl.mode == CommandMode::View {
-                continue;
-            }
-            if seen.insert(entry.plugin_id.clone()) {
-                pending.push(entry.plugin_id.clone());
-            }
-        }
-        for (_, plugin_id) in self.deps.sessions.list() {
+        for (_, plugin_id) in self.active_sessions(extended) {
             let contributes = self
                 .deps
                 .registry
@@ -231,11 +248,28 @@ impl SearchEngine {
         }
     }
 
+    fn active_sessions(&self, extended: bool) -> Vec<(String, String)> {
+        if extended { self.deps.sessions.list() } else { Vec::new() }
+    }
+
+    fn script_sources(&self, extended: bool) -> Vec<Arc<RegisteredCommand>> {
+        self.deps.registry.contributors().into_iter().filter(|entry| {
+            entry.decl.mode != CommandMode::View && (extended || (self.deps.is_primary)(&entry.plugin_id))
+        }).collect()
+    }
+
     /// `searchable` 命令参与搜索（入口型）。
-    fn score_commands(&self, query: &str) -> Vec<RankedResult> {
+    fn score_commands(&self, query: &str, extended: bool) -> Vec<RankedResult> {
         let mut out = Vec::new();
         for entry in self.deps.registry.searchable() {
-            let target = command_target(&entry);
+            if !extended && entry.decl.mode != CommandMode::View {
+                continue;
+            }
+            let mut target = command_target(&entry);
+            if !extended {
+                target.subtitle = None;
+                target.keywords.push(entry.plugin_title.clone());
+            }
             let matched = match_target(query, &target);
             if matched.score < 0.0 {
                 continue;

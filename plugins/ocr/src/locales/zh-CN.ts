@@ -23,6 +23,7 @@ export const APP = {
     cancelWait: '取消等待',
     languageLabel: '识别语言',
     languageAuto: '自动（推荐）',
+    mixed: '智能混合（中英）',
     history: '历史',
     settings: '设置',
   },
@@ -52,6 +53,9 @@ export const APP = {
   },
 
   result: {
+    compare: '对照原文',
+    rawTitle: '主引擎原始识别结果',
+    rawHint: '此处保留主引擎输出的空格与标点，关闭后返回编辑内容。',
     placeholder: '识别结果会显示在这里，可直接编辑后复制。',
     truncated: '识别结果较长，已按协议上限截断显示；当前显示的是完整可复制内容。',
     fallback: '未使用中文 OCR 语言包，本次由 {lang} 引擎识别；中文准确率可能下降。',

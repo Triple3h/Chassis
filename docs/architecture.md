@@ -91,6 +91,8 @@
 
 ## 4. 搜索调度（含与需求 §7.6 的差异）
 
+`config.extendedSearch` 默认为 false（旧配置缺省同样适用）。出厂基础身份和命令声明共同决定允许的动态来源；调度、预热、pending 与延迟补位均按相同范围过滤。精简模式仅从实时命中集合提取固定项，普通历史不参与召回，保留使用频次排序。
+
 时序（一次输入）：
 
 ```
@@ -106,7 +108,7 @@ UI 输入 → debounce 80ms → POST /api/search
   → 返回 { token, groups:{pinned,best,recent}, pending }
 ```
 
-**为什么贡献型搜索需要常驻载体**：`search.onQuery` 是插件页 API，而索引型插件（应用 / 文件搜索）必须在用户还没打开任何插件时就出结果 —— 此时没有 view 会话可广播。所以 `script + contributes` 由内核维护常驻子进程（空闲 5 分钟回收、并发上限 4），避免每次按键冷启动（约 30–50ms）。它不属于「no-view 命令不得长期驻留」的禁止范围：它不是用户触发的命令实例，而是搜索运行时。
+**为什么贡献型搜索需要常驻载体**：`search.onQuery` 是插件页 API，而应用启动器必须在用户还没打开任何插件时就出结果 —— 此时没有 view 会话可广播。所以 `script + contributes` 由内核维护常驻子进程（空闲 5 分钟回收、并发上限 4），避免每次按键冷启动（约 30–50ms）。它不属于「no-view 命令不得长期驻留」的禁止范围：它不是用户触发的命令实例，而是搜索运行时。
 
 打分（`apps/kernel/src/pinyin.rs`；多音字按**读音变体**展开，见 R1 校准）：
 
@@ -231,7 +233,7 @@ active → degraded（脚本连续失败 3 次）
 
 | 插件 | 视图层（`view` 命令） | 逻辑层（`no-view` / `script`） |
 |---|---|---|
-| 内置（file-search / web-open / internal-settings） | esbuild，无框架 | Rust crate（源码在插件目录的 `src/`，产物 `dist/<命令名>`） |
+| 内置（web-open / internal-settings） | esbuild，无框架 | Rust crate（源码在插件目录的 `src/`，产物 `dist/<命令名>`） |
 | Vue 插件（14 个，如 totp / host-manager / text-diff / json-tools） | Vite + Vue + Tailwind，共用工作区包 `@launcher/ui`（`packages/ui`：UI 积木 + 前端工具） | Rust crate（同上）；见 `plugins/README.md` |
 
 开发态从仓库根加载：内核 `--builtin-plugins` 接受**逗号分隔的多个目录**（默认 `plugins/`），

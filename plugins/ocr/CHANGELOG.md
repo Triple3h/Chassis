@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- 改善 Windows 中英文混排识别，减少数字、小数点和 IP 地址被错误拆分的情况。
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

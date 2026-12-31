@@ -11,6 +11,8 @@ export interface RankedResult {
   pinned?: boolean
   fromHistory?: boolean
   stale?: boolean
+  /** 只在当前查询展示，不可固定。 */
+  suggestion?: boolean
 }
 
 /** 搜索行右侧的固定快捷入口（揭示组里的 40px 圆钮） */

@@ -104,11 +104,12 @@ const tempBusy = ref(false)
 let alive = true
 
 const languageOptions = computed(() => [
-  { value: '', label: APP.toolbar.languageAuto },
+  { value: '', label: status.value?.engine === 'winrt' && hasChineseLanguage(status.value.languages)
+    && status.value.languages.some(item => item.canonical === 'en') ? APP.toolbar.mixed : APP.toolbar.languageAuto },
   ...(status.value?.languages ?? []).map((item) => ({ value: item.tag, label: `${item.name}（${item.canonical}）` })),
 ])
 const currentLanguageText = computed(() => {
-  if (!language.value) return APP.toolbar.languageAuto
+  if (!language.value) return languageOptions.value[0]?.label ?? APP.toolbar.languageAuto
   return languageLabel(status.value?.languages.find((item) => item.tag === language.value)?.canonical ?? language.value)
 })
 const canAct = computed(() => inHost && available.value && !busyAny.value && !statusLoading.value)

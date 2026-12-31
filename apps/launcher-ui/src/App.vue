@@ -38,6 +38,7 @@ import {
 import { formatKeys, matchChord } from './lib/keys'
 import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
+import { suggestPlugins } from './lib/suggestions'
 import { cancelWindowHeightAnimation, setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
@@ -509,6 +510,9 @@ const sections = computed(() =>
     query: ui.query.trim(),
     pinned: data.pinnedResults,
     best: data.results,
+    suggestions: data.config?.extendedSearch || data.searchPending || !data.response
+      ? []
+      : suggestPlugins(ui.query, data.plugins, [...data.pinnedResults, ...data.results]),
     recent: data.recentResults,
     plugins: data.pluginResults,
     columns: columns.value,
@@ -741,7 +745,7 @@ function onSearchActivate(): void {
 /**
  * 搜索行圆钮：已固定项直接执行（与网格里点固定项同一条路径）；
  * 没有固定项时的回退插件入口则打开该插件第一个可搜索 view 命令，
- * 搜索型插件（应用启动器 / 文件搜索）把焦点带回搜索框，用其命令占位提示下一步。
+ * 搜索型插件把焦点带回搜索框，用其命令占位提示下一步。
  */
 async function openShortcut(shortcut: ShortcutView): Promise<void> {
   keyboardNav.value = false
@@ -1388,6 +1392,14 @@ async function executeResult(result: RankedResult): Promise<void> {
     ui.showToast('该插件已不可用')
     return
   }
+  if (result.suggestion) {
+    // 文件搜索关闭了命令历史。其余插件通过 hostUi 读取本次输入，避免原文进入历史快照。
+    const args = result.pluginId === 'file-search' ? { text: ui.query } : undefined
+    const res = await api.invoke(`${result.pluginId}:${result.command}`, args)
+    handleResult(res.result)
+    await data.refreshLists()
+    return
+  }
   const item: ResultItem = result.item
   const payload: Parameters<typeof api.exec>[0] = { pluginId: result.pluginId, command: result.command, item }
   if (item.action.type === 'command' && item.action.args !== undefined) payload.args = item.action.args
@@ -1916,6 +1928,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
         :x="ui.actionsAnchor.x"
         :y="ui.actionsAnchor.y"
         :pinned="Boolean(selectedResult.pinned)"
+        :can-pin="!selectedResult.suggestion"
         :from-history="Boolean(selectedResult.fromHistory)"
         :can-reveal="!selectedResult.stale"
         :can-disable="!selectedResult.stale"

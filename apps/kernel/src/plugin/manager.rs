@@ -822,7 +822,7 @@ impl PluginManager {
     /// 所以到点先确认插件仍可用。
     fn prewarm_search_sources(self: &Arc<Self>, id: &str, manifest: &PluginManifest) {
         for decl in &manifest.commands {
-            if decl.contributes != Some(true) || decl.mode == CommandMode::View {
+            if decl.contributes != Some(true) || decl.mode == CommandMode::View || decl.hidden == Some(true) {
                 continue;
             }
             let manager = self.clone();
@@ -830,7 +830,9 @@ impl PluginManager {
             let command = decl.name.clone();
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(800)).await;
-                if !manager.is_active(&plugin_id) {
+                if !manager.is_active(&plugin_id)
+                    || !(manager.is_declared_essential(&plugin_id) || manager.deps.config.get().extended_search)
+                {
                     return;
                 }
                 manager.deps.exec.prewarm(&plugin_id, &command).await;

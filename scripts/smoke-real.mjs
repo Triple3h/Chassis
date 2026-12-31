@@ -27,7 +27,7 @@ if (!fs.existsSync(path.join(repoRoot, 'plugins', 'web-open', 'dist', process.pl
 
 const dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-smoke-'))
 const queries = process.argv.slice(2)
-if (queries.length === 0) queries.push('safari', '百度.com', 'notes')
+if (queries.length === 0) queries.push('文件搜索', '文字识别', 'notes')
 
 // 出厂 bundle = plugins/ 下全部插件；未构建的插件没有 dist/package.json，内核会自行跳过
 const builtinRoots = [path.join(repoRoot, 'plugins')]
@@ -142,13 +142,16 @@ try {
   const denied = await bridge('ctx.commands.invoke', { command: 'app-launcher:local-manage', args: { op: 'scan' } })
   check(denied.error?.code === 'CAPABILITY_DENIED', '公共命令入口不可直接调用内部管理脚本')
   fs.mkdirSync(customDir)
+  const program = path.join(customDir, process.platform === 'win32' ? 'portable.exe' : 'Portable.app')
+  if (process.platform === 'win32') fs.writeFileSync(program, '')
+  else fs.mkdirSync(program)
   const alias = 'chassisportablecheck'
   const entry = {
-    name: '便携应用测试', path: customDir, aliases: [alias], enabled: true,
+    name: '便携应用测试', path: program, aliases: [alias], enabled: true,
     source: '', arguments: [], workingDirectory: '',
   }
   const persist = enabled => bridge('ctx.storage.set', {
-    key: 'local-launch-v1', value: { enabled, roots: [], items: [entry], ignored: [] },
+    key: 'local-launch-v1', value: { enabled, roots: [], items: [entry, { ...entry, name: '目录测试', aliases: ['folderonlyqa'], path: customDir }], ignored: [] },
   })
   const findLocal = async () => {
     const response = await post('/api/search', { query: alias })
@@ -176,8 +179,49 @@ try {
   check(!(await findLocal()), '停用后常驻搜索进程立即移除自定义启动项')
   await persist(true)
   check(await findLocal(), '重新启用后无需重启即可搜索')
+  const scope = await post('/api/search', { query: 'folderonlyqa' })
+  check(scope.groups.best.length === 0 && scope.groups.recent.length === 0 && scope.pending.every(id => id === 'app-launcher'), '主搜索不返回自定义目录和动态建议')
+  if (process.platform === 'win32') fs.unlinkSync(program)
+  else fs.rmdirSync(program)
   fs.rmdirSync(customDir)
   check(!(await findLocal()), '路径失效后不再贡献结果')
+
+  line('\n[独立文件搜索]')
+  const panel = await post('/api/invoke', { id: 'file-search:panel' })
+  const panelUrl = new URL(panel.result.data.url)
+  const root = path.join(dataRoot, 'scope-check')
+  const excluded = path.join(root, 'excluded')
+  fs.mkdirSync(excluded, { recursive: true })
+  fs.mkdirSync(path.join(root, 'scopecheck目录'))
+  fs.writeFileSync(path.join(root, 'scopecheck文档.txt'), 'demo')
+  fs.writeFileSync(path.join(excluded, 'scopecheck隐藏.txt'), 'hidden')
+  const files = await post('/api/bridge', {
+    sid: panelUrl.searchParams.get('sid'), token: panelUrl.searchParams.get('token'),
+    id: 1, method: 'ctx.exec.run', params: {
+      command: 'files', args: { query: 'scopecheck', roots: [root], excluded: [excluded], refresh: true },
+    },
+  })
+  const rows = files.result?.items ?? []
+  check(rows.length === 2 && rows.some(item => item.folder && item.name === 'scopecheck目录') &&
+    rows.some(item => item.size === 4 && item.name === 'scopecheck文档.txt'), '独立页能查到目录和文件，排除项不出现', JSON.stringify(files.error))
+  for (let i = 0; i < 205; i++) fs.writeFileSync(path.join(root, '资料' + i + '.txt'), '')
+  fs.mkdirSync(path.join(root, '资料Z'))
+  const folders = await post('/api/bridge', {
+    sid: panelUrl.searchParams.get('sid'), token: panelUrl.searchParams.get('token'),
+    id: 2, method: 'ctx.exec.run', params: {
+      command: 'files', args: { query: '资', kind: 'folder', roots: [root], refresh: true },
+    },
+  })
+  check(folders.result?.items?.length === 1 && folders.result.items[0].name === '资料Z',
+    '单字搜索先筛选文件夹，前 200 个同名前缀文件不会遮住目录')
+  const clean = await post('/api/search', { query: 'scopecheck' })
+  check(clean.groups.best.length === 0 && !clean.pending.includes('file-search'), '打开文件搜索后，主搜索仍不返回文件')
+  for (const query of ['1+2', 'https://example.com', 'scopecheck文档.txt']) {
+    const response = await post('/api/search', { query })
+    check(response.pending.every(id => id === 'app-launcher') && response.groups.recent.length === 0 &&
+      response.groups.best.every(hit => hit.pluginId === 'app-launcher' || hit.item.id.startsWith('command:')),
+    '精简搜索只允许程序和插件入口：' + query)
+  }
 
   line('\n[搜索]')
   for (const query of queries) {

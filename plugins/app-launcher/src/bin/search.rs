@@ -48,8 +48,16 @@ fn dispatch(ctx: &Context) -> Result<()> {
             .into_iter()
             .filter_map(|hit| {
                 let saved = config.as_ref().and_then(|c| c.items.iter().find(|i| i.enabled && i.path == hit.app.path));
-                if saved.is_some() && !local::valid(&hit.app.path) {
-                    return None;
+                if saved.is_some() {
+                    let path = std::path::Path::new(&hit.app.path);
+                    #[cfg(windows)]
+                    if !launcher_plugin_app_launcher::windows::is_program(path) {
+                        return None;
+                    }
+                    #[cfg(not(windows))]
+                    if !(hit.app.path.to_lowercase().ends_with(".app") && path.is_dir()) {
+                        return None;
+                    }
                 }
                 let mut result = runtime().block_on(to_item(&hit.app, hit.score, &icons, &home));
                 if saved.is_some() {
@@ -94,7 +102,7 @@ fn ensure_index(storage: &Storage, index: &Mutex<Vec<AppEntry>>) -> Vec<AppEntry
 async fn load_or_scan(storage: &Storage) -> Vec<AppEntry> {
     if let Ok(Some(value)) = storage.get(INDEX_KEY) {
         if let Ok(saved) = serde_json::from_value::<AppIndex>(value) {
-            if !saved.apps.is_empty() {
+            if saved.version == 2 && !saved.apps.is_empty() {
                 return saved.apps;
             }
         }
@@ -103,7 +111,7 @@ async fn load_or_scan(storage: &Storage) -> Vec<AppEntry> {
         return Vec::new();
     }
     let result = scan_applications().await;
-    let payload = AppIndex { version: 1, scanned_at: now_ms(), apps: result.apps.clone() };
+    let payload = AppIndex { version: 2, scanned_at: now_ms(), apps: result.apps.clone() };
     if let Ok(value) = serde_json::to_value(&payload) {
         let _ = storage.set(INDEX_KEY, value);
     }

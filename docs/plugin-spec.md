@@ -231,7 +231,7 @@ interface SettingDecl {
 3. 需要在某个平台**完全不出现** ⇒ 用本节的 `platforms` 声明，不要靠"运行时失败"来隐藏；
 4. 出厂插件现状（可作写法参照）：
    - `file-search`：macOS = Spotlight（`mdfind`）；Windows = **复用用户已装的 Everything**（按官方 IPC 协议实现，
-     探不到则回退自建索引，后者带目录变化增量）；
+     探不到则按需索引用户目录和本机固定盘，按层扫描，跳过系统、构建目录及重解析点）。独立 view 接收可选的 `args.text`，通过 exec.run 调用 files。传入 `operation: "volumes"` 只列出固定盘，查询传入 `query` 和可选 `kind`，返回名称、路径、目录标记、大小及修改时间。用户指定目录后仅索引该范围，最大 50 万项、缓存 10 分钟，支持手动重建。没有全局贡献命令；
    - `app-launcher`：macOS = `.app` bundle 扫描；Windows = 开始菜单 / 桌面快捷方式 + 注册表 `App Paths`；
    - `host-manager`：macOS = `osascript` + POSIX ACL；Windows = UAC + `icacls`（免授权写入的等价物）；
    - `screen-recorder`：`platforms: ["macos", "windows"]`，两端后端二选一（编译期决定，见 `src/macos.rs` /
@@ -248,6 +248,8 @@ interface SettingDecl {
    - `ocr`：`platforms: ["macos", "windows"]`，本地离线 OCR 两端后端二选一（编译期决定，见 `src/macos.rs` / `src/windows.rs`）：
      - macOS：随插件编译独立原生 Swift 辅助程序 `dist/ocr-engine`（Vision `VNRecognizeTextRequest` + AppKit `NSPasteboard` + CoreGraphics 屏幕录制预检），不随包携带模型或语言数据；
      - Windows：直接调用 WinRT `Windows.Media.Ocr.OcrEngine`（`windows` crate），按系统已安装的 OCR 语言识别；
+     - Windows 自动模式在中英文引擎均可用时按词框位置融合。保留中文段，优先采用位置相符的英文、数字及结构化文本；缺少辅助语言或辅助识别失败时保留主引擎结果。手动语言只用指定引擎。对小字截图执行有尺寸和像素上限的放大与对比度调整。不得猜补 IP、端口或标识符中缺失的数字，不全局删除数字间空格。
+     - Windows 可选元数据 `recognitionLanguages` 记录实际参与的语言，`rawText` 为主引擎未合并的原始行文本，仅供当前界面对照，序列化超过 64 KiB 时省略。原文不写入历史、日志或剪贴板。保留原有总响应大小上限。
      - 两端共用同一套结果结构（`engine` / `language` / `text` / `lines` / `metadata`）与错误码；语言包缺失、引擎缺失、权限被拒、剪贴板无图均以结构化失败返回并由 UI 引导，不静默失败。
      - 临时图片只写 `dataPath/tmp/ocr-<session>-<millis>-<seq>.png`，并在会话清单 `ocr-session-<session>.json` 中登记归属（锁 + 原子写）；跨进程/线程统一通过 `dataPath/tmp/.ocr-tmp.lock` 的 OS 文件句柄锁（`try_lock` + 等待超时，进程异常退出自动释放）串行化清单更新，不频繁创建/删除锁文件。`Session` 清理只处理清单登记归属文件；`sweep` 保留所有心跳新鲜会话（后台 Worker 心跳 + 可见/聚焦即时续约，租约 15 分钟）及无法解析归属的普通文件（含 `ocr-personal.png`、`ocr-photo.png`、异常/损坏清单关联文件），不凭 `ocr-` 前缀 + `.png` 后缀误删；仅明确的旧版命名 `ocr-<13位毫秒时间戳>-<pid>-<seq>.png` 且超过 24 小时才作为过期残留清理；符号链接 / 目录联接 / 非普通文件不跟进删除并计入失败。
      - 每次打开文字识别页，加载偏好并确认引擎可用且已获 `clipboard.read` 后，默认自动识别一次剪贴板图片。无图时安静保留空态，不监听后续变化，不改写剪贴板，不自动保存本次结果到历史。可在设置关闭。手动读取保留无图提示并遵循历史偏好。偏好读取失败时不自动读取剪贴板。
@@ -772,11 +774,13 @@ const content = await hostUi.getSearchContent()
 
 ### 9.1 入口型 vs 贡献型
 
+主搜索默认只分发给出厂基础插件的非隐藏逻辑层贡献命令，展示未隐藏的可搜索 view 入口。其他贡献源在设置开启 `extendedSearch` 后才预热和分发；活跃视图仅在扩展模式接收搜索。插件独立页可直接调用自己的脚本，不依赖全局贡献。
+
 | | 入口型（`searchable: true`） | 贡献型（`contributes: true`） |
 |---|---|---|
 | 结果里出现什么 | **命令本身**（如"JSON 格式化"） | **插件返回的结果项**（如"打开 /Users/x/a.json"） |
 | 用户输入怎么给插件 | 命中命令后，用 `hostUi.watchSearchContent` / `getSearchContent` 读 | 每次输入触发 `onQuery`（§9.2） |
-| 适用 | 工具类插件（大多数工具类出厂插件均为此类） | 索引类插件（应用启动器、文件搜索、历史搜索） |
+| 适用 | 工具类插件（含独立文件搜索） | 应用启动器，以及扩展搜索中的历史搜索等 |
 | placeholder | 显示在搜索框 | 忽略 |
 
 **入口型插件的输入必须用 `hostUi.getSearchContent()` 取初始值**：v1 底座在 view 会话打开后不显示搜索框
@@ -1023,4 +1027,4 @@ v1 只要求：所有面向用户的字符串集中在 `src/locales/zh-CN.ts`（
 - **索引永远整份发布**：单独发某个插件时必须合并上一版索引（`gen-plugin-registry.mjs --merge-registry`，`plugins-release.yml` 自动做）——
   没打包的插件整条沿用上一版。少了这一步，其余插件对客户端等于「不存在」，静默不再提示更新。
   守卫：`tests/unit/plugin-registry-merge.test.ts`；规则见 [`release-channels.md`](release-channels.md) §5。
-- essential 出厂插件（app-launcher / file-search / internal-settings）**不在索引里**：它们随 App 包发布。
+- essential 出厂插件（app-launcher / internal-settings）**不在索引里**：它们随 App 包发布。

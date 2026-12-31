@@ -80,6 +80,7 @@ export interface BuildSectionsInput {
   query: string
   pinned: RankedResult[]
   best: RankedResult[]
+  suggestions?: RankedResult[]
   recent: RankedResult[]
   /** 已安装插件入口（空输入时用，内核已按最近打开倒序排好） */
   plugins: RankedResult[]
@@ -111,9 +112,10 @@ export function buildSections(input: BuildSectionsInput): GridSection[] {
   }
 
   if (query) {
-    // 有输入：固定命中 → 最佳匹配 → 最近命中（requirements §3.2）
+    // 有输入时，插件区只展示可以处理当前文本的入口。
     push('pinned', '常用', input.pinned)
     push('best', '最佳匹配', input.best)
+    push('plugins', '用插件处理', input.suggestions ?? [])
     push('recent', '最近使用', input.recent)
   } else {
     // 空输入 = 启动台首页：固定项在最上，下面是全部插件（按最近打开倒序，内核已排好）

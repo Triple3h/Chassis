@@ -6,7 +6,7 @@
 //!  - **纯 std + `notify`，平台无关**，单测在 macOS 上就能跑；
 //!  - 内存里一张「小写文件名 → 完整路径」的平表 + 一张「小写路径 → 下标」的反查表
 //!    （增量更新 / 删除要按路径定位），搜索时线性扫（50 万条 ≈ 10–30ms）；
-//!  - 落盘在插件数据目录（`<dataPath>/file-index.txt`，每行 `小写名\t路径`），
+//!  - 落盘在插件数据目录（`<dataPath>/file-index.txt`，每行 `类型\t小写名\t路径`），
 //!    冷启动**先加载上一轮结果**（立刻可搜），后台重建完成后整体替换；
 //!  - **增量**：`notify` 监听索引根（Windows 上即 `ReadDirectoryChangesW`），
 //!    新建 / 删除 / 改名即时生效 —— 覆盖「重建之后、会话之内」的文件变化。
@@ -27,7 +27,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use crate::FileHit;
+use crate::{FileHit, SearchKind};
 
 /// 索引条目上限（内存护栏）：50 万条 ≈ 40–60MB
 pub const MAX_ENTRIES: usize = 500_000;
@@ -36,9 +36,10 @@ pub const INDEX_FILE: &str = "file-index.txt";
 /// 索引「够新」的时长：比它新就不重建（worker 是懒启动 + 5 分钟空闲回收，天然限频）
 pub const FRESH_MS: u64 = 10 * 60 * 1000;
 
-/// 一个被索引的文件：只留「小写文件名」与「完整路径」
+/// 按目录类型筛选时无需为每条候选重新读取文件系统。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    pub folder: bool,
     pub name_lower: String,
     pub path: String,
 }
@@ -110,38 +111,49 @@ impl FileIndex {
         self.entries.is_empty()
     }
 
-    /// 全量扫描（深度优先，符号链接目录一律不深入 —— 防环）。
+    /// 全量扫描（广度优先，符号链接目录一律不深入 —— 防环）。
     pub fn scan(roots: &[PathBuf], limit: usize) -> FileIndex {
+        Self::scan_scope(roots, &[], limit)
+    }
+
+    pub fn scan_scope(roots: &[PathBuf], excluded: &[PathBuf], limit: usize) -> FileIndex {
         let mut entries: Vec<Entry> = Vec::new();
         let mut complete = true;
-        'outer: for root in roots {
-            let mut stack: Vec<PathBuf> = vec![root.clone()];
-            while let Some(current) = stack.pop() {
-                let Ok(read) = std::fs::read_dir(&current) else { continue };
-                for item in read.flatten() {
-                    let name = item.file_name().to_string_lossy().to_string();
-                    let Ok(kind) = item.file_type() else { continue };
-                    if kind.is_symlink() {
+        // 多个范围同时入队，先扫各盘的浅层目录，避免首个盘的深层文件占满索引。
+        let mut pending = std::collections::VecDeque::from(roots.to_vec());
+        'outer: while let Some(current) = pending.pop_front() {
+            if excluded.iter().any(|dir| current.starts_with(dir)) {
+                continue;
+            }
+            let Ok(read) = std::fs::read_dir(&current) else { continue };
+            for item in read.flatten() {
+                let name = item.file_name().to_string_lossy().to_string();
+                let Ok(kind) = item.file_type() else { continue };
+                if kind.is_symlink() || name.contains(['\t', '\n', '\r']) {
+                    continue;
+                }
+                #[cfg(windows)]
+                if kind.is_dir() && item.metadata().map_or(true, |m| std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x400 != 0) {
+                    continue;
+                }
+                if kind.is_dir() {
+                    if should_skip_dir(&name) || excluded.iter().any(|dir| item.path().starts_with(dir)) {
                         continue;
                     }
-                    if kind.is_dir() {
-                        if should_skip_dir(&name) {
-                            continue;
-                        }
-                        stack.push(item.path());
-                        continue;
+                    if !roots.contains(&item.path()) {
+                        pending.push_back(item.path());
                     }
-                    if !kind.is_file() {
-                        continue;
-                    }
-                    entries.push(Entry {
-                        name_lower: name.to_lowercase(),
-                        path: item.path().to_string_lossy().to_string(),
-                    });
-                    if entries.len() >= limit {
-                        complete = false;
-                        break 'outer;
-                    }
+                } else if !kind.is_file() {
+                    continue;
+                }
+                entries.push(Entry {
+                    folder: kind.is_dir(),
+                    name_lower: name.to_lowercase(),
+                    path: item.path().to_string_lossy().to_string(),
+                });
+                if entries.len() >= limit {
+                    complete = false;
+                    break 'outer;
                 }
             }
         }
@@ -158,18 +170,19 @@ impl FileIndex {
         }
     }
 
-    /// 落盘（每行 `小写名\t路径`）。用临时文件 + rename，避免半截文件被下一次冷启动读到。
+    /// 用临时文件 + rename，避免半截文件被下一次冷启动读到。
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let temp = path.with_extension("txt.tmp");
+        let temp = path.with_extension(format!("{}.tmp", std::process::id()));
         {
             let file = std::fs::File::create(&temp)?;
             let mut writer = BufWriter::new(file);
-            let header = format!("# scannedAt={} complete={} count={}\n", self.scanned_at, self.complete, self.entries.len());
+            let header = format!("# v2 scannedAt={} complete={} count={}\n", self.scanned_at, self.complete, self.entries.len());
             writer.write_all(header.as_bytes())?;
             for entry in &self.entries {
+                writer.write_all(if entry.folder { b"d\t" } else { b"f\t" })?;
                 writer.write_all(entry.name_lower.as_bytes())?;
                 writer.write_all(b"\t")?;
                 writer.write_all(entry.path.as_bytes())?;
@@ -198,11 +211,17 @@ impl FileIndex {
                 break;
             }
             let text = line.trim_end_matches(['\n', '\r']);
-            let Some((name_lower, path)) = text.split_once('\t') else { continue };
+            let (tag, text) = text.split_once('\t')?;
+            let folder = match tag {
+                "d" => true,
+                "f" => false,
+                _ => return None,
+            };
+            let (name_lower, path) = text.split_once('\t')?;
             if name_lower.is_empty() || path.is_empty() {
                 continue;
             }
-            entries.push(Entry { name_lower: name_lower.to_string(), path: path.to_string() });
+            entries.push(Entry { folder, name_lower: name_lower.to_string(), path: path.to_string() });
         }
         let mut index = FileIndex { entries, scanned_at: parsed.0, complete: parsed.1, by_path: HashMap::new() };
         index.rebuild_map();
@@ -212,20 +231,25 @@ impl FileIndex {
     /// 文件名搜索：打分与 Spotlight 后端共用 `crate::score_of`，排序规则也一致
     /// （同分时短名字靠前），保证两端结果形态一致。
     pub fn search(&self, query: &str, limit: usize) -> Vec<FileHit> {
+        self.search_kind(query, limit, SearchKind::All)
+    }
+
+    pub fn search_kind(&self, query: &str, limit: usize, kind: SearchKind) -> Vec<FileHit> {
         let needle = query.trim().to_lowercase();
-        if needle.chars().count() < 2 {
+        if needle.is_empty() {
             return Vec::new();
         }
         let mut hits: Vec<FileHit> = Vec::new();
         for entry in &self.entries {
-            if !entry.name_lower.contains(&needle) {
+            if !entry.name_lower.contains(&needle) || !kind.matches(&entry.name_lower, entry.folder) {
                 continue;
             }
             let score = crate::score_of(&entry.name_lower, &needle);
             let name = file_name_of(&entry.path);
             hits.push(FileHit { path: entry.path.clone(), name, score });
-            if hits.len() >= limit * 8 {
-                break;
+            if hits.len() >= limit.saturating_mul(8) {
+                sort_hits(&mut hits);
+                hits.truncate(limit);
             }
         }
         sort_hits(&mut hits);
@@ -235,7 +259,7 @@ impl FileIndex {
 
     // ── 增量（会话内的文件变化）─────────────────────────────────
 
-    /// 新增 / 确认一个文件路径（已存在、不在跳过目录下、不是目录才算）。
+    /// 新增文件或目录。
     /// 返回「索引是否真的变了」。
     pub fn upsert_path(&mut self, path: &str) -> bool {
         let target = Path::new(path);
@@ -249,15 +273,14 @@ impl FileIndex {
         if self.entries.len() >= MAX_ENTRIES {
             return false;
         }
-        if !target.is_file() {
-            return false; // 目录 / 已经删了
-        }
+        let Ok(meta) = target.symlink_metadata() else { return false };
+        if !meta.is_file() && !meta.is_dir() { return false; }
         let name = file_name_of(path);
         if name.is_empty() {
             return false;
         }
         self.by_path.insert(key, self.entries.len() as u32);
-        self.entries.push(Entry { name_lower: name.to_lowercase(), path: path.to_string() });
+        self.entries.push(Entry { folder: meta.is_dir(), name_lower: name.to_lowercase(), path: path.to_string() });
         true
     }
 
@@ -450,9 +473,9 @@ pub fn sort_hits(hits: &mut [FileHit]) {
     });
 }
 
-/// 解析索引文件头：`# scannedAt=<ms> complete=<bool> count=<n>`
+/// 解析索引文件头：`# v2 scannedAt=<ms> complete=<bool> count=<n>`
 fn parse_header(line: &str) -> Option<(i64, bool, usize)> {
-    let rest = line.strip_prefix("# ")?;
+    let rest = line.strip_prefix("# v2 ")?;
     let mut scanned_at = 0i64;
     let mut complete = true;
     let mut count = 0usize;
@@ -525,7 +548,10 @@ mod tests {
         let index = FileIndex::scan(&[dir.clone()], 1000);
         let mut names: Vec<&str> = index.entries.iter().map(|entry| entry.name_lower.as_str()).collect();
         names.sort();
-        assert_eq!(names, vec!["note.md", "report.pdf"], "只收正常文件，系统/依赖目录整体跳过");
+        assert_eq!(names, vec!["docs", "note.md", "report.pdf"], "收录文件和目录，系统/依赖目录整体跳过");
+        let filtered = FileIndex::scan_scope(&[dir.clone()], &[dir.join("docs")], 1000);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered.entries[0].name_lower, "report.pdf");
         assert!(index.complete);
 
         let hits = index.search("report", 8);
@@ -533,6 +559,21 @@ mod tests {
         assert_eq!(hits[0].name, "report.pdf");
         assert_eq!(hits[0].score, 0.85, "前缀命中");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_visits_other_roots_before_deep_subdirectories() {
+        let dir = tmp("multiple-roots");
+        let first = dir.join("first");
+        let second = dir.join("second");
+        std::fs::create_dir_all(first.join("deep")).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::write(first.join("deep/one.txt"), "").unwrap();
+        std::fs::write(second.join("other.txt"), "").unwrap();
+        let index = FileIndex::scan(&[first, second], 2);
+        assert_eq!(index.search("other.txt", 1).len(), 1);
+        assert!(!index.complete);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -552,8 +593,8 @@ mod tests {
         let dir = tmp("persist");
         let target = dir.join("nested").join(INDEX_FILE);
         let mut index = FileIndex { entries: Vec::new(), scanned_at: 12345, complete: false, by_path: HashMap::new() };
-        index.entries.push(Entry { name_lower: "a.txt".to_string(), path: "/x/A.txt".to_string() });
-        index.entries.push(Entry { name_lower: "中文.md".to_string(), path: "C:\\y\\中文.md".to_string() });
+        index.entries.push(Entry { folder: false, name_lower: "a.txt".to_string(), path: "/x/A.txt".to_string() });
+        index.entries.push(Entry { folder: true, name_lower: "中文.md".to_string(), path: "C:\\y\\中文.md".to_string() });
         index.rebuild_map();
         index.save(&target).unwrap();
 
@@ -584,7 +625,7 @@ mod tests {
             ("myreport-notes.md", "/d/deep/myreport-notes.md"),
             ("unrelated.txt", "/d/unrelated.txt"),
         ] {
-            index.entries.push(Entry { name_lower: name.to_string(), path: path.to_string() });
+            index.entries.push(Entry { folder: false, name_lower: name.to_string(), path: path.to_string() });
         }
         index.rebuild_map();
         let hits = index.search("report", 8);
@@ -596,11 +637,30 @@ mod tests {
         assert_eq!(hits[2].name, "annual-report.pdf", "包含第三（同分时短名字靠前）");
         assert_eq!(hits[2].score, 0.65);
         assert_eq!(hits[3].name, "myreport-notes.md");
-        assert!(index.search("r", 8).is_empty(), "单字符不搜（与 Spotlight 后端同门槛）");
+        assert_eq!(index.search("r", 8).len(), 5, "单字符名称也能查找");
 
         // Windows 路径也能取到文件名
         assert_eq!(file_name_of("C:\\Users\\me\\Desktop\\a.txt"), "a.txt");
         assert_eq!(file_name_of("/Users/me/a.txt"), "a.txt");
+    }
+
+    #[test]
+    fn filter_before_limit_even_after_reloading_cache() {
+        let dir = tmp("kind");
+        for i in 0..12 {
+            std::fs::write(dir.join(format!("目{i}")), "x").unwrap();
+        }
+        std::fs::create_dir(dir.join("目标目录.png")).unwrap();
+        std::fs::write(dir.join("目标图片原稿.PNG"), "x").unwrap();
+        let index = FileIndex::scan(&[dir.clone()], 100);
+        let cache = dir.join(INDEX_FILE);
+        index.save(&cache).unwrap();
+        let loaded = FileIndex::load(&cache).unwrap();
+        assert_eq!(loaded.search_kind("目", 1, SearchKind::Folder)[0].name, "目标目录.png");
+        assert_eq!(loaded.search_kind("目", 1, SearchKind::parse("image").unwrap())[0].name, "目标图片原稿.PNG");
+        assert_eq!(loaded.search_kind("目", 20, SearchKind::File).len(), 13);
+        assert!(loaded.search_kind("", 20, SearchKind::All).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -621,8 +681,12 @@ mod tests {
         assert_eq!(index.search("third", 8).len(), 1);
         assert!(!index.upsert_path(&third.to_string_lossy()), "重复 upsert 不算变化");
 
-        // 目录 / 不存在的路径 / 跳过目录下的文件都不进索引
-        assert!(!index.upsert_path(&dir.to_string_lossy()));
+        let folder = dir.join("新目录");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(index.upsert_path(&folder.to_string_lossy()));
+        assert_eq!(index.search_kind("新", 1, SearchKind::Folder)[0].name, "新目录");
+        assert!(index.remove_path(&folder.to_string_lossy()));
+        // 不存在的路径 / 跳过目录下的文件都不进索引
         assert!(!index.upsert_path(&dir.join("ghost.txt").to_string_lossy()));
         std::fs::create_dir_all(dir.join("node_modules")).unwrap();
         let noise = dir.join("node_modules/pkg.js");
@@ -654,7 +718,7 @@ mod tests {
         std::fs::write(&file, "x").unwrap();
         let mut index = FileIndex { entries: Vec::new(), scanned_at: now_ms(), complete: true, by_path: HashMap::new() };
         for position in 0..MAX_ENTRIES {
-            index.entries.push(Entry { name_lower: "x".to_string(), path: format!("/x/{position}") });
+            index.entries.push(Entry { folder: false, name_lower: "x".to_string(), path: format!("/x/{position}") });
         }
         index.rebuild_map();
         assert!(!index.upsert_path(&file.to_string_lossy()), "顶到上限后不再新增");
@@ -670,7 +734,7 @@ mod tests {
         assert!(!store.is_fresh(), "没有索引文件 → 不新鲜");
 
         let mut index = FileIndex { entries: Vec::new(), scanned_at: now_ms(), complete: true, by_path: HashMap::new() };
-        index.entries.push(Entry { name_lower: "alpha.txt".to_string(), path: "/d/Alpha.txt".to_string() });
+        index.entries.push(Entry { folder: false, name_lower: "alpha.txt".to_string(), path: "/d/Alpha.txt".to_string() });
         index.rebuild_map();
         index.save(&dir.join(INDEX_FILE)).unwrap();
         assert!(store.is_fresh());
