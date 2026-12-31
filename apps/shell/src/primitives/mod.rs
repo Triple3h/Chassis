@@ -3,6 +3,7 @@
 
 pub mod clipboard;
 pub mod dialog;
+pub mod geometry;
 pub mod hotkey;
 pub mod interaction;
 pub mod notify;

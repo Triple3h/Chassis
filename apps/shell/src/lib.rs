@@ -246,7 +246,7 @@ pub fn run() {
                     // 与热键 / 托盘同一条规矩：**先报告、等 UI 演完离场，内核再落地**。
                     // 立刻 hide 会让 webview 冻结在「半透明面板」那一帧，下次唤出先闪一下旧画面；
                     // 同时谁真正改了显隐，谁就把结果报给内核。
-                    primitives::window::notify_toggled(window.app_handle(), false, None);
+                    primitives::window::notify_toggled(window.app_handle(), false, None, None);
                     primitives::window::arm_hide_fallback(window.app_handle());
                 }
                 _ => {}

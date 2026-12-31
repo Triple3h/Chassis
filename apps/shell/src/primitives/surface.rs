@@ -43,6 +43,12 @@ pub fn sync_bounds(window: &tauri::WebviewWindow) {
     }
 }
 
+/// 已在 macOS 主线程上时同步更新原生玻璃层（配合单次原子 `setFrame:display:` 零延迟同步）。
+#[cfg(target_os = "macos")]
+pub(crate) fn sync_bounds_on_main(window: &tauri::WebviewWindow) {
+    macos_impl::sync_bounds_on_main(window);
+}
+
 /// 窗口显隐变化通知：Windows 下隐藏时立即暂停 Desktop Duplication 并休眠渲染线程（0 占用）。
 pub fn on_visibility_changed(window: &tauri::WebviewWindow, visible: bool) {
     #[cfg(windows)]
