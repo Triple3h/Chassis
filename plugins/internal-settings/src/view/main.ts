@@ -21,6 +21,7 @@ interface ConfigLike {
   pinnedShortcuts: string[]
   historyLimit: number
   historyInSearch: boolean
+  extendedSearch: boolean
 }
 
 interface CommandLike {
@@ -725,15 +726,24 @@ function renderHistoryPage(): string {
       ${renderPageIntro(navItemOf('history'))}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">搜索历史</h3></div>
+        <div class="section-head"><h3 class="section-title">主搜索范围</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">最近使用参与搜索</div>
-              <div class="hint">输入关键词时优先召回近期使用过的应用、文件与命令</div>
+              <div class="label-title">扩展搜索</div>
+              <div class="hint">默认只搜应用和插件。开启后加入网页、翻译、计算和剪贴板等建议。文件和文件夹请在「文件搜索」中查找。</div>
             </div>
             <div class="row-control">
-              <input id="historyInSearch" type="checkbox" ${c.historyInSearch ? 'checked' : ''} />
+              <input id="extendedSearch" type="checkbox" ${c.extendedSearch ? 'checked' : ''} />
+            </div>
+          </div>
+          <div class="row">
+            <div class="label">
+              <div class="label-title">最近使用参与搜索</div>
+              <div class="hint">仅在扩展搜索中显示最近使用的匹配项</div>
+            </div>
+            <div class="row-control">
+              <input id="historyInSearch" type="checkbox" ${c.extendedSearch && c.historyInSearch ? 'checked' : ''} ${c.extendedSearch ? '' : 'disabled'} />
             </div>
           </div>
           <div class="row">
@@ -1766,6 +1776,7 @@ function bind(): void {
   on('accent', 'change', (el) => void patch({ accent: (el as HTMLInputElement).value }))
 
   // 搜索与历史页
+  on('extendedSearch', 'change', (el) => void patch({ extendedSearch: (el as HTMLInputElement).checked }))
   on('historyInSearch', 'change', (el) => void patch({ historyInSearch: (el as HTMLInputElement).checked }))
   on('historyLimit', 'input', (el) => {
     const input = el as HTMLInputElement

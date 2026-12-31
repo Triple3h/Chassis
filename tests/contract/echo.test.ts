@@ -11,6 +11,15 @@ import { materializeEchoPlugin } from '../helpers/fixtures'
 await materializeEchoPlugin()
 const h = await createHarness({ fixtures: ['echo-plugin'], label: 'contract' })
 
+test('默认不调度扩展搜索源，开启扩展搜索后才接收贡献', async () => {
+  const result = await h.api<{ pending: string[]; groups: { recent: unknown[] } }>('/api/search', {
+    method: 'POST', body: JSON.stringify({ query: 'contract' }),
+  })
+  assert(!result.pending.includes('echo-plugin'))
+  assertEqual(result.groups.recent.length, 0)
+  assert((await h.patchConfig({ extendedSearch: true })).ok)
+})
+
 test('echo-plugin 加载成功且清单命令全部注册', async () => {
   const plugin = await h.plugin('echo-plugin')
   assert(plugin, '插件应当被发现')

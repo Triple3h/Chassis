@@ -476,9 +476,11 @@ impl Kernel {
 
             let search = {
                 let plugins_for_title = plugins.clone();
+                let sources = plugins.clone();
                 let plugins_for_base = plugins.clone();
                 let plugins_for_alive = plugins.clone();
                 Arc::new(SearchEngine::new(SearchDeps {
+                    is_primary: Arc::new(move |id| sources.is_declared_essential(id)),
                     registry: registry.clone(),
                     hub: hub.clone(),
                     history: history.clone(),
@@ -1420,6 +1422,13 @@ impl Kernel {
             .map_err(|err| KernelError::new("INTERNAL", err.to_string()))?;
         if config.history_limit != before.history_limit {
             self.history.set_history_limit(config.history_limit);
+        }
+        if before.extended_search && !config.extended_search {
+            for entry in self.registry.contributors() {
+                if !self.plugins.is_declared_essential(&entry.plugin_id) {
+                    self.exec.release_plugin(&entry.plugin_id).await;
+                }
+            }
         }
         self.bus.emit(names::CONFIG_CHANGED, &json!({ "config": config }));
 

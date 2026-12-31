@@ -17,6 +17,7 @@ const props = defineProps<{
   x: number
   y: number
   pinned: boolean
+  canPin: boolean
   fromHistory: boolean
   canReveal: boolean
   canDisable: boolean
@@ -166,7 +167,7 @@ function onItemClick(item: MenuItem): void {
 
 const primaryItems = computed<MenuItem[]>(() => {
   const list: MenuItem[] = []
-  list.push({
+  if (props.canPin) list.push({
     id: 'pin',
     label: props.pinned ? '取消固定' : '固定',
     icon: props.pinned ? 'pin-off' : 'pin',

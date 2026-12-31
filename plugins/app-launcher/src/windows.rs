@@ -85,6 +85,34 @@ pub fn desktop_dirs() -> Vec<PathBuf> {
     out
 }
 
+/// 仅将指向程序的快捷方式纳入索引，保留原 .lnk 路径以沿用启动参数。
+pub fn is_program(path: &Path) -> bool {
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or_default();
+    if ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("appref-ms") {
+        return path.is_file();
+    }
+    if !ext.eq_ignore_ascii_case("lnk") {
+        return false;
+    }
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    let _apartment = ComApartment::enter();
+    let wide = to_wide(&path.to_string_lossy());
+    let mut target = [0u16; 1024];
+    unsafe {
+        let Ok(link) = CoCreateInstance::<_, IShellLinkW>(&ShellLink, None, CLSCTX_INPROC_SERVER) else { return false };
+        let Ok(file) = link.cast::<IPersistFile>() else { return false };
+        if file.Load(PCWSTR(wide.as_ptr()), STGM_READ).is_err()
+            || link.GetPath(&mut target, std::ptr::null_mut(), 0).is_err() {
+            return false;
+        }
+    }
+    let len = target.iter().position(|unit| *unit == 0).unwrap_or(target.len());
+    let resolved = String::from_utf16_lossy(&target[..len]).to_lowercase();
+    resolved.ends_with(".exe") || resolved.ends_with(".appref-ms")
+}
+
 /// 收集一个目录下的快捷方式（递归，深度上限 3：开始菜单里就是两三层）。
 fn collect_shortcuts(dir: &Path, depth: u32, out: &mut Vec<AppEntry>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -104,7 +132,7 @@ fn collect_shortcuts(dir: &Path, depth: u32, out: &mut Vec<AppEntry>) {
             continue;
         }
         // 卸载器 / 帮助 / 文档之类的入口不该出现在启动台里（与开始菜单的观感一致）
-        if is_noise_shortcut(&lower) {
+        if is_noise_shortcut(&lower) || !is_program(&path) {
             continue;
         }
         let Some(stem) = Path::new(&name).file_stem().map(|value| value.to_string_lossy().to_string()) else { continue };
@@ -143,7 +171,7 @@ fn app_paths_entries() -> Vec<AppEntry> {
             let Ok(key) = root.open_subkey_with_flags(&key_name, KEY_READ) else { continue };
             let Ok(target) = key.get_value::<String, _>("") else { continue };
             let target = target.trim().to_string();
-            if target.is_empty() || !Path::new(&target).exists() {
+            if target.is_empty() || !is_program(Path::new(&target)) {
                 continue;
             }
             let stem = Path::new(&key_name).file_stem().map(|value| value.to_string_lossy().to_string()).unwrap_or(key_name.clone());

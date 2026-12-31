@@ -138,6 +138,25 @@ fn acronym(text: &str) -> String {
         .to_lowercase()
 }
 
+fn phonetic_match(text: &str, query: &str) -> bool {
+    use pinyin::ToPinyin;
+    if text.is_ascii() || !query.is_ascii() || query.len() < 2 {
+        return false;
+    }
+    let mut full = String::new();
+    let mut initials = String::new();
+    for ch in text.chars() {
+        if let Some(py) = ch.to_pinyin() {
+            full.push_str(py.plain());
+            initials.push_str(py.first_letter());
+        } else if ch.is_ascii_alphanumeric() {
+            full.push(ch.to_ascii_lowercase());
+            initials.push(ch.to_ascii_lowercase());
+        }
+    }
+    full.starts_with(query) || initials.starts_with(query)
+}
+
 /// 插件侧粗排（内核还会用自己的匹配公式再打分）。
 pub fn search_apps(apps: &[AppEntry], query: &str, limit: usize) -> Vec<AppHit> {
     let needle = query.trim().to_lowercase();
@@ -168,8 +187,8 @@ pub fn search_apps(apps: &[AppEntry], query: &str, limit: usize) -> Vec<AppHit> 
             if score < 0.0 && acronym(&app.name) == needle {
                 score = 0.55;
             }
-            if score < 0.0 && app.path.to_lowercase().contains(&needle) {
-                score = 0.4;
+            if score < 0.0 && (phonetic_match(&app.name, &needle) || app.aliases.iter().any(|v| phonetic_match(v, &needle))) {
+                score = 0.72;
             }
         }
         if score >= 0.0 {
@@ -278,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn search_ranks_exact_prefix_alias_acronym_and_path() {
+    fn search_ranks_names_aliases_and_initials_without_directory_matches() {
         let apps = vec![
             app("Google Chrome", "/Applications/Google Chrome.app", &["Chrome"]),
             app("WeChat", "/Applications/WeChat.app", &["微信"]),
@@ -316,7 +335,9 @@ mod tests {
         assert_eq!(hits[0].app.name, "Visual Studio Code");
         assert_eq!(hits[0].score, 0.55);
 
-        // 路径兜底
+        assert!(search_apps(&apps, "applications", 10).is_empty());
+        assert_eq!(search_apps(&apps, "wx", 10)[0].app.name, "WeChat");
+        assert_eq!(search_apps(&apps, "weixin", 10)[0].app.name, "WeChat");
         let hits = search_apps(&apps, "visual", 10);
         assert_eq!(hits[0].score, 0.9, "名字前缀优先");
 

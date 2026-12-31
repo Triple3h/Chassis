@@ -36,6 +36,8 @@ windows = { version = "0.61", features = [
   # `WNDCLASSW` / `RegisterClassW` 住在 gated 的 Gdi 特性后面（结构里有 HBRUSH 字段）
   "Win32_Graphics_Gdi",
   "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_WindowsProgramming",
   "Win32_System_DataExchange",
   "Win32_System_LibraryLoader",
   "Win32_System_Threading",

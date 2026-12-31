@@ -181,6 +181,10 @@ test('固定项可持久化，且搜索时置顶', async () => {
   const empty = await search('')
   assert(empty.groups.pinned.length >= 1, '空输入应当显示已固定')
 
+  const compact = await search('后台任务')
+  assertEqual(compact.groups.pinned.length, 0, '精简搜索不能通过固定快照召回后台命令')
+  assertEqual(compact.groups.recent.length, 0, '精简搜索不展示历史内容')
+  assert((await h.patchConfig({ extendedSearch: true })).ok)
   const hit = await search('后台任务')
   assert(hit.groups.pinned.length >= 1, '命中时固定项应当置顶')
 })
@@ -200,6 +204,9 @@ test('固定「非命令结果项」：不置灰，且能按动作快照再次�
     }),
   })
 
+  await h.patchConfig({ extendedSearch: false })
+  assertEqual((await search('示例文件')).groups.pinned.length, 0, '精简搜索过滤已固定的旧内容')
+  await h.patchConfig({ extendedSearch: true })
   const hit = await search('示例文件')
   const pinned = hit.groups.pinned[0]
   assert(pinned, '固定项应当出现在搜索结果里')

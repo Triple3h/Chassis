@@ -122,6 +122,7 @@ export interface Config {
   /** 历史上限 100–2000 */
   historyLimit: number
   historyInSearch: boolean
+  extendedSearch: boolean
   /** 插件启用状态（缺省 = 启用） */
   disabled: string[]
   /** 用户拒绝的高风险能力：pluginId → capability[] */

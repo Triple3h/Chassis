@@ -1,46 +1,158 @@
-//! 命令 `files`（贡献型搜索源）：文件名搜索。
-//!
-//! 后端由平台决定（m5 计划 §B2.6）：macOS = Spotlight（`mdfind`），
-//! Windows = 复用已装 Everything，否则用自建索引。
-
-use launcher_plugin_file_search::{backend, icon_for, parent_of, pretty_path};
+//! 文件搜索页专用的一次性查询，不注册全局搜索源。
+use launcher_plugin_file_search::{icon_for, index, user_home, FileHit, SearchKind};
 use launcher_plugin_sdk::{json, Context, Result, Value};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
-/// v1 的 `LIMIT`：结果条数上限（宿主还会按最佳匹配分区再筛一遍）
-const LIMIT: usize = 8;
+const LIMIT: usize = 200;
 
 fn main() {
     launcher_plugin_sdk::run(dispatch);
 }
 
-fn dispatch(ctx: &Context) -> Result<()> {
-    // 后端是进程内单例（Windows 上需要 dataPath 落索引，所以先建好再进闭包）
-    let backend = backend(ctx);
-    ctx.on_query(move |query, _token| {
-        // handler 跑在 SDK 的 executor 线程里，后端内部按需 block_on / 读内存索引
-        let hits = backend.search_name(query, LIMIT);
-        Ok(hits.into_iter().map(to_result_item).collect())
-    })
+fn directories(value: &Value) -> std::result::Result<Vec<PathBuf>, String> {
+    let mut paths = Vec::new();
+    for value in value.as_array().into_iter().flatten() {
+        let dir = PathBuf::from(value.as_str().unwrap_or_default());
+        if !dir.is_absolute() || !dir.is_dir() {
+            return Err(format!("目录不可用：{}", dir.display()));
+        }
+        let resolved = dir
+            .canonicalize()
+            .map_err(|e| format!("无法解析目录：{e}"))?;
+        if !paths.contains(&resolved) {
+            paths.push(resolved);
+        }
+    }
+    Ok(paths)
 }
 
-fn to_result_item(hit: launcher_plugin_file_search::FileHit) -> Value {
-    let mut item = json!({
-        "id": format!("file:{}", hit.path),
-        "title": hit.name,
-        "subtitle": pretty_path(&parent_of(&hit.path)),
-        "icon": icon_for(&hit.path),
-        "score": hit.score,
-        "action": { "type": "open", "target": hit.path, "targetKind": "path" },
-        "actions": [
-            { "type": "command", "command": "reveal", "args": { "path": hit.path } },
-            { "type": "copy", "text": hit.path },
-        ],
-    });
-    // 二级面板（`plugin-spec` §9.2 的 `detail`，纯文本）：文本类前若干行 / 其余元数据。
-    // 只对**最终展示的这几条**算，且读不到就不带这个字段（preview.rs 有成本与降级说明）。
-    let detail = launcher_plugin_file_search::preview::detail_of(&hit.path);
-    if !detail.is_empty() {
-        item["detail"] = Value::String(detail);
+fn dispatch(ctx: &Context) -> Result<()> {
+    let args = ctx.raw_args();
+    if args["operation"] == "volumes" {
+        #[cfg(windows)]
+        let volumes = launcher_plugin_file_search::fixed_volumes();
+        #[cfg(not(windows))]
+        let volumes = Vec::<PathBuf>::new();
+        return ctx.done(json!({"volumes":volumes}));
     }
-    item
+    let query = args["query"].as_str().unwrap_or_default().trim();
+    let Some(kind) = SearchKind::parse(args["kind"].as_str().unwrap_or("all")) else {
+        return ctx.fail("未知文件类型");
+    };
+    let refresh = args["refresh"].as_bool().unwrap_or(false);
+    let mut roots = match directories(&args["roots"]) {
+        Ok(v) => v,
+        Err(e) => return ctx.fail(e),
+    };
+    let excluded = match directories(&args["excluded"]) {
+        Ok(v) => v,
+        Err(e) => return ctx.fail(e),
+    };
+    if query.is_empty() && !refresh {
+        return ctx.done(json!({"items":[]}));
+    }
+    if roots.is_empty() && excluded.is_empty() && !query.is_empty() {
+        #[cfg(windows)]
+        if let Some(hits) = launcher_plugin_file_search::everything::search(query, LIMIT, kind) {
+            return ctx.done(response(hits, query, kind, "Everything", None));
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use launcher_plugin_file_search::{runtime, search_files};
+            let hits = runtime().block_on(search_files(query, LIMIT, kind));
+            return ctx.done(response(hits, query, kind, "Spotlight", None));
+        }
+    }
+    #[cfg(windows)]
+    if roots.is_empty() && excluded.is_empty() {
+        roots = launcher_plugin_file_search::candidate_roots()
+            .into_iter()
+            .filter_map(|path| path.canonicalize().ok())
+            .collect();
+    }
+    if roots.is_empty() {
+        let Some(home) = user_home() else {
+            return ctx.fail("请先选择搜索目录");
+        };
+        let Ok(dir) = PathBuf::from(home).canonicalize() else {
+            return ctx.fail("用户目录不可用，请选择搜索目录");
+        };
+        roots.push(dir);
+    }
+    // 范围指纹防止切换目录后复用上一次的索引。
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    (&roots, &excluded).hash(&mut hasher);
+    let cache = ctx
+        .data_path()
+        .join(format!("scope-{:x}.txt", hasher.finish()));
+    let cached = (!refresh)
+        .then(|| index::FileIndex::load(&cache))
+        .flatten()
+        .filter(|i| (0..index::FRESH_MS as i64).contains(&(index::now_ms() - i.scanned_at)));
+    let idx = match cached {
+        Some(index) => index,
+        None => {
+            let idx = index::FileIndex::scan_scope(&roots, &excluded, index::MAX_ENTRIES);
+            if let Err(err) = idx.save(&cache) {
+                return ctx.fail(format!("无法保存索引：{err}"));
+            }
+            idx
+        }
+    };
+    let hits = idx.search_kind(query, LIMIT * 2, kind);
+    ctx.done(response(hits, query, kind, "本地索引", Some(&idx)))
+}
+
+fn response(
+    hits: Vec<FileHit>,
+    query: &str,
+    kind: SearchKind,
+    backend: &str,
+    idx: Option<&index::FileIndex>,
+) -> Value {
+    let needle = query.to_lowercase();
+    let mut seen = HashSet::new();
+    let rows: Vec<_> = hits
+        .into_iter()
+        .filter_map(|hit| {
+            let path = Path::new(&hit.path);
+            let name_lower = hit.name.to_lowercase();
+            if !path.is_absolute()
+                || !name_lower.contains(&needle)
+                || !seen.insert(hit.path.clone())
+            {
+                return None;
+            }
+            let meta = path.metadata().ok()?;
+            let folder = meta.is_dir();
+            if !kind.matches(&name_lower, folder) {
+                return None;
+            }
+            let modified = meta
+                .modified()
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_millis() as u64;
+            let icon = if folder {
+                "folder"
+            } else {
+                icon_for(&hit.path)
+            };
+            let display_path = hit.path.as_str();
+            #[cfg(windows)]
+            let display_path = display_path
+                .strip_prefix(r"\\?\")
+                .filter(|local| local.as_bytes().get(1) == Some(&b':'))
+                .unwrap_or(display_path);
+            Some(json!({
+                "name":hit.name, "path":display_path, "folder":folder, "icon":icon,
+                "size":(!folder).then(||meta.len()), "modified":modified
+            }))
+        })
+        .take(LIMIT)
+        .collect();
+    json!({"backend":backend,"items":rows,"indexed":idx.map(|i| i.len()),"limited":idx.is_some_and(|i| !i.complete)})
 }

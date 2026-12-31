@@ -1,6 +1,6 @@
 //! 文件搜索的共享逻辑（v1 `src/core/spotlight.ts` 的 Rust 版 + 跨平台后端）。
 //!
-//! 视图层仍是 Web（本插件没有 view，只有两个逻辑层命令）；这份是逻辑层实现。
+//! 独立面板以一次性脚本查询，实际调度见 src/bin/files.rs。保留原有后端和索引 API。
 //!
 //! **后端契约**（m5 计划 §B2.6：能力按契约定义，后端按平台实现）：
 //!  - `FileBackend::search_name` 对宿主 / UI 完全一致，平台差异全在后端实现里；
@@ -10,9 +10,10 @@
 //!    读目录变化做增量）；
 //!  - 其余平台：空后端（降级，命令不产出贡献）。
 
+#[cfg(target_os = "macos")]
 use std::collections::HashSet;
 #[cfg(windows)]
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -23,6 +24,39 @@ use tokio::process::Command;
 pub mod everything;
 pub mod index;
 pub mod preview;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SearchKind {
+    All,
+    Folder,
+    File,
+    Extensions(&'static str),
+}
+
+impl SearchKind {
+    pub fn parse(kind: &str) -> Option<Self> {
+        Some(match kind {
+            "all" => Self::All,
+            "file" => Self::File,
+            "folder" => Self::Folder,
+            "document" => Self::Extensions("pdf;doc;docx;xls;xlsx;ppt;pptx;txt;md;csv;rtf;odt"),
+            "image" => Self::Extensions("jpg;jpeg;png;bmp;gif;svg;webp;heic;tif;tiff"),
+            "video" => Self::Extensions("mp4;mov;mkv;avi;webm;m4v;wmv"),
+            "archive" => Self::Extensions("zip;rar;7z;gz;tar;bz2;xz"),
+            _ => return None,
+        })
+    }
+
+    pub fn matches(self, name_lower: &str, folder: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Folder => folder,
+            Self::File => !folder,
+            Self::Extensions(list) => !folder && name_lower.rsplit_once('.')
+                .is_some_and(|(_, ext)| list.split(';').any(|allowed| ext == allowed)),
+        }
+    }
+}
 
 // ── 公共：路径处理与打分（两个后端共用，避免漂移）────────────────
 
@@ -222,10 +256,9 @@ pub fn spotlight_roots() -> Vec<String> {
 
 /// 用 Spotlight 的 `mdfind` 查文件名（macOS 自带，无需额外权限）。
 #[cfg(target_os = "macos")]
-pub async fn search_files(query: &str, limit: usize) -> Vec<FileHit> {
+pub async fn search_files(query: &str, limit: usize, kind: SearchKind) -> Vec<FileHit> {
     let trimmed = query.trim();
-    // v1 是 `trimmed.length < 2`（UTF-16 长度）；这里按字符数，中文输入更准确
-    if trimmed.chars().count() < 2 {
+    if trimmed.is_empty() {
         return Vec::new();
     }
 
@@ -249,6 +282,11 @@ pub async fn search_files(query: &str, limit: usize) -> Vec<FileHit> {
         }
         let name = index::file_name_of(path);
         let name_lower = name.to_lowercase();
+        if !name_lower.contains(&lower)
+            || (kind != SearchKind::All && !kind.matches(&name_lower, std::path::Path::new(path).is_dir()))
+        {
+            continue;
+        }
         let score = score_of(&name_lower, &lower);
         hits.push(FileHit { path: path.to_string(), name, score });
         if hits.len() >= limit * 3 {
@@ -268,7 +306,7 @@ pub struct SpotlightBackend;
 #[cfg(target_os = "macos")]
 impl FileBackend for SpotlightBackend {
     fn search_name(&self, query: &str, limit: usize) -> Vec<FileHit> {
-        runtime().block_on(search_files(query, limit))
+        runtime().block_on(search_files(query, limit, SearchKind::All))
     }
     fn kind(&self) -> &'static str {
         "spotlight"
@@ -277,26 +315,28 @@ impl FileBackend for SpotlightBackend {
 
 // ── Windows 后端：Everything（若已装）→ 自建索引（兜底）──────────
 
-/// 索引根：所有**固定盘** + 用户目录（去重）。
-///
-/// 用 A–Z 探测盘符（`<盘符>:\` 存在即可），不引 Win32 调用：
-/// 这样这段逻辑在 macOS 上也能编（单测里恒为空），平台分支只剩"盘符存在性"一个事实。
+#[cfg(windows)]
+pub fn fixed_volumes() -> Vec<PathBuf> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    use windows::Win32::System::WindowsProgramming::DRIVE_FIXED;
+
+    let mask = unsafe { GetLogicalDrives() };
+    (b'A'..=b'Z')
+        .filter(|letter| mask & (1 << (letter - b'A')) != 0)
+        .filter_map(|letter| {
+            let path = format!("{}:\\", letter as char);
+            let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+            // 只列出本机固定盘，避免访问映射的网络盘或可移动设备。
+            let kind = unsafe { GetDriveTypeW(PCWSTR(wide.as_ptr())) };
+            (kind == DRIVE_FIXED).then(|| PathBuf::from(path))
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 pub fn candidate_roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    if let Some(home) = user_home() {
-        if seen.insert(home.clone()) {
-            roots.push(PathBuf::from(home));
-        }
-    }
-    for letter in b'A'..=b'Z' {
-        let root = format!("{}:\\", letter as char);
-        if Path::new(&root).exists() && seen.insert(root.clone()) {
-            roots.push(PathBuf::from(root));
-        }
-    }
-    roots
+    user_home().map(PathBuf::from).into_iter().chain(fixed_volumes()).collect()
 }
 
 /// 查询失败后的冷却时长：Everything 出问题时别让每次搜索都卡满 3s 超时
@@ -337,7 +377,7 @@ impl NativeIndexBackend {
         if now < self.everything_cooldown_until.load(Ordering::Relaxed) {
             return None;
         }
-        match everything::search(query, limit) {
+        match everything::search(query, limit, SearchKind::All) {
             Some(hits) => {
                 self.everything_cooldown_until.store(0, Ordering::Relaxed);
                 self.note_everything_state(1, "已接管文件搜索（复用 Everything 的索引）");
@@ -458,11 +498,8 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn short_queries_do_not_shell_out() {
-        // <2 个字符直接返回空，连 mdfind 都不调用
-        let hits = runtime().block_on(search_files("a", 8));
-        assert!(hits.is_empty());
-        let hits = runtime().block_on(search_files("   ", 8));
+    fn blank_queries_do_not_shell_out() {
+        let hits = runtime().block_on(search_files("   ", 8, SearchKind::All));
         assert!(hits.is_empty());
         assert_eq!(SpotlightBackend.kind(), "spotlight");
         assert!(spotlight_roots().iter().any(|root| root == "/Applications"));

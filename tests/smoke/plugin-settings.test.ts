@@ -25,6 +25,7 @@ interface PluginInfo {
 }
 
 const h = await createHarness({ label: 'plugin-settings' })
+await h.patchConfig({ extendedSearch: true })
 
 // 现造一个声明了三类设置项的插件
 const source = path.join(h.dataRoot, 'sources', 'settings-demo')

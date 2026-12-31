@@ -65,6 +65,8 @@ export const useDataStore = defineStore('data', () => {
 
   /** 输入（debounce 80ms，requirements §7.6） */
   function scheduleSearch(query: string): void {
+    // 从首页进入输入态时，不能把上一次的固定快照和历史当作本轮命中。
+    if (query.trim() && !lastQuery.trim()) response.value = null
     lastQuery = query
     debouncePending.value = true
     if (debounceTimer) window.clearTimeout(debounceTimer)
@@ -76,6 +78,7 @@ export const useDataStore = defineStore('data', () => {
   }
 
   async function runSearch(query: string, attempt = 0): Promise<void> {
+    lastQuery = query
     // 新的一轮开始了：上一轮排着的重试作废（它等的已经不是最新查询）
     if (retryTimer) {
       window.clearTimeout(retryTimer)
@@ -86,7 +89,7 @@ export const useDataStore = defineStore('data', () => {
     searching.value = true
     try {
       const data = await api.search(query)
-      if (seq !== searchSeq) return // 丢弃过期响应
+      if (seq !== searchSeq || query !== lastQuery) return // 丢弃过期响应
       response.value = data
     } catch {
       // 内核未就绪 / 请求被打断时保持旧结果（不闪空白），但**必须重试一次**：
@@ -113,13 +116,20 @@ export const useDataStore = defineStore('data', () => {
     } else if (event === 'config/changed') {
       // 设置页改外观时走这条：payload 直接带新配置，不必再往返一次 /api/bootstrap
       const cfg = (payload as { config?: Config } | null)?.config
-      if (cfg) config.value = cfg
+      if (cfg) {
+        const previous = config.value
+        config.value = cfg
+        if (previous && (previous.extendedSearch !== cfg.extendedSearch || previous.historyInSearch !== cfg.historyInSearch)) {
+          response.value = null
+          void runSearch(lastQuery)
+        }
+      }
     } else if (event === 'history/changed' || event === 'pinned/changed') {
       void refreshLists().catch(() => undefined)
       void runSearch(lastQuery).catch(() => undefined)
     } else if (event === 'search/results') {
       const data = payload as SearchResponse
-      if (data && typeof data.token === 'number' && data.token >= (response.value?.token ?? 0)) {
+      if (data && data.query === lastQuery.trim().toLowerCase() && typeof data.token === 'number' && data.token >= (response.value?.token ?? 0)) {
         response.value = data
       }
     } else if (event === 'update/summary') {

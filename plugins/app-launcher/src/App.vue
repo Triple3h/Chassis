@@ -234,7 +234,7 @@ async function submitEditor() {
   selected.value.clear()
   filter.value = ''
   scrollToIndex(0, 'start')
-  toast.ok('已保存，返回启动台即可搜索')
+  toast.ok('已保存。程序可在主搜索中找到，文件与文件夹可在此打开')
 }
 
 async function addScanRoot(rawPath: string) {
@@ -463,7 +463,7 @@ onUnmounted(() => window.removeEventListener('message', onHostMessage))
     </PageFooter>
 
     <UiDialog v-if="editing" :title="original ? (details.get(original.path)?.valid === false ? '修复启动项' : '编辑启动项') : editorKind === 'folder' ? '添加文件夹' : '添加程序或文件'"
-      subtitle="保存后可在启动台按名称或别名搜索。"
+      subtitle="主搜索只匹配程序。文件与文件夹仍可从本页打开。"
       @close="closeEditor">
       <form id="entry" class="grid gap-3 text-ui" @submit.prevent="run(submitEditor)">
         <label>本地路径

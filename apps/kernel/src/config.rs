@@ -88,6 +88,8 @@ pub struct Config {
     /// 历史上限 100–2000
     pub history_limit: i64,
     pub history_in_search: bool,
+    #[serde(default)]
+    pub extended_search: bool,
     /// 插件启用状态（缺省 = 启用）
     pub disabled: Vec<String>,
     /// 用户拒绝的高风险能力：pluginId → capability[]
@@ -116,6 +118,7 @@ impl Default for Config {
             pinned_shortcuts: DEFAULT_PINNED_SHORTCUTS.iter().map(|id| id.to_string()).collect(),
             history_limit: 500,
             history_in_search: true,
+            extended_search: false,
             disabled: Vec::new(),
             denied: HashMap::new(),
             dev_plugins: HashMap::new(),
@@ -179,6 +182,7 @@ pub fn migrate_config(raw: &Value) -> Config {
     if let Some(value) = raw.get("historyInSearch").and_then(Value::as_bool) {
         config.history_in_search = value;
     }
+    config.extended_search = raw.get("extendedSearch").and_then(Value::as_bool).unwrap_or(false);
     config.disabled = raw
         .get("disabled")
         .and_then(Value::as_array)

@@ -231,7 +231,7 @@ interface SettingDecl {
 3. 需要在某个平台**完全不出现** ⇒ 用本节的 `platforms` 声明，不要靠"运行时失败"来隐藏；
 4. 出厂插件现状（可作写法参照）：
    - `file-search`：macOS = Spotlight（`mdfind`）；Windows = **复用用户已装的 Everything**（按官方 IPC 协议实现，
-     探不到则回退自建索引，后者带目录变化增量）；
+     探不到则按需索引用户目录和本机固定盘，按层扫描，跳过系统、构建目录及重解析点）。独立 view 接收可选的 `args.text`，通过 exec.run 调用 files。传入 `operation: "volumes"` 只列出固定盘，查询传入 `query` 和可选 `kind`，返回名称、路径、目录标记、大小及修改时间。用户指定目录后仅索引该范围，最大 50 万项、缓存 10 分钟，支持手动重建。没有全局贡献命令；
    - `app-launcher`：macOS = `.app` bundle 扫描；Windows = 开始菜单 / 桌面快捷方式 + 注册表 `App Paths`；
    - `host-manager`：macOS = `osascript` + POSIX ACL；Windows = UAC + `icacls`（免授权写入的等价物）；
    - `screen-recorder`：`platforms: ["macos", "windows"]`，两端后端二选一（编译期决定，见 `src/macos.rs` /
@@ -755,11 +755,13 @@ const content = await hostUi.getSearchContent()
 
 ### 9.1 入口型 vs 贡献型
 
+主搜索默认只分发给出厂基础插件的非隐藏逻辑层贡献命令，展示未隐藏的可搜索 view 入口。其他贡献源在设置开启 `extendedSearch` 后才预热和分发；活跃视图仅在扩展模式接收搜索。插件独立页可直接调用自己的脚本，不依赖全局贡献。
+
 | | 入口型（`searchable: true`） | 贡献型（`contributes: true`） |
 |---|---|---|
 | 结果里出现什么 | **命令本身**（如"JSON 格式化"） | **插件返回的结果项**（如"打开 /Users/x/a.json"） |
 | 用户输入怎么给插件 | 命中命令后，用 `hostUi.watchSearchContent` / `getSearchContent` 读 | 每次输入触发 `onQuery`（§9.2） |
-| 适用 | 工具类插件（大多数工具类出厂插件均为此类） | 索引类插件（应用启动器、文件搜索、历史搜索） |
+| 适用 | 工具类插件（含独立文件搜索） | 应用启动器，以及扩展搜索中的历史搜索等 |
 | placeholder | 显示在搜索框 | 忽略 |
 
 **入口型插件的输入必须用 `hostUi.getSearchContent()` 取初始值**：v1 底座在 view 会话打开后不显示搜索框
@@ -1079,4 +1081,4 @@ fn main() {
 - **索引永远整份发布**：单独发某个插件时必须合并上一版索引（`gen-plugin-registry.mjs --merge-registry`，`plugins-release.yml` 自动做）——
   没打包的插件整条沿用上一版。少了这一步，其余插件对客户端等于「不存在」，静默不再提示更新。
   守卫：`tests/unit/plugin-registry-merge.test.ts`；规则见 [`release-channels.md`](release-channels.md) §5。
-- essential 出厂插件（app-launcher / file-search / internal-settings）**不在索引里**：它们随 App 包发布。
+- essential 出厂插件（app-launcher / internal-settings）**不在索引里**：它们随 App 包发布。
