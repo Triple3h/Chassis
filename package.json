@@ -23,6 +23,7 @@
     "version:set": "node scripts/version.mjs set",
     "ship": "node scripts/ship.mjs",
     "changelog": "node scripts/changelog.mjs",
+    "changelog:check": "node scripts/changelog.mjs check",
     "pack:plugins": "node scripts/pack-plugins.mjs",
     "pack:registry": "node scripts/gen-plugin-registry.mjs",
     "npm:publish": "node scripts/publish-npm.mjs",

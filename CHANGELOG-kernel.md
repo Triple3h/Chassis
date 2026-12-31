@@ -2,6 +2,16 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Added
+
+- 插件清单 `windowSize` 新增语义体量档位（`compact` / `standard` / `wide` / `large`）与最小/最大尺寸提示，并兼容旧版固定宽高声明
+
+### Changed
+
+- 窗口几何与可见性桥接统一透传壳层裁决后的宿主档位与插件默认/生效尺寸，移除旧版硬编码高度上限
+
 ## [0.1.17] - 2026-12-17
 
 ### Added

@@ -5,12 +5,13 @@
  *   内核   → CHANGELOG-kernel.md
  *   插件   → plugins/<id>/CHANGELOG.md
  *
- * 条目来自 Conventional Commits（docs/chore/test/ci/build/style 不进）：
- *   feat → Added，fix → Fixed，perf/refactor/revert → Changed，`!` 标 BREAKING。
+ * 写入优先级：`--notes` > 顶部非空 `## [Unreleased]`（转正并清空）> Conventional Commits 兜底
+ * （docs/chore/test/ci/build/style 不进：feat → Added，fix → Fixed，perf/refactor/revert → Changed，`!` 标 BREAKING）。
  *
  * 用法：
  *   node scripts/changelog.mjs write --channel plugin --id json-tools --version 0.4.2
  *   node scripts/changelog.mjs notes --channel kernel [--version 0.1.9] [--github-output notes]
+ *   node scripts/changelog.mjs check [--channel app|kernel|plugin [--id <插件>]]
  *   [--root <dir>]   # 测试用，也可以用 LAUNCHER_REPO_ROOT
  */
 import { execFileSync } from 'node:child_process'
@@ -44,7 +45,15 @@ const channel = options.channel
 const pluginId = options.id
 const root = path.resolve(options.root ?? process.env.LAUNCHER_REPO_ROOT ?? DEFAULT_ROOT)
 
-if (!['write', 'notes'].includes(command)) fail('用法：changelog.mjs <write|notes> --channel <app|kernel|plugin> [--id <插件>] ...')
+if (!['write', 'notes', 'check'].includes(command)) {
+  fail('用法：changelog.mjs <write|notes|check> [--channel <app|kernel|plugin> [--id <插件>]] ...')
+}
+if (command === 'check') {
+  if (channel && !['app', 'kernel', 'plugin'].includes(channel)) fail('--channel 必须是 app / kernel / plugin')
+  if (channel === 'plugin' && !pluginId) fail('--channel plugin 需要 --id <插件 id>')
+  checkChangelogs()
+  process.exit(0)
+}
 if (!['app', 'kernel', 'plugin'].includes(channel)) fail('--channel 必须是 app / kernel / plugin')
 if (channel === 'plugin' && !pluginId) fail('--channel plugin 需要 --id <插件 id>')
 
@@ -63,19 +72,94 @@ function writeChangelog() {
     console.log(`· ${file} 已有 ${version}，跳过`)
     process.exit(0)
   }
+
+  const existingErrors = validateChangelogText(text, file)
+  if (existingErrors.length) fail(existingErrors.join('\n  '))
+
+  const unreleased = parseUnreleased(text)
+  if (!options.notes && unreleased?.body) {
+    const section = `## [${version}] - ${today()}\n\n${unreleased.body}`
+    text = replaceUnreleased(text, unreleased, section)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, text)
+    console.log(`✓ ${file} ← ${version}（来自 [Unreleased]）`)
+    return
+  }
+
   const section = buildSection()
   if (!section) {
-    console.log('· 没有可写入的变更（docs/chore/test/ci/build/style 不计）')
+    console.log('· 没有可写入的变更（[Unreleased] 为空，且 docs/chore/test/ci/build/style 不计）')
     process.exit(0)
   }
-  const first = text.search(/^## \[/m)
-  text =
-    first >= 0
-      ? `${text.slice(0, first)}${section}\n\n${text.slice(first)}`
-      : `${text.replace(/\s*$/, '')}\n\n${section}\n`
+
+  if (!options.notes && unreleased) {
+    text = replaceUnreleased(text, unreleased, section)
+  } else {
+    const first = text.search(/^## \[(?!unreleased\])/im)
+    text =
+      first >= 0
+        ? `${text.slice(0, first)}${section}\n\n${text.slice(first)}`
+        : `${text.replace(/\s*$/, '')}\n\n${section}\n`
+  }
   fs.mkdirSync(path.dirname(full), { recursive: true })
   fs.writeFileSync(full, text)
   console.log(`✓ ${file} ← ${version}`)
+}
+
+/**
+ * 解析 `## [Unreleased]` 段落：返回其在原文中的起止区间，以及清洗后的有效正文。
+ * 纯空白、HTML 注释或不含条目的空 `###` 小节均视为空，方便调用方回落到 commit 收集。
+ */
+function parseUnreleased(text) {
+  const match = /^## \[unreleased\][ \t]*\r?$/im.exec(text)
+  if (!match) return null
+  const start = match.index
+  const afterHeading = start + match[0].length
+  const rest = text.slice(afterHeading)
+  const nextHeading = /\r?\n## \[/.exec(rest)
+  const end = nextHeading ? afterHeading + nextHeading.index + nextHeading[0].indexOf('##') : text.length
+  const rawBody = text.slice(afterHeading, end)
+  return { start, end, body: extractMeaningfulBody(rawBody) }
+}
+
+function replaceUnreleased(text, unreleased, section) {
+  const before = text.slice(0, unreleased.start)
+  const after = text.slice(unreleased.end).replace(/^\s+/, '')
+  return after
+    ? `${before}## [Unreleased]\n\n${section}\n\n${after}`
+    : `${before}## [Unreleased]\n\n${section}\n`
+}
+
+function extractMeaningfulBody(rawBody) {
+  const cleaned = rawBody.replace(/<!--[\s\S]*?-->/g, '')
+  const blocks = []
+  let current = { heading: null, lines: [] }
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    const trimmed = rawLine.trim()
+    if (/^###\s+/.test(trimmed)) {
+      blocks.push(current)
+      current = { heading: trimmed, lines: [] }
+      continue
+    }
+    current.lines.push(rawLine.trimEnd())
+  }
+  blocks.push(current)
+
+  const rendered = []
+  for (const block of blocks) {
+    const lines = trimBlankLines(block.lines)
+    if (!lines.length) continue
+    rendered.push(block.heading ? `${block.heading}\n\n${lines.join('\n')}` : lines.join('\n'))
+  }
+  return rendered.join('\n\n')
+}
+
+function trimBlankLines(lines) {
+  let start = 0
+  let end = lines.length
+  while (start < end && !lines[start].trim()) start += 1
+  while (end > start && !lines[end - 1].trim()) end -= 1
+  return lines.slice(start, end)
 }
 
 function emitNotes() {
@@ -204,6 +288,78 @@ function git(args, { allowFail = false } = {}) {
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function checkChangelogs() {
+  const targets = channel ? [changelogFile()] : collectAllChangelogFiles()
+  const errors = []
+  let checked = 0
+  for (const rel of targets) {
+    const full = path.join(root, rel)
+    if (!fs.existsSync(full)) continue
+    checked += 1
+    errors.push(...validateChangelogText(fs.readFileSync(full, 'utf8'), rel))
+  }
+  if (errors.length) {
+    fail(`CHANGELOG 格式校验失败（${errors.length} 处）：\n  ${errors.join('\n  ')}`)
+  }
+  console.log(`✓ CHANGELOG 格式校验通过（${checked} 个文件）`)
+}
+
+function collectAllChangelogFiles() {
+  const files = ['CHANGELOG.md', 'CHANGELOG-kernel.md']
+  const pluginsDir = path.join(root, 'plugins')
+  if (fs.existsSync(pluginsDir)) {
+    for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory()) continue
+      const rel = path.posix.join('plugins', entry.name, 'CHANGELOG.md')
+      if (fs.existsSync(path.join(root, rel))) files.push(rel)
+    }
+  }
+  return files
+}
+
+function validateChangelogText(text, rel) {
+  const errors = []
+  const lines = text.split(/\r?\n/)
+  const seenVersions = new Set()
+  let seenUnreleased = false
+  let seenVersion = false
+  let inSection = false
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const lineNo = index + 1
+    if (line.startsWith('## [')) {
+      inSection = true
+      if (/^## \[unreleased\][ \t]*$/i.test(line)) {
+        if (seenUnreleased) {
+          errors.push(`${rel}:${lineNo} 存在重复的 ## [Unreleased] 段落`)
+        }
+        if (seenVersion) {
+          errors.push(`${rel}:${lineNo} ## [Unreleased] 必须位于所有已发版本之前`)
+        }
+        seenUnreleased = true
+        continue
+      }
+      const match = /^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}[ \t]*$/.exec(line)
+      if (!match) {
+        errors.push(`${rel}:${lineNo} 版本标题格式不正确，应为 ## [x.y.z] - YYYY-MM-DD（实际：${line}）`)
+        continue
+      }
+      const ver = match[1]
+      if (seenVersions.has(ver)) {
+        errors.push(`${rel}:${lineNo} 存在重复版本段落 ## [${ver}]`)
+      }
+      seenVersions.add(ver)
+      seenVersion = true
+      continue
+    }
+    if (inSection && /^[ \t]+(?:[-*+]|\d+[.)])\s+/.test(line)) {
+      errors.push(`${rel}:${lineNo} 不支持嵌套子列表（更新页仅渲染平级 - 条目），请改为平级条目`)
+    }
+  }
+  return errors
 }
 
 function fail(message) {

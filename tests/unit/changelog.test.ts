@@ -136,4 +136,193 @@ test('write：App 通道收录「新增插件清单」的提交，插件内部�
   assert(!text.includes('升到 0.1.1'), 'chore 不应进 changelog')
 })
 
+test('write：顶部存在非空 Unreleased 时直接转正并清空，不再重复收集 commit', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-unreleased-promote-'))
+  git(root, ['init'])
+  commit(root, 'chore: init', {
+    'plugins/demo/package.json': JSON.stringify({ version: '0.1.0' }),
+    'plugins/demo/CHANGELOG.md': [
+      '# Changelog — demo',
+      '',
+      '## [Unreleased]',
+      '',
+      '### Added',
+      '',
+      '- **demo**: 面向用户的新能力描述',
+      '',
+      '### Fixed',
+      '',
+      '## [0.1.0] - 2026-12-01',
+      '',
+      '### Added',
+      '',
+      '- 初始版本',
+      '',
+    ].join('\n'),
+  })
+  git(root, ['tag', 'plugins/demo/0.1.0'])
+  commit(root, 'feat: 内部开发提交标题', { 'plugins/demo/src/a.ts': 'a' })
+
+  const result = changelog(root, ['write', '--channel', 'plugin', '--id', 'demo', '--version', '0.2.0'])
+  assertEqual(result.status, 0, result.stderr)
+  const text = fs.readFileSync(path.join(root, 'plugins/demo/CHANGELOG.md'), 'utf8')
+  const unreleasedAt = text.indexOf('## [Unreleased]')
+  const nextAt = text.indexOf('## [0.2.0]')
+  const prevAt = text.indexOf('## [0.1.0]')
+  assert(unreleasedAt >= 0 && nextAt > unreleasedAt && prevAt > nextAt, text)
+  assertEqual(text.slice(unreleasedAt, nextAt).trim(), '## [Unreleased]', '转正后 [Unreleased] 应清空')
+  const promoted = text.slice(nextAt, prevAt)
+  assert(promoted.includes('- **demo**: 面向用户的新能力描述'), promoted)
+  assert(!promoted.includes('### Fixed'), '空小节应被裁掉')
+  assert(!promoted.includes('内部开发提交标题'), '转正 [Unreleased] 时不应再重复拼接 commit')
+
+  const notes = changelog(root, ['notes', '--channel', 'plugin', '--id', 'demo', '--version', '0.2.0'])
+  assertEqual(notes.status, 0, notes.stderr)
+  assert(notes.stdout.includes('面向用户的新能力描述'), notes.stdout)
+})
+
+test('write：Unreleased 为空或仅有占位注释时回落到 commit 收集', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-unreleased-empty-'))
+  git(root, ['init'])
+  commit(root, 'chore: init', {
+    'plugins/demo/package.json': JSON.stringify({ version: '0.1.0' }),
+    'plugins/demo/CHANGELOG.md': [
+      '# Changelog — demo',
+      '',
+      '## [Unreleased]',
+      '',
+      '<!-- 占位注释 -->',
+      '',
+      '### Added',
+      '',
+      '## [0.1.0] - 2026-12-01',
+      '',
+      '### Added',
+      '',
+      '- 初始版本',
+      '',
+    ].join('\n'),
+  })
+  git(root, ['tag', 'plugins/demo/0.1.0'])
+  commit(root, 'fix(ui): 回落修复条目', { 'plugins/demo/src/a.ts': 'a' })
+
+  const result = changelog(root, ['write', '--channel', 'plugin', '--id', 'demo', '--version', '0.2.0'])
+  assertEqual(result.status, 0, result.stderr)
+  const text = fs.readFileSync(path.join(root, 'plugins/demo/CHANGELOG.md'), 'utf8')
+  const unreleasedAt = text.indexOf('## [Unreleased]')
+  const nextAt = text.indexOf('## [0.2.0]')
+  const prevAt = text.indexOf('## [0.1.0]')
+  assert(unreleasedAt >= 0 && nextAt > unreleasedAt && prevAt > nextAt, text)
+  assertEqual(text.slice(unreleasedAt, nextAt).trim(), '## [Unreleased]', '空 [Unreleased] 应保持整洁')
+  assert(text.slice(nextAt, prevAt).includes('- **ui**: 回落修复条目'), text)
+})
+
+test('write：显式传入 --notes 时优先写入该说明并保留顶部 Unreleased', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-unreleased-notes-'))
+  git(root, ['init'])
+  commit(root, 'chore: init', {
+    'plugins/demo/package.json': JSON.stringify({ version: '0.1.0' }),
+    'plugins/demo/CHANGELOG.md': [
+      '# Changelog — demo',
+      '',
+      '## [Unreleased]',
+      '',
+      '### Added',
+      '',
+      '- 留待下版的草稿',
+      '',
+      '## [0.1.0] - 2026-12-01',
+      '',
+      '### Added',
+      '',
+      '- 初始版本',
+      '',
+    ].join('\n'),
+  })
+  git(root, ['tag', 'plugins/demo/0.1.0'])
+
+  const result = changelog(root, [
+    'write',
+    '--channel',
+    'plugin',
+    '--id',
+    'demo',
+    '--version',
+    '0.2.0',
+    '--notes',
+    '紧急热修复说明',
+  ])
+  assertEqual(result.status, 0, result.stderr)
+  const text = fs.readFileSync(path.join(root, 'plugins/demo/CHANGELOG.md'), 'utf8')
+  const unreleasedAt = text.indexOf('## [Unreleased]')
+  const nextAt = text.indexOf('## [0.2.0]')
+  const prevAt = text.indexOf('## [0.1.0]')
+  assert(unreleasedAt >= 0 && nextAt > unreleasedAt && prevAt > nextAt, text)
+  assert(text.slice(unreleasedAt, nextAt).includes('- 留待下版的草稿'), '不应冲掉原有 [Unreleased]')
+  assert(text.slice(nextAt, prevAt).includes('- 紧急热修复说明'), text)
+})
+
+test('check：拦截错位 Unreleased、嵌套子列表、重复版本与非法标题', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'changelog-check-'))
+  write(
+    root,
+    'CHANGELOG.md',
+    [
+      '# Changelog',
+      '',
+      '## [0.1.2] - 2026-12-30',
+      '',
+      '### Added',
+      '',
+      '- 正常条目',
+      '  - 嵌套子项',
+      '',
+      '## [Unreleased]',
+      '',
+      '## [0.1.2] - 2026-12-29',
+      '',
+      '## [bad-heading]',
+      '',
+    ].join('\n'),
+  )
+
+  const failed = changelog(root, ['check'])
+  assertEqual(failed.status, 1, '格式违规必须返回非零退出码')
+  assert(failed.stderr.includes('嵌套子列表'), failed.stderr)
+  assert(failed.stderr.includes('位于所有已发版本之前'), failed.stderr)
+  assert(failed.stderr.includes('重复版本段落'), failed.stderr)
+  assert(failed.stderr.includes('版本标题格式不正确'), failed.stderr)
+
+  const writeRejected = changelog(root, ['write', '--channel', 'app', '--version', '0.1.3'])
+  assertEqual(writeRejected.status, 1, 'write 在原文件格式非法时也必须阻断')
+
+  write(
+    root,
+    'CHANGELOG.md',
+    [
+      '# Changelog',
+      '',
+      '## [Unreleased]',
+      '',
+      '### Added',
+      '',
+      '- 面向用户的平级条目',
+      '',
+      '## [0.1.2] - 2026-12-30',
+      '',
+      '### Fixed',
+      '',
+      '- 修复项',
+      '',
+    ].join('\n'),
+  )
+  const ok = changelog(root, ['check'])
+  assertEqual(ok.status, 0, ok.stderr)
+})
+
+test('check：本仓库全部 CHANGELOG 文件通过格式校验', () => {
+  const result = changelog(repoRoot, ['check'])
+  assertEqual(result.status, 0, result.stderr)
+})
+
 run()
