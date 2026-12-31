@@ -464,7 +464,7 @@ interface PinnedItem extends Omit<HistoryItem, 'lastUsed' | 'count'> {
 - 历史上限：默认 500（可配置 100–2000），超出按 `lastUsed` 淘汰
 - **只在 `execute` 成功且 `kind !== 'host'` 时写历史**（命令走 `invoke`；应用/文件/网址这类结果项走 `executeItem` 写快照，key 与搜索侧一致）
 - **清单声明 `history: false` 的插件不写历史**（`PluginManager.excludesHistory`），启动装配期还会把已有条目摘掉（`dropHistoryBy`）：
-    设置、插件管理、应用启动和文件搜索可通过清单关闭历史，避免频繁使用时占满「最近使用」。
+  设置、插件管理、应用启动和文件搜索可通过清单关闭历史，避免频繁使用时占满「最近使用」。
   只影响最近使用 —— 搜索结果、**固定项**（用户的显式动作）与首页的「已安装插件」入口（按注册表算，历史只用来定顺序）都不受影响
 - 置灰判定：`command` 是命令名（`COMMAND_NAME_RE`）时校验命令是否还在；是结果项 id 时只校验插件是否可用
 - 排序公式（内核侧）：`score = 0.55 * match + 0.30 * recency + 0.15 * frequency`
