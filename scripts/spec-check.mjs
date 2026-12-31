@@ -155,6 +155,35 @@ function checkManifest(pluginDir, report) {
     }
   }
   if (typeof pkg.description === 'string' && pkg.description.length > 200) bad('description 不得超过 200 字符')
+  if (pkg.windowSize !== undefined) {
+    const classes = ['compact', 'standard', 'wide', 'large']
+    const ws = pkg.windowSize
+    if (typeof ws === 'string') {
+      if (!classes.includes(ws)) bad(`windowSize 档位不合法：${ws}`)
+    } else if (ws && typeof ws === 'object' && !Array.isArray(ws)) {
+      if (ws.preset !== undefined && !classes.includes(ws.preset)) bad(`windowSize.preset 不合法：${String(ws.preset)}`)
+      const hasW = ws.width !== undefined
+      const hasH = ws.height !== undefined
+      if (hasW !== hasH) bad('windowSize.width 与 windowSize.height 必须成对声明')
+      for (const [k, min, max] of [
+        ['width', 480, 2000],
+        ['minWidth', 480, 2000],
+        ['maxWidth', 480, 2000],
+        ['height', 240, 1400],
+        ['minHeight', 240, 1400],
+        ['maxHeight', 240, 1400],
+      ]) {
+        if (ws[k] !== undefined && (typeof ws[k] !== 'number' || !Number.isFinite(ws[k]) || ws[k] < min || ws[k] > max)) {
+          bad(`windowSize.${k} 必须是 ${min}–${max} 的数字`)
+        }
+      }
+      if (ws.preset === undefined && ws.width === undefined && ws.minWidth === undefined && ws.minHeight === undefined) {
+        bad('windowSize 对象至少须声明 preset、width/height 或 minWidth/minHeight 之一')
+      }
+    } else {
+      bad('windowSize 必须是语义档位（compact | standard | wide | large）或 Size Hint 对象')
+    }
+  }
 
   const commands = pkg.commands
   if (!Array.isArray(commands) || commands.length === 0) bad('commands 必须是非空数组')

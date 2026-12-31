@@ -173,6 +173,63 @@ test('独立窗口关闭：壳通知 detachedClosed ⇒ 会话结束并广播 se
   sub.stop()
 })
 
+test('/api/window/setBounds：支持 gravity=center + sizeHint + overrideSize 原子居中转发', async () => {
+  shell.calls.length = 0
+  const res = await h.api<{
+    ok: boolean
+    defaultSize?: { width: number; height: number }
+    effectiveSize?: { width: number; height: number }
+  }>('/api/window/setBounds', {
+    method: 'POST',
+    body: JSON.stringify({
+      gravity: 'center',
+      sizeHint: { preset: 'wide', minWidth: 740, minHeight: 480 },
+      overrideSize: { width: 1120, height: 740 },
+    }),
+  })
+  assertEqual(res.ok, true)
+  const call = shell.calls.find((item) => item.method === 'window.setBounds')
+  assert(call !== undefined, '壳必须收到 window.setBounds')
+  assertEqual(call?.params.gravity, 'center', '重力方向透传为 center')
+  assertEqual((call?.params.sizeHint as { preset?: string })?.preset, 'wide', 'sizeHint 透传给壳求解')
+  assertEqual((call?.params.overrideSize as { width?: number })?.width, 1120, 'overrideSize 透传给壳受当前 Work Area 约束')
+  assertEqual(res.effectiveSize?.width, 1120, '回传壳求解后的生效尺寸')
+})
+
+test('/api/window/setHeight：透传 detent 与 reposition 并回传当前屏宿主几何', async () => {
+  shell.calls.length = 0
+  const res = await h.api<{
+    ok: boolean
+    height?: number
+    width?: number
+    host?: { width: number; expandedHeight: number }
+  }>('/api/window/setHeight', {
+    method: 'POST',
+    body: JSON.stringify({ height: 680, detent: 'expanded', reposition: true }),
+  })
+  assertEqual(res.ok, true)
+  const call = shell.calls.find((item) => item.method === 'window.setHeight')
+  assert(call !== undefined, '壳必须收到 window.setHeight')
+  assertEqual(call?.params.height, 680, '不再写死 640 上限，交由壳按当前屏 Work Area 裁决')
+  assertEqual(call?.params.detent, 'expanded', 'detent 透传')
+  assertEqual(call?.params.reposition, true, 'reposition 透传')
+  assertEqual(res.host?.width, 726, '回传当前屏求解的宿主宽度')
+})
+
+test('window/toggled 携带 host 几何时广播进 shell/visibility', async () => {
+  const events: Array<Record<string, unknown>> = []
+  const sub = h.subscribe((event) => {
+    if (event.event === 'shell/visibility') events.push(event.data as Record<string, unknown>)
+  })
+  await sub.ready
+  shell.notify('window/toggled', {
+    visible: true,
+    host: { width: 860, collapsedHeight: 96, expandedHeight: 680, minExpandedHeight: 220 },
+  })
+  await h.waitFor(() => events.some((item) => (item.host as { width?: number } | undefined)?.width === 860), 3000)
+  sub.stop()
+})
+
 const failed = await run('插件页窗口与独立窗口')
 await h.stop()
 if (failed > 0) process.exit(1)

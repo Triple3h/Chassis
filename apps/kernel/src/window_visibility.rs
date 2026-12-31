@@ -8,13 +8,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio::sync::{Mutex, Notify};
 
 use crate::error::Result;
 use crate::events::{names, EventBus};
 use crate::exec::BoxFuture;
-use crate::services::primitives::Primitives;
+use crate::services::primitives::{Primitives, ShowOutcome};
 
 /// 隐藏的**兜底**时长（ms）：等不到 UI 的回执也只能落地。
 ///
@@ -34,13 +34,13 @@ pub const SHOW_ANIMATION_MS: u64 = 80;
 /// 显隐只用到壳原语的三个方法（v1 用 `Pick<Primitives, …>` 达到同样效果；
 /// 独立成窄接口是为了让状态机能拿假实现直接测）。
 pub trait VisibilityPrimitives: Send + Sync {
-    fn show_window_now(&self, focus: bool) -> BoxFuture<Result<Option<String>>>;
+    fn show_window_now(&self, focus: bool) -> BoxFuture<Result<ShowOutcome>>;
     fn hide_window_now(&self) -> BoxFuture<Result<()>>;
     fn is_visible_now(&self) -> BoxFuture<Option<bool>>;
 }
 
 impl VisibilityPrimitives for Arc<Primitives> {
-    fn show_window_now(&self, focus: bool) -> BoxFuture<Result<Option<String>>> {
+    fn show_window_now(&self, focus: bool) -> BoxFuture<Result<ShowOutcome>> {
         let primitives = self.clone();
         Box::pin(async move { primitives.show_window(focus).await })
     }
@@ -77,25 +77,30 @@ impl WindowVisibility {
         Arc::new(Self { primitives, bus, show_token: AtomicU64::new(0), hide_token: AtomicU64::new(0), pending: Mutex::new(None) })
     }
 
-    /// 显示窗口：先落地，再等窗口真的能画了才广播。
+    /// 显示窗口：先落地，再等窗口真的能画了才广播（携带壳返回的当前屏宿主几何）。
     /// 广播一定会发（即使敲壳失败）—— UI 更不能停在「隐藏态」（那正好是一块透明窗口）。
     ///
     /// 返回值透传壳读到的**前台选中文本**：那是「显示之前」那一瞬的事实，只有壳抓得住。
     pub async fn show(&self, focus: bool) -> Result<Option<String>> {
         self.cancel_pending_hide().await;
         let outcome = self.primitives.show_window_now(focus).await;
-        self.emit_visible().await;
-        outcome
+        let host = outcome.as_ref().ok().and_then(|item| item.host.clone());
+        self.emit_visible_with_host(host).await;
+        outcome.map(|item| item.selection)
     }
 
     /// 「显示」这条广播要晚一点发：延迟期间又来了隐藏 / 新的显示，这一次就作废。
-    pub async fn emit_visible(&self) {
+    pub async fn emit_visible_with_host(&self, host: Option<Value>) {
         let token = self.show_token.fetch_add(1, Ordering::SeqCst) + 1;
         tokio::time::sleep(Duration::from_millis(SHOW_ANIMATION_MS)).await;
         if token != self.show_token.load(Ordering::SeqCst) {
             return;
         }
-        self.bus.emit(names::SHELL_VISIBILITY, &json!({ "visible": true }));
+        let mut payload = json!({ "visible": true });
+        if let Some(host_metrics) = host {
+            payload["host"] = host_metrics;
+        }
+        self.bus.emit(names::SHELL_VISIBILITY, &payload);
     }
 
     /// 隐藏窗口：先广播（UI 演离场动画），**等 UI 回执「最后一帧画出来了」才真正落地**。
@@ -201,10 +206,10 @@ mod tests {
     }
 
     impl VisibilityPrimitives for FakePrimitives {
-        fn show_window_now(&self, focus: bool) -> BoxFuture<Result<Option<String>>> {
+        fn show_window_now(&self, focus: bool) -> BoxFuture<Result<ShowOutcome>> {
             self.calls.lock().unwrap().push(format!("show:{focus}"));
             let selection = self.selection.lock().unwrap().clone();
-            Box::pin(async move { Ok(selection) })
+            Box::pin(async move { Ok(ShowOutcome { selection, host: None }) })
         }
 
         fn hide_window_now(&self) -> BoxFuture<Result<()>> {

@@ -289,5 +289,41 @@ test('keepAlive 只接受布尔值且只能声明在 view 命令上', () => {
   }
 })
 
+test('windowSize：支持语义档位、带下限 Size Hint 与兼容 { width, height }，非法值一律拒绝', () => {
+  for (const preset of ['compact', 'standard', 'wide', 'large'] as const) {
+    const res = validateManifest({ ...VALID, windowSize: preset })
+    assert(res.ok, `${preset} 语义档位应当通过`)
+    assertEqual(res.manifest.windowSize, preset)
+  }
+
+  const hint = validateManifest({
+    ...VALID,
+    windowSize: { preset: 'large', minWidth: 760, minHeight: 500, maxWidth: 1400 },
+  })
+  assert(hint.ok, '带下限/上限的 Size Hint 应当通过')
+
+  const minOnly = validateManifest({ ...VALID, windowSize: { minWidth: 800, minHeight: 520 } })
+  assert(minOnly.ok, '仅声明 minWidth/minHeight 的 Size Hint 应当通过')
+
+  const legacy = validateManifest({ ...VALID, windowSize: { width: 1024, height: 700 } })
+  assert(legacy.ok, '旧版 { width, height } 声明应当兼容通过')
+
+  for (const bad of [
+    'xl',
+    {},
+    { width: 900 },
+    { preset: 'huge' },
+    { width: 900, height: 600, minWidth: 1000 },
+    { minWidth: 1100, maxWidth: 900 },
+    { width: 300, height: 600 },
+    { width: 900, height: 100 },
+    1200,
+  ]) {
+    const res = validateManifest({ ...VALID, windowSize: bad })
+    assert(!res.ok, `非法 windowSize 应当拒绝：${JSON.stringify(bad)}`)
+    assertEqual(res.code, 'MANIFEST_INVALID')
+  }
+})
+
 const failed = await run('插件清单校验')
 if (failed > 0) process.exit(1)

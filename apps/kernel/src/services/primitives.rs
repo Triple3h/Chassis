@@ -52,6 +52,13 @@ pub struct AppUsage {
     pub cpu_ms: i64,
 }
 
+/// `window.show` 的结果：前台选中文本 + 当前鼠标所在屏的宿主几何摘要（老壳 / 无壳时为 None）。
+#[derive(Debug, Clone, Default)]
+pub struct ShowOutcome {
+    pub selection: Option<String>,
+    pub host: Option<Value>,
+}
+
 /// 壳报回的**完整**窗口几何（位置 = 屏幕物理像素、尺寸 = 逻辑像素）；
 /// 只认「四个数字都在」的形状 —— 缺一个就当问不到。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -290,11 +297,12 @@ impl Primitives {
 
     // ── 宿主内部（UI / 内核自己调用，不审计插件）────────────────
 
-    /// 显示窗口，返回壳在**上屏之前**读到的前台选中文本（读不到就是 None）。
-    pub async fn show_window(&self, focus: bool) -> Result<Option<String>> {
+    /// 显示窗口，返回壳在**上屏之前**读到的前台选中文本与当前屏宿主几何摘要。
+    pub async fn show_window(&self, focus: bool) -> Result<ShowOutcome> {
         let res = self.link.request("window.show", Some(json!({ "focus": focus }))).await?;
         let selection = res.get("selection").and_then(Value::as_str).unwrap_or_default();
-        Ok((!selection.is_empty()).then(|| selection.to_string()))
+        let host = res.get("host").filter(|v| v.is_object()).cloned();
+        Ok(ShowOutcome { selection: (!selection.is_empty()).then(|| selection.to_string()), host })
     }
 
     pub async fn hide_window(&self) -> Result<()> {
@@ -325,9 +333,16 @@ impl Primitives {
         }
     }
 
-    pub async fn set_height(&self, height: f64) -> Result<()> {
-        self.link.request("window.setHeight", Some(json!({ "height": height }))).await?;
-        Ok(())
+    pub async fn set_height(&self, height: f64, detent: Option<&str>, reposition: bool) -> Result<Value> {
+        let mut params = serde_json::Map::new();
+        params.insert("height".to_string(), json!(height));
+        if let Some(detent) = detent {
+            params.insert("detent".to_string(), json!(detent));
+        }
+        if reposition {
+            params.insert("reposition".to_string(), json!(true));
+        }
+        self.link.request("window.setHeight", Some(Value::Object(params))).await
     }
 
     /// 折叠态无壳：关掉系统窗口投影（透明的 720×64 窗口若保留投影，会沿矩形画出黑边）。
@@ -353,25 +368,40 @@ impl Primitives {
         Ok(())
     }
 
-    /// 当前窗口几何：进入插件页前记下宿主位置，返回时还原（只活在本会话）。
-    /// **问不到就返回 `None`** —— 半份几何绝不能拿去设窗口。
-    pub async fn window_bounds(&self) -> Option<WindowGeometry> {
+    /// 当前窗口几何及当前屏宿主几何摘要。
+    /// **问不到就返回 `(None, None)`** —— 半份几何绝不能拿去设窗口。
+    pub async fn window_bounds_with_host(&self) -> (Option<WindowGeometry>, Option<Value>) {
         if !self.link.is_connected() {
-            return None;
+            return (None, None);
         }
-        let value = self.link.request("window.bounds", None).await.ok()?;
-        WindowGeometry::parse(&value)
+        let Ok(value) = self.link.request("window.bounds", None).await else {
+            return (None, None);
+        };
+        let host = value.get("host").filter(|v| v.is_object()).cloned();
+        (WindowGeometry::parse(&value), host)
     }
 
     /// 打开独立插件窗口（壳建**原生**窗口；URL 已由内核拼好）。
-    /// `sid` 同时进窗口 label，关窗时壳据此回报内核。
-    pub async fn detach_window(&self, sid: &str, url: &str, title: &str, width: f64, height: f64) -> Result<()> {
-        self.link
-            .request(
-                "window.detach",
-                Some(json!({ "sid": sid, "url": url, "title": title, "width": width, "height": height })),
-            )
-            .await?;
+    /// `sid` 同时进窗口 label，关窗时壳据此回报内核；
+    /// `size_hint` / `override_size` 交由壳复用同一套 Display-Aware 求解器。
+    pub async fn detach_window(
+        &self,
+        sid: &str,
+        url: &str,
+        title: &str,
+        width: f64,
+        height: f64,
+        size_hint: Option<Value>,
+        override_size: Option<(i64, i64)>,
+    ) -> Result<()> {
+        let mut params = json!({ "sid": sid, "url": url, "title": title, "width": width, "height": height });
+        if let Some(hint) = size_hint {
+            params["sizeHint"] = hint;
+        }
+        if let Some((ov_w, ov_h)) = override_size {
+            params["overrideSize"] = json!({ "width": ov_w, "height": ov_h });
+        }
+        self.link.request("window.detach", Some(params)).await?;
         Ok(())
     }
 
@@ -381,30 +411,10 @@ impl Primitives {
         Ok(())
     }
 
-    /// 应用插件页的初始尺寸（清单声明或恢复默认）：位置与尺寸各自可缺（只动给到的那一半）。
-    /// 与 `set_height` 的「内容自适应」是两条路，别混用。
-    pub async fn set_bounds(
-        &self,
-        x: Option<i64>,
-        y: Option<i64>,
-        width: Option<i64>,
-        height: Option<i64>,
-    ) -> Result<Value> {
-        let mut params = serde_json::Map::new();
-        if let Some(value) = x {
-            params.insert("x".to_string(), json!(value));
-        }
-        if let Some(value) = y {
-            params.insert("y".to_string(), json!(value));
-        }
-        if let Some(value) = width {
-            params.insert("width".to_string(), json!(value));
-        }
-        if let Some(value) = height {
-            params.insert("height".to_string(), json!(value));
-        }
+    /// 应用窗口几何或插件页 Center Gravity 原子展示。
+    pub async fn set_bounds(&self, params: serde_json::Map<String, Value>) -> Result<Value> {
         if params.is_empty() {
-            return Err(KernelError::bad_args("至少要给一对几何参数：x/y 或 width/height"));
+            return Err(KernelError::bad_args("至少要给一对几何参数或 gravity / sizeHint"));
         }
         self.link.request("window.setBounds", Some(Value::Object(params))).await
     }

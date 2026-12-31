@@ -190,13 +190,84 @@ pub struct SessionDecl {
     pub stop: Option<String>,
 }
 
-/// 插件页默认窗口尺寸（逻辑像素，plugin-spec §3.7）：宿主内插件页与独立窗口打开时
-/// 都以它为初始尺寸；缺省 = 宿主默认 720×560。
+/// 插件页窗口语义体量档位（plugin-spec §3.7）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowSizeClass {
+    Compact,
+    Standard,
+    Wide,
+    Large,
+}
+
+impl WindowSizeClass {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "compact" => Some(Self::Compact),
+            "standard" => Some(Self::Standard),
+            "wide" => Some(Self::Wide),
+            "large" => Some(Self::Large),
+            _ => None,
+        }
+    }
+
+    /// 无壳 / 独立开发态回退参考尺寸（与壳层中位屏幕档位对齐）
+    pub fn fallback_dimensions(self) -> (f64, f64) {
+        match self {
+            Self::Compact => (860.0, 600.0),
+            Self::Standard => (960.0, 660.0),
+            Self::Wide => (1080.0, 720.0),
+            Self::Large => (1180.0, 760.0),
+        }
+    }
+}
+
+/// 插件页体量声明 / Size Hint（plugin-spec §3.7）：
+/// 支持语义档位简写（`"compact" | "standard" | "wide" | "large"`）、
+/// 带下限 / 上限的 Size Hint 对象，以及兼容旧清单的 `{ width, height }`。
+/// 壳层在线时由壳按当前鼠标所在屏 Work Area 用 `clamp(min, ratio × workArea, max)` 动态求解。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowSizeDecl {
-    pub width: f64,
-    pub height: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<WindowSizeClass>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<f64>,
+}
+
+impl WindowSizeDecl {
+    /// 供无壳 / 独立模式 / 兼容测试回退用的参考逻辑尺寸。
+    pub fn fallback_dimensions(self) -> (f64, f64) {
+        let (base_w, base_h) = match (self.width, self.height) {
+            (Some(w), Some(h)) => (w, h),
+            _ => self.preset.unwrap_or(WindowSizeClass::Standard).fallback_dimensions(),
+        };
+        let mut w = base_w;
+        let mut h = base_h;
+        if let Some(min_w) = self.min_width {
+            w = w.max(min_w);
+        }
+        if let Some(max_w) = self.max_width {
+            w = w.min(max_w);
+        }
+        if let Some(min_h) = self.min_height {
+            h = h.max(min_h);
+        }
+        if let Some(max_h) = self.max_height {
+            h = h.min(max_h);
+        }
+        (w.round(), h.round())
+    }
 }
 
 pub const MIN_DECLARED_WINDOW_WIDTH: f64 = 480.0;
@@ -592,29 +663,120 @@ pub fn validate_manifest(raw: &Value) -> std::result::Result<PluginManifest, Man
     manifest.platforms = validate_platform_list(object, "platforms", &PLATFORMS)?;
     manifest.arch = validate_platform_list(object, "arch", &ARCHS)?;
 
-    // 插件页默认窗口尺寸（plugin-spec §3.7）：可选；给了就必须是有限数值且在可用范围内
+    // 插件页体量声明 / Size Hint（plugin-spec §3.7）：支持语义档位简写或结构化 Size Hint 对象
     if let Some(value) = object.get("windowSize") {
-        let Some(size) = value.as_object() else {
-            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize 必须是 { width, height } 对象"));
-        };
-        let number = |key: &str| size.get(key).and_then(Value::as_f64).filter(|value| value.is_finite());
-        let (Some(width), Some(height)) = (number("width"), number("height")) else {
-            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.width / height 必须是数字"));
-        };
-        if !(MIN_DECLARED_WINDOW_WIDTH..=MAX_DECLARED_WINDOW_WIDTH).contains(&width)
-            || !(MIN_DECLARED_WINDOW_HEIGHT..=MAX_DECLARED_WINDOW_HEIGHT).contains(&height)
-        {
-            return Err(ManifestIssue::new(
-                "MANIFEST_INVALID",
-                format!(
-                    "windowSize 超出范围：宽 {MIN_DECLARED_WINDOW_WIDTH:.0}–{MAX_DECLARED_WINDOW_WIDTH:.0}、高 {MIN_DECLARED_WINDOW_HEIGHT:.0}–{MAX_DECLARED_WINDOW_HEIGHT:.0}"
-                ),
-            ));
-        }
-        manifest.window_size = Some(WindowSizeDecl { width: width.round(), height: height.round() });
+        manifest.window_size = Some(validate_window_size(value)?);
     }
 
     Ok(manifest)
+}
+
+/// 校验 `windowSize`（plugin-spec §3.7）：支持语义档位简写与 Size Hint 对象。
+pub fn validate_window_size(raw: &Value) -> std::result::Result<WindowSizeDecl, ManifestIssue> {
+    if let Some(text) = raw.as_str() {
+        let Some(preset) = WindowSizeClass::parse(text) else {
+            return Err(ManifestIssue::new(
+                "MANIFEST_INVALID",
+                format!("windowSize 档位必须是 compact | standard | wide | large（收到 {text:?}）"),
+            ));
+        };
+        return Ok(WindowSizeDecl {
+            preset: Some(preset),
+            width: None,
+            height: None,
+            min_width: None,
+            min_height: None,
+            max_width: None,
+            max_height: None,
+        });
+    }
+
+    let Some(size) = raw.as_object() else {
+        return Err(ManifestIssue::new(
+            "MANIFEST_INVALID",
+            "windowSize 必须是语义档位（compact | standard | wide | large）或 Size Hint 对象",
+        ));
+    };
+
+    let preset = match size.get("preset") {
+        None => None,
+        Some(value) => {
+            let Some(text) = value.as_str().and_then(WindowSizeClass::parse) else {
+                return Err(ManifestIssue::new(
+                    "MANIFEST_INVALID",
+                    "windowSize.preset 必须是 compact | standard | wide | large",
+                ));
+            };
+            Some(text)
+        }
+    };
+
+    let parse_dim = |key: &str, min: f64, max: f64| -> std::result::Result<Option<f64>, ManifestIssue> {
+        let Some(value) = size.get(key) else { return Ok(None) };
+        let Some(num) = value.as_f64().filter(|v| v.is_finite()) else {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", format!("windowSize.{key} 必须是 {min:.0}–{max:.0} 的数字")));
+        };
+        if !(min..=max).contains(&num) {
+            return Err(ManifestIssue::new(
+                "MANIFEST_INVALID",
+                format!("windowSize.{key} 超出范围：{min:.0}–{max:.0}"),
+            ));
+        }
+        Ok(Some(num.round()))
+    };
+
+    let has_width = size.contains_key("width");
+    let has_height = size.contains_key("height");
+    if has_width != has_height {
+        return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.width 与 windowSize.height 必须成对声明"));
+    }
+
+    let width = parse_dim("width", MIN_DECLARED_WINDOW_WIDTH, MAX_DECLARED_WINDOW_WIDTH)?;
+    let height = parse_dim("height", MIN_DECLARED_WINDOW_HEIGHT, MAX_DECLARED_WINDOW_HEIGHT)?;
+    let min_width = parse_dim("minWidth", MIN_DECLARED_WINDOW_WIDTH, MAX_DECLARED_WINDOW_WIDTH)?;
+    let min_height = parse_dim("minHeight", MIN_DECLARED_WINDOW_HEIGHT, MAX_DECLARED_WINDOW_HEIGHT)?;
+    let max_width = parse_dim("maxWidth", MIN_DECLARED_WINDOW_WIDTH, MAX_DECLARED_WINDOW_WIDTH)?;
+    let max_height = parse_dim("maxHeight", MIN_DECLARED_WINDOW_HEIGHT, MAX_DECLARED_WINDOW_HEIGHT)?;
+
+    if let (Some(min_w), Some(w)) = (min_width, width) {
+        if min_w > w {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.minWidth 不能大于 windowSize.width"));
+        }
+    }
+    if let (Some(min_h), Some(h)) = (min_height, height) {
+        if min_h > h {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.minHeight 不能大于 windowSize.height"));
+        }
+    }
+    if let (Some(min_w), Some(max_w)) = (min_width, max_width) {
+        if min_w > max_w {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.minWidth 不能大于 windowSize.maxWidth"));
+        }
+    }
+    if let (Some(min_h), Some(max_h)) = (min_height, max_height) {
+        if min_h > max_h {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.minHeight 不能大于 windowSize.maxHeight"));
+        }
+    }
+    if let (Some(w), Some(max_w)) = (width, max_width) {
+        if w > max_w {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.width 不能大于 windowSize.maxWidth"));
+        }
+    }
+    if let (Some(h), Some(max_h)) = (height, max_height) {
+        if h > max_h {
+            return Err(ManifestIssue::new("MANIFEST_INVALID", "windowSize.height 不能大于 windowSize.maxHeight"));
+        }
+    }
+
+    if preset.is_none() && width.is_none() && min_width.is_none() && min_height.is_none() {
+        return Err(ManifestIssue::new(
+            "MANIFEST_INVALID",
+            "windowSize 对象至少须声明 preset、width/height 或 minWidth/minHeight 之一",
+        ));
+    }
+
+    Ok(WindowSizeDecl { preset, width, height, min_width, min_height, max_width, max_height })
 }
 
 fn validate_command(raw: &Value, index: usize) -> std::result::Result<CommandDecl, ManifestIssue> {
@@ -947,13 +1109,49 @@ mod tests {
         raw["windowSize"] = json!({ "width": 1024, "height": 700 });
         let manifest = validate_manifest(&raw).expect("合法 windowSize 应当通过");
         let size = manifest.window_size.expect("windowSize 已声明");
-        assert_eq!((size.width, size.height), (1024.0, 700.0));
+        assert_eq!((size.width, size.height), (Some(1024.0), Some(700.0)));
+        assert_eq!(size.fallback_dimensions(), (1024.0, 700.0));
+
+        // 语义档位简写
+        for (name, expected) in [
+            ("compact", WindowSizeClass::Compact),
+            ("standard", WindowSizeClass::Standard),
+            ("wide", WindowSizeClass::Wide),
+            ("large", WindowSizeClass::Large),
+        ] {
+            let mut raw = manifest_json();
+            raw["windowSize"] = json!(name);
+            let manifest = validate_manifest(&raw).expect("语义档位应当通过");
+            assert_eq!(manifest.window_size.unwrap().preset, Some(expected));
+        }
+
+        // 带下限 / 上限的 Size Hint
+        let mut raw = manifest_json();
+        raw["windowSize"] = json!({ "preset": "wide", "minWidth": 780, "minHeight": 500, "maxWidth": 1300 });
+        let manifest = validate_manifest(&raw).expect("带下限的 Size Hint 应当通过");
+        let hint = manifest.window_size.unwrap();
+        assert_eq!(hint.preset, Some(WindowSizeClass::Wide));
+        assert_eq!(hint.min_width, Some(780.0));
+        assert_eq!(hint.min_height, Some(500.0));
+        assert_eq!(hint.max_width, Some(1300.0));
+
+        // 仅下限 Size Hint
+        let mut raw = manifest_json();
+        raw["windowSize"] = json!({ "minWidth": 820, "minHeight": 540 });
+        let manifest = validate_manifest(&raw).expect("仅下限 Size Hint 应当通过");
+        assert_eq!(manifest.window_size.unwrap().min_width, Some(820.0));
 
         for bad in [
             json!({ "width": 100, "height": 700 }),
             json!({ "width": 1024, "height": 100 }),
             json!({ "width": 3000, "height": 700 }),
             json!({ "width": "1024", "height": 700 }),
+            json!({ "width": 1024 }),
+            json!({ "preset": "huge" }),
+            json!({ "width": 900, "height": 600, "minWidth": 1000 }),
+            json!({ "minWidth": 1200, "maxWidth": 900 }),
+            json!({}),
+            json!("xl"),
             json!(1024),
         ] {
             let mut raw = manifest_json();

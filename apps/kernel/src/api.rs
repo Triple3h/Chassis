@@ -16,7 +16,10 @@ use axum::Router;
 use serde_json::{json, Value};
 
 use crate::bridge::BridgeCall;
-use crate::config::{MAX_WINDOW_HEIGHT, MAX_WINDOW_POS, MAX_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
+use crate::config::{
+    MAX_WINDOW_HEIGHT, MAX_WINDOW_POS, MAX_WINDOW_WIDTH, MIN_PLUGIN_WINDOW_HEIGHT, MIN_WINDOW_HEIGHT,
+    MIN_WINDOW_WIDTH,
+};
 use crate::contract::{ItemSnapshot, ResultItem};
 use crate::error::KernelError;
 use crate::events::names;
@@ -453,10 +456,31 @@ async fn window_set_height(State(kernel): State<Arc<Kernel>>, body: Option<Json<
     if !height.is_finite() {
         return error_json(KernelError::bad_args("height 必须是数字"));
     }
-    if let Err(err) = kernel.primitives.set_height(clamp(height, 64, 640) as f64).await {
-        return error_json(err);
+    let detent = match body.get("detent") {
+        None | Some(Value::Null) => None,
+        Some(value) => match value.as_str() {
+            Some(mode @ ("collapsed" | "expanded")) => Some(mode),
+            _ => return error_json(KernelError::bad_args("detent 必须是 collapsed | expanded")),
+        },
+    };
+    let reposition = body.get("reposition").and_then(Value::as_bool).unwrap_or(false);
+    let clamped = clamp(height, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT) as f64;
+    match kernel.primitives.set_height(clamped, detent, reposition).await {
+        Ok(res) => {
+            let mut out = json!({ "ok": true });
+            if let Some(h) = res.get("height").and_then(Value::as_f64) {
+                out["height"] = json!(h);
+            }
+            if let Some(w) = res.get("width").and_then(Value::as_f64) {
+                out["width"] = json!(w);
+            }
+            if let Some(host) = res.get("host").filter(|v| v.is_object()) {
+                out["host"] = host.clone();
+            }
+            ok_json(out)
+        }
+        Err(err) => error_json(err),
     }
-    ok_json(json!({ "ok": true }))
 }
 
 /// 窗口系统投影开关（折叠态无壳：关掉；展开态 / 插件页：打开）。
@@ -494,10 +518,14 @@ async fn window_set_resizable(State(kernel): State<Arc<Kernel>>, body: Option<Js
     ok_json(json!({ "ok": true, "enabled": enabled }))
 }
 
-/// 当前窗口几何：进入插件页前记下宿主位置，返回时还原（只活在本会话，不落盘）。
+/// 当前窗口几何及当前屏宿主几何摘要。
 async fn window_bounds(State(kernel): State<Arc<Kernel>>) -> Response {
-    let bounds = kernel.primitives.window_bounds().await;
-    ok_json(json!({ "ok": true, "bounds": bounds }))
+    let (bounds, host) = kernel.primitives.window_bounds_with_host().await;
+    let mut out = json!({ "ok": true, "bounds": bounds });
+    if let Some(host) = host {
+        out["host"] = host;
+    }
+    ok_json(out)
 }
 
 /// 把当前插件页移到独立窗口（原生标题栏，自由拖动 / 缩放）；会话不关，由独立窗口持有。
@@ -524,9 +552,9 @@ async fn window_close_detached(State(kernel): State<Arc<Kernel>>, body: Option<J
     ok_json(json!({ "ok": true }))
 }
 
-/// 应用插件页的初始尺寸（清单声明 / 恢复默认）：位置与尺寸各自成对，至少给一对。
-/// 钳制与旧的 `window.setSize` 同款（尺寸 480–2000 / 240–1400，位置 ±50000）——
-/// 壳拿到的永远是合法值，UI 算错最多是「看起来不对」，不会是「窗口跑到屏幕外」。
+/// 应用窗口几何或插件页 Center Gravity 原子展示：
+/// - 兼容直接传 `x/y`、`width/height`（各自成对、入口钳制）；
+/// - 支持 `gravity: 'center'` + `sizeHint` / `overrideSize`，由壳按当前鼠标所在屏 Work Area 原子缩容并居中。
 async fn window_set_bounds(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
     let body = body_of(body);
     let position = match numeric_pair(&body, "x", "y") {
@@ -537,27 +565,71 @@ async fn window_set_bounds(State(kernel): State<Arc<Kernel>>, body: Option<Json<
         Ok(value) => value,
         Err(err) => return error_json(err),
     };
-    if position.is_none() && size.is_none() {
-        return error_json(KernelError::bad_args("至少要给一对：x/y 或 width/height"));
+    let gravity = match body.get("gravity") {
+        None | Some(Value::Null) => None,
+        Some(value) => match value.as_str() {
+            Some(g @ ("center" | "north")) => Some(g),
+            _ => return error_json(KernelError::bad_args("gravity 必须是 center | north")),
+        },
+    };
+    let size_hint = match body.get("sizeHint") {
+        None | Some(Value::Null) => None,
+        Some(raw) => match crate::manifest::validate_window_size(raw) {
+            Ok(decl) => serde_json::to_value(decl).ok(),
+            Err(issue) => return error_json(KernelError::bad_args(issue.message)),
+        },
+    };
+    let override_size = match body.get("overrideSize") {
+        None | Some(Value::Null) => None,
+        Some(raw) => match numeric_pair(raw, "width", "height") {
+            Ok(Some((w, h))) => Some((
+                clamp(w, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH),
+                clamp(h, MIN_PLUGIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT),
+            )),
+            Ok(None) => None,
+            Err(err) => return error_json(err),
+        },
+    };
+
+    if position.is_none()
+        && size.is_none()
+        && gravity.is_none()
+        && size_hint.is_none()
+        && override_size.is_none()
+    {
+        return error_json(KernelError::bad_args("至少要给一对：x/y、width/height 或 gravity/sizeHint"));
     }
-    let (x, y) = position
-        .map(|(x, y)| {
-            (
-                (x.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS),
-                (y.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS),
-            )
-        })
-        .map_or((None, None), |(x, y)| (Some(x), Some(y)));
-    let (width, height) = size
-        .map(|(width, height)| {
-            (
-                clamp(width, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH) as i64,
-                clamp(height, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT) as i64,
-            )
-        })
-        .map_or((None, None), |(width, height)| (Some(width), Some(height)));
-    match kernel.primitives.set_bounds(x, y, width, height).await {
-        Ok(bounds) => ok_json(json!({ "ok": true, "bounds": bounds })),
+
+    let mut params = serde_json::Map::new();
+    if let Some((x, y)) = position {
+        params.insert("x".to_string(), json!((x.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS)));
+        params.insert("y".to_string(), json!((y.round() as i64).clamp(-MAX_WINDOW_POS, MAX_WINDOW_POS)));
+    }
+    if let Some((width, height)) = size {
+        params.insert("width".to_string(), json!(clamp(width, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)));
+        params.insert("height".to_string(), json!(clamp(height, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)));
+    }
+    if let Some(gravity) = gravity {
+        params.insert("gravity".to_string(), json!(gravity));
+    }
+    if let Some(hint) = size_hint {
+        params.insert("sizeHint".to_string(), hint);
+    }
+    if let Some((w, h)) = override_size {
+        params.insert("overrideSize".to_string(), json!({ "width": w, "height": h }));
+    }
+
+    match kernel.primitives.set_bounds(params).await {
+        Ok(res) => {
+            let mut out = json!({ "ok": true, "bounds": res });
+            if let Some(default_size) = res.get("defaultSize").filter(|v| v.is_object()) {
+                out["defaultSize"] = default_size.clone();
+            }
+            if let Some(effective_size) = res.get("effectiveSize").filter(|v| v.is_object()) {
+                out["effectiveSize"] = effective_size.clone();
+            }
+            ok_json(out)
+        }
         Err(err) => error_json(err),
     }
 }
@@ -864,7 +936,8 @@ pub fn register_link_handlers(kernel: &Arc<Kernel>) {
                     // 壳在窗口上屏**之前**读到的前台选中文本（读不到自然跳过）
                     kernel.apply_selection(params.get("selection").and_then(Value::as_str));
                     // 显示晚一点广播：等窗口上屏 + webview 恢复绘制，否则入场动画会被吞
-                    kernel.emit_visible_animated().await;
+                    let host = params.get("host").filter(|v| v.is_object()).cloned();
+                    kernel.emit_visible_animated(host).await;
                 } else {
                     // 壳只报告「该隐藏了」这个意图：真正落地由内核在 UI 回执之后执行
                     // （广播 + 等回执 + 兜底都在 hide_window_animated 里）。这里刻意不等它 ——

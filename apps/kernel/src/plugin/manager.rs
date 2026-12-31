@@ -152,13 +152,17 @@ impl PluginManager {
             .unwrap_or_else(|| id.to_string())
     }
 
-    /// 插件声明的插件页默认尺寸（逻辑像素）；没声明返回 None（调用方用 720×560）。
-    pub fn window_size_of(&self, id: &str) -> Option<(f64, f64)> {
+    /// 插件声明的插件页体量（原始 Size Hint）；没声明返回 None。
+    pub fn window_size_decl_of(&self, id: &str) -> Option<crate::manifest::WindowSizeDecl> {
         self.records()
             .get(id)
             .and_then(|record| record.manifest.as_ref())
             .and_then(|manifest| manifest.window_size)
-            .map(|size| (size.width, size.height))
+    }
+
+    /// 插件声明的参考默认尺寸（无壳回退用）；没声明返回 None（调用方用 720×560）。
+    pub fn window_size_of(&self, id: &str) -> Option<(f64, f64)> {
+        self.window_size_decl_of(id).map(|size| size.fallback_dimensions())
     }
 
     /// 某条命令是否声明了 `keepAlive: true`（仅 `view` 命令允许）。

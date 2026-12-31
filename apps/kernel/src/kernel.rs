@@ -1070,8 +1070,8 @@ impl Kernel {
         true
     }
 
-    pub async fn emit_visible_animated(&self) {
-        self.visibility.emit_visible().await;
+    pub async fn emit_visible_animated(&self, host: Option<Value>) {
+        self.visibility.emit_visible_with_host(host).await;
     }
 
     pub async fn hide_window_animated(self: &Arc<Self>) -> Result<()> {
@@ -1196,22 +1196,27 @@ impl Kernel {
         let url = format!("{base}/index.html?{query}");
         self.sessions.set_url(&session.sid, &url);
 
-        // 插件页初始尺寸：清单声明优先，缺省 720×560（宿主内与独立窗口共用）
-        let (width, height) = self.plugins.window_size_of(plugin_id).unwrap_or((720.0, 560.0));
+        // 插件页体量声明：透传完整 windowSize Size Hint 供壳层按当前屏 Work Area 动态求解，
+        // 同时保留 width / height 参考回退值兼容无壳开发态与历史测试。
+        let window_size_decl = self.plugins.window_size_decl_of(plugin_id);
+        let (width, height) = window_size_decl.map(|decl| decl.fallback_dimensions()).unwrap_or((720.0, 560.0));
         let keep_alive = self.plugins.command_keep_alive(plugin_id, command);
-        let mut result = ActionResult::with_data(
-            "view",
-            json!({
-                "sid": session.sid,
-                "url": url,
-                "pluginId": plugin_id,
-                "command": command,
-                "title": self.plugins.title_of(plugin_id),
-                "width": width,
-                "height": height,
-                "keepAlive": keep_alive,
-            }),
-        );
+        let mut payload = json!({
+            "sid": session.sid,
+            "url": url,
+            "pluginId": plugin_id,
+            "command": command,
+            "title": self.plugins.title_of(plugin_id),
+            "width": width,
+            "height": height,
+            "keepAlive": keep_alive,
+        });
+        if let Some(decl) = window_size_decl {
+            if let Ok(value) = serde_json::to_value(decl) {
+                payload["windowSize"] = value;
+            }
+        }
+        let mut result = ActionResult::with_data("view", payload);
         // view 命令保持窗口可见：启动台切换到插件视图（requirements §3.2 二级面板）
         result.hide_launcher = Some(false);
         result
@@ -1226,14 +1231,18 @@ impl Kernel {
             return Err(KernelError::new("NOT_FOUND", "会话不存在（插件页可能已关闭）"));
         };
         let title = self.plugins.title_of(&session.plugin_id);
-        // 用户「保存当前大小」优先于清单声明；都没有才用 720×560
-        let (width, height) = self
+        let override_size = self
             .config
             .get()
             .window_sizes
             .get(&session.plugin_id)
-            .map(|size| (size.width as f64, size.height as f64))
-            .or_else(|| self.plugins.window_size_of(&session.plugin_id))
+            .map(|size| (size.width, size.height));
+        let window_size_decl = self.plugins.window_size_decl_of(&session.plugin_id);
+        let size_hint = window_size_decl.and_then(|decl| serde_json::to_value(decl).ok());
+        // 参考尺寸：用户保存值优先，其次清单参考尺寸，最后 720×560；真壳侧会复用 Size Hint + overrideSize 求解器
+        let (width, height) = override_size
+            .map(|(w, h)| (w as f64, h as f64))
+            .or_else(|| window_size_decl.map(|decl| decl.fallback_dimensions()))
             .unwrap_or((720.0, 560.0));
         let url = format!(
             "http://127.0.0.1:{}/?detached=1&sid={}&plugin={}&command={}&title={}&theme={}&view={}",
@@ -1245,7 +1254,9 @@ impl Kernel {
             url_encode(&self.host_ui.theme()),
             url_encode(&session.url),
         );
-        self.primitives.detach_window(sid, &url, &title, width, height).await?;
+        self.primitives
+            .detach_window(sid, &url, &title, width, height, size_hint, override_size)
+            .await?;
         Ok(json!({ "ok": true, "sid": sid }))
     }
 

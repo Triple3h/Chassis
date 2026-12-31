@@ -109,16 +109,36 @@ export interface PluginManifest {
    */
   session?: SessionDecl
   /**
-   * 插件页默认窗口尺寸（逻辑像素，plugin-spec §3.7）：宿主内插件页与独立窗口打开时
-   * 都以它为初始尺寸。**省略 = 720×560**；宽 480–2000、高 240–1400。
+   * 插件页体量声明（plugin-spec §3.7）：支持语义档位简写（`compact` / `standard` / `wide` / `large`）、
+   * 带 `minWidth`/`minHeight`/`maxWidth`/`maxHeight` 的 Size Hint，或兼容旧契约的 `{ width, height }`。
+   * 壳层按当前鼠标所在屏 Work Area 用 `clamp(min, ratio × workArea, max)` 动态求解最终尺寸。
    */
   windowSize?: WindowSize
 }
 
-export interface WindowSize {
-  width: number
-  height: number
+/** 插件页窗口语义体量档位（plugin-spec §3.7） */
+export type WindowSizeClass = 'compact' | 'standard' | 'wide' | 'large'
+
+export const WINDOW_SIZE_CLASSES: readonly WindowSizeClass[] = ['compact', 'standard', 'wide', 'large']
+
+export interface WindowSizeHint {
+  /** 语义体量档位：壳层按对应 Fluid Clamping 曲线随当前屏 Work Area 求解 */
+  preset?: WindowSizeClass
+  /** 期望/标称宽度（逻辑像素，480–2000；须与 height 成对声明） */
+  width?: number
+  /** 期望/标称高度（逻辑像素，240–1400；须与 width 成对声明） */
+  height?: number
+  /** 最小可用宽度下限（逻辑像素，480–2000） */
+  minWidth?: number
+  /** 最小可用高度下限（逻辑像素，240–1400） */
+  minHeight?: number
+  /** 最大宽度上限（逻辑像素，480–2000） */
+  maxWidth?: number
+  /** 最大高度上限（逻辑像素，240–1400） */
+  maxHeight?: number
 }
+
+export type WindowSize = WindowSizeClass | WindowSizeHint
 
 /**
  * 「进行中会话」声明（plugin-spec §3.6）。

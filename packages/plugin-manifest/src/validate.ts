@@ -6,6 +6,7 @@ import {
   COMMAND_NAME_RE,
   PLATFORMS,
   PLUGIN_ID_RE,
+  WINDOW_SIZE_CLASSES,
   scriptEntryCandidates,
   type Arch,
   type CommandDecl,
@@ -15,6 +16,9 @@ import {
   type SessionDecl,
   type SettingDecl,
   type SettingOption,
+  type WindowSize,
+  type WindowSizeClass,
+  type WindowSizeHint,
 } from './types'
 
 export type ManifestValidation =
@@ -320,18 +324,11 @@ export function validateManifest(raw: unknown): ManifestValidation {
     }
     manifest.settings = settings
   }
-  // 插件页默认窗口尺寸（plugin-spec §3.7）：可选；给了就必须在可用范围内
+  // 插件页体量声明 / Size Hint（plugin-spec §3.7）：支持语义档位简写或结构化 Size Hint 对象
   if (raw.windowSize !== undefined) {
-    const size = raw.windowSize
-    if (!isPlainObject(size)) return fail('MANIFEST_INVALID', 'windowSize 必须是 { width, height } 对象')
-    const { width, height } = size
-    if (typeof width !== 'number' || !Number.isFinite(width) || width < 480 || width > 2000) {
-      return fail('MANIFEST_INVALID', 'windowSize.width 必须是 480–2000 的数字')
-    }
-    if (typeof height !== 'number' || !Number.isFinite(height) || height < 240 || height > 1400) {
-      return fail('MANIFEST_INVALID', 'windowSize.height 必须是 240–1400 的数字')
-    }
-    manifest.windowSize = { width: Math.round(width), height: Math.round(height) }
+    const parsed = validateWindowSize(raw.windowSize)
+    if (!parsed.ok) return fail('MANIFEST_INVALID', parsed.message)
+    manifest.windowSize = parsed.value
   }
   // 平台 / 架构声明（plugin-spec §3.5）：可选；给了就必须是已知值的非空数组
   const platforms = validateDimension(raw.platforms, 'platforms', PLATFORMS)
@@ -367,6 +364,109 @@ export function validateManifest(raw: unknown): ManifestValidation {
   }
 
   return { ok: true, manifest, warnings }
+}
+
+const WINDOW_SIZE_MIN_W = 480
+const WINDOW_SIZE_MAX_W = 2000
+const WINDOW_SIZE_MIN_H = 240
+const WINDOW_SIZE_MAX_H = 1400
+
+function isWindowSizeClass(value: unknown): value is WindowSizeClass {
+  return typeof value === 'string' && (WINDOW_SIZE_CLASSES as readonly string[]).includes(value)
+}
+
+/** 校验 `windowSize`（plugin-spec §3.7） */
+function validateWindowSize(raw: unknown): { ok: true; value: WindowSize } | { ok: false; message: string } {
+  if (typeof raw === 'string') {
+    if (!isWindowSizeClass(raw)) {
+      return {
+        ok: false,
+        message: `windowSize 档位必须是 ${WINDOW_SIZE_CLASSES.join(' | ')}（收到 ${JSON.stringify(raw)}）`,
+      }
+    }
+    return { ok: true, value: raw }
+  }
+  if (!isPlainObject(raw)) {
+    return {
+      ok: false,
+      message: `windowSize 必须是语义档位（${WINDOW_SIZE_CLASSES.join(' | ')}）或 Size Hint 对象`,
+    }
+  }
+
+  const out: WindowSizeHint = {}
+  if (raw.preset !== undefined) {
+    if (!isWindowSizeClass(raw.preset)) {
+      return { ok: false, message: `windowSize.preset 必须是 ${WINDOW_SIZE_CLASSES.join(' | ')}` }
+    }
+    out.preset = raw.preset
+  }
+
+  const parseDim = (key: string, min: number, max: number): { ok: true; value?: number } | { ok: false; message: string } => {
+    const val = raw[key]
+    if (val === undefined) return { ok: true, value: undefined }
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
+      return { ok: false, message: `windowSize.${key} 必须是 ${min}–${max} 的数字` }
+    }
+    return { ok: true, value: Math.round(val) }
+  }
+
+  const hasWidth = raw.width !== undefined
+  const hasHeight = raw.height !== undefined
+  if (hasWidth !== hasHeight) {
+    return { ok: false, message: 'windowSize.width 与 windowSize.height 必须成对声明' }
+  }
+
+  const width = parseDim('width', WINDOW_SIZE_MIN_W, WINDOW_SIZE_MAX_W)
+  if (!width.ok) return width
+  const height = parseDim('height', WINDOW_SIZE_MIN_H, WINDOW_SIZE_MAX_H)
+  if (!height.ok) return height
+  const minWidth = parseDim('minWidth', WINDOW_SIZE_MIN_W, WINDOW_SIZE_MAX_W)
+  if (!minWidth.ok) return minWidth
+  const minHeight = parseDim('minHeight', WINDOW_SIZE_MIN_H, WINDOW_SIZE_MAX_H)
+  if (!minHeight.ok) return minHeight
+  const maxWidth = parseDim('maxWidth', WINDOW_SIZE_MIN_W, WINDOW_SIZE_MAX_W)
+  if (!maxWidth.ok) return maxWidth
+  const maxHeight = parseDim('maxHeight', WINDOW_SIZE_MIN_H, WINDOW_SIZE_MAX_H)
+  if (!maxHeight.ok) return maxHeight
+
+  if (width.value !== undefined && height.value !== undefined) {
+    out.width = width.value
+    out.height = height.value
+  }
+  if (minWidth.value !== undefined) out.minWidth = minWidth.value
+  if (minHeight.value !== undefined) out.minHeight = minHeight.value
+  if (maxWidth.value !== undefined) out.maxWidth = maxWidth.value
+  if (maxHeight.value !== undefined) out.maxHeight = maxHeight.value
+
+  if (out.minWidth !== undefined && out.width !== undefined && out.minWidth > out.width) {
+    return { ok: false, message: 'windowSize.minWidth 不能大于 windowSize.width' }
+  }
+  if (out.minHeight !== undefined && out.height !== undefined && out.minHeight > out.height) {
+    return { ok: false, message: 'windowSize.minHeight 不能大于 windowSize.height' }
+  }
+  if (out.minWidth !== undefined && out.maxWidth !== undefined && out.minWidth > out.maxWidth) {
+    return { ok: false, message: 'windowSize.minWidth 不能大于 windowSize.maxWidth' }
+  }
+  if (out.minHeight !== undefined && out.maxHeight !== undefined && out.minHeight > out.maxHeight) {
+    return { ok: false, message: 'windowSize.minHeight 不能大于 windowSize.maxHeight' }
+  }
+  if (out.width !== undefined && out.maxWidth !== undefined && out.width > out.maxWidth) {
+    return { ok: false, message: 'windowSize.width 不能大于 windowSize.maxWidth' }
+  }
+  if (out.height !== undefined && out.maxHeight !== undefined && out.height > out.maxHeight) {
+    return { ok: false, message: 'windowSize.height 不能大于 windowSize.maxHeight' }
+  }
+
+  if (
+    out.preset === undefined &&
+    out.width === undefined &&
+    out.minWidth === undefined &&
+    out.minHeight === undefined
+  ) {
+    return { ok: false, message: 'windowSize 对象至少须声明 preset、width/height 或 minWidth/minHeight 之一' }
+  }
+
+  return { ok: true, value: out }
 }
 
 /**

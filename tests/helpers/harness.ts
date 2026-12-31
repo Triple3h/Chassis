@@ -230,7 +230,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 
   // 假壳的「当前窗口几何」：内核的窗口几何记忆要读它 / 写它
   const shellBounds = { x: 240, y: 180, width: 720, height: 480 }
-  const applyBounds = (params: Record<string, unknown>): { x: number; y: number; width: number; height: number } => {
+  const shellHost = {
+    width: 726,
+    collapsedHeight: 96,
+    expandedHeight: 552,
+    minExpandedHeight: 220,
+    workArea: { width: 1512, height: 890, scale: 2 },
+  }
+  const applyBounds = (params: Record<string, unknown>): Record<string, unknown> => {
     const number = (key: string): number | undefined => (typeof params[key] === 'number' ? (params[key] as number) : undefined)
     const x = number('x')
     const y = number('y')
@@ -243,6 +250,14 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     if (width !== undefined && height !== undefined) {
       shellBounds.width = width
       shellBounds.height = height
+    }
+    const override = params.overrideSize as { width?: number; height?: number } | undefined
+    if (params.gravity === 'center' || params.sizeHint || override) {
+      const def = { width: width ?? 960, height: height ?? 660 }
+      const eff = override?.width && override?.height ? { width: override.width, height: override.height } : def
+      shellBounds.width = eff.width
+      shellBounds.height = eff.height
+      return { ...shellBounds, defaultSize: def, effectiveSize: eff }
     }
     return { ...shellBounds }
   }
@@ -275,11 +290,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
           message.method === 'window.isVisible'
             ? true
             : message.method === 'window.bounds'
-              ? { ...shellBounds }
+              ? { ...shellBounds, host: shellHost }
               : message.method === 'window.setBounds'
                 ? applyBounds(message.params ?? {})
-                : message.method === 'window.show'
-                  ? { selection: showSelection }
+                : message.method === 'window.setHeight'
+                  ? { height: message.params?.height ?? 96, width: shellHost.width, host: shellHost }
+                  : message.method === 'window.show'
+                    ? { selection: showSelection, host: shellHost }
               : message.method === 'app.usage'
                 ? { ok: true, rss: usage.rss, cpuMs: usage.cpuMs }
                 // 剪贴板监听：假壳按「支持」应答（真壳在 Windows 上开线程监听，其余平台返回 unsupported）
