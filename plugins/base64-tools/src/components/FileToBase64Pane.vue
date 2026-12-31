@@ -265,13 +265,13 @@ defineExpose({
 
 <template>
   <div
-    class="flex flex-1 min-h-0 gap-3 p-3 overflow-hidden"
+    class="b64-split-flex flex flex-1 min-h-0 gap-3 p-3 overflow-hidden"
     @dragover.prevent="dragOver = true"
     @dragleave.self="dragOver = false"
     @drop="onDrop"
   >
     <!-- 左栏：文件选择 / 拖拽区 + 预览与元信息 -->
-    <section class="flex w-80 shrink-0 flex-col gap-3 min-h-0">
+    <section class="b64-split-side flex w-80 shrink-0 flex-col gap-3 min-h-0">
       <div
         v-if="!fileInfo"
         class="b64-dropzone flex flex-1 flex-col items-center justify-center gap-3 rounded-lg p-4 text-center"

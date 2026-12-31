@@ -458,9 +458,9 @@ function useSeed(): void {
       <button class="launcher-btn ghost ml-auto text-accentink" @click="useSeed">存成笔记</button>
     </div>
 
-    <div class="flex min-h-0 flex-1">
+    <div class="md-workspace flex min-h-0 flex-1">
       <!-- 笔记列表 -->
-      <aside ref="listEl" class="launcher-scroll w-59 shrink-0 max-[620px]:w-42 border-r border-line">
+      <aside ref="listEl" class="md-sidebar launcher-scroll shrink-0 border-r border-line">
         <div :style="{ height: `${totalHeight}px`, position: 'relative' }">
           <div :style="{ transform: `translateY(${offsetY}px)` }">
             <button
@@ -534,13 +534,13 @@ function useSeed(): void {
           </div>
         </div>
 
-        <div class="flex min-h-0 flex-1">
+        <div class="md-split-stage flex min-h-0 flex-1">
           <textarea
             v-if="mode !== 'preview'"
             ref="editorEl"
             v-model="content"
             class="md-editor launcher-scroll min-h-0 flex-1 resize-none border-0 bg-transparent px-3 py-2 text-fg outline-none"
-            :class="mode === 'split' ? 'w-1/2 border-r border-line' : 'w-full'"
+            :class="mode === 'split' ? 'md-split-first w-1/2 border-r border-line' : 'w-full'"
             placeholder="支持 Markdown：标题 #、**粗体**、`代码`、列表、表格、任务清单…"
             spellcheck="false"
           />
@@ -548,7 +548,7 @@ function useSeed(): void {
           <div
             v-if="mode !== 'edit' && !content.trim()"
             class="launcher-scroll min-h-0 flex-1 px-4 py-3"
-            :class="mode === 'split' ? 'w-1/2' : 'w-full'"
+            :class="mode === 'split' ? 'md-split-second w-1/2' : 'w-full'"
           >
             <EmptyState title="这里显示渲染结果" hint="在左边开始写" />
           </div>
@@ -556,7 +556,7 @@ function useSeed(): void {
           <div
             v-else-if="mode !== 'edit'"
             class="launcher-scroll md-body min-h-0 flex-1 px-4 py-3"
-            :class="mode === 'split' ? 'w-1/2' : 'w-full'"
+            :class="mode === 'split' ? 'md-split-second w-1/2' : 'w-full'"
             :style="{ '--md-font-size': `${fontSize}px` }"
             v-html="previewHtml"
             @click="onPreviewClick"

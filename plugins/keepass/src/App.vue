@@ -1714,7 +1714,7 @@ onUnmounted(() => {
       @open-generator="dialog = 'generator'"
     />
 
-    <div v-else class="flex min-h-0 flex-1">
+    <div v-else class="kdbx-workspace flex min-h-0 flex-1">
       <GroupTree
         v-if="!isNarrow || narrowPane === 'tree'"
         :groups="sortedGroups"

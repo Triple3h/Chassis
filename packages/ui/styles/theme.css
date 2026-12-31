@@ -252,6 +252,8 @@ body {
    而插件自己 app.css 里不分层的覆盖仍然赢过 utilities。 */
 @layer components {
 .launcher-shell {
+  container-type: inline-size;
+  container-name: plugin-shell;
   background-color: var(--launcher-bg);
   background-image: var(--launcher-base);
 }

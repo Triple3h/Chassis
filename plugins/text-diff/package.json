@@ -5,8 +5,9 @@
   "description": "逐行 + 逐字符的文本差异比对，Worker 内计算，十万行也不卡",
   "version": "0.1.6",
   "windowSize": {
-    "width": 1140,
-    "height": 760
+    "preset": "wide",
+    "minWidth": 760,
+    "minHeight": 500
   },
   "private": true,
   "type": "module",

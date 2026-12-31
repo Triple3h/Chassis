@@ -9,9 +9,10 @@ import ResultGrid from './components/ResultGrid.vue'
 import SearchBox from './components/SearchBox.vue'
 import SystemStats from './components/SystemStats.vue'
 import WindowResizeHandles from './components/WindowResizeHandles.vue'
-import { api, subscribeEvents, type SurfaceRegion } from './lib/api'
+import { api, subscribeEvents, type HostGeometry, type SurfaceRegion, type WindowSizePair } from './lib/api'
 import {
   COLLAPSED_HEIGHT,
+  DEFAULT_HOST_WIDTH,
   FOOTER_HEIGHT,
   GRID_METRICS,
   MAX_WINDOW_HEIGHT,
@@ -51,8 +52,12 @@ type PluginViewExposed = InstanceType<typeof PluginView>
 const pluginRef = ref<PluginViewExposed | null>(null)
 const keptPluginRefs = new Map<string, PluginViewExposed>()
 const viewportHeight = ref(420)
-/** 网格容器实测宽度 → 列数（默认 720 ⇒ 7 列；窗口被拉宽后自动跟随） */
-const containerWidth = ref(720)
+/** 网格容器实测逻辑宽度 → 自适应列数（小屏 6 列 / 14 寸 7 列 / 大屏 8–9 列） */
+const containerWidth = ref(DEFAULT_HOST_WIDTH)
+/** 壳层按当前屏 Work Area 流体求解出的宿主宽度与展开高度上限（无壳开发态回退 720×560） */
+const hostWidth = ref(DEFAULT_HOST_WIDTH)
+const hostExpandedMaxHeight = ref(MAX_WINDOW_HEIGHT)
+const hostMinExpandedHeight = ref(MIN_WINDOW_HEIGHT)
 let disposeEvents: (() => void) | null = null
 
 /**
@@ -86,14 +91,13 @@ const launchPending = ref(false)
 /** 启动动效正在播放（模板把 class 挂到 .shell） */
 const launching = ref(false)
 let launchTimer = 0
-/** 进入插件页前的宿主位置：返回时还原（只活在本会话，不落盘） */
-let hostPosition: { x: number; y: number } | null = null
 /**
- * 插件页默认尺寸：清单 `windowSize` 声明（内核随 view 结果下发），缺省 720×560。
- * 用户显式「保存当前大小」后以 `config.windowSizes` 里的覆盖值为准；
- * 「恢复默认大小」删除覆盖、回到这里。拖动本身不记忆。
+ * 插件页在当前屏 Work Area 下的标称默认尺寸与生效尺寸（由壳层 Center Gravity 求解回传）：
+ * - 用户显式「保存当前大小」后以 `config.windowSizes` 覆盖（切屏时仍受当前 Work Area 约束）；
+ * - 「恢复默认大小」删除覆盖、重新按当前屏求解；拖动本身不记忆。
  */
-const pluginDefaultSize = ref<{ width: number; height: number }>({ width: 720, height: 560 })
+const pluginDefaultSize = ref<WindowSizePair>({ width: 720, height: 560 })
+const pluginSolvedEffectiveSize = ref<WindowSizePair | null>(null)
 /** 当前插件有没有用户保存过的尺寸覆盖 */
 const pluginSizeOverride = computed(() => {
   const view = ui.pluginView
@@ -103,21 +107,78 @@ const pluginSizeOverride = computed(() => {
 // 按「本次拖过才露」会让人找不到入口。宿主态不出现。
 const canSaveSize = computed(() => ui.inPluginView)
 const canResetSize = computed(() => ui.inPluginView)
-/** 当前插件页该用的初始尺寸：用户保存值优先，其次清单声明 */
-const effectivePluginSize = computed(() => pluginSizeOverride.value ?? pluginDefaultSize.value)
+/** 当前插件页该用的生效尺寸（壳已按当前屏 Work Area 求解时以壳结果为准） */
+const effectivePluginSize = computed(() => pluginSolvedEffectiveSize.value ?? pluginSizeOverride.value ?? pluginDefaultSize.value)
 /** 尺寸和「当前生效值」一样时，保存没有意义（置灰） */
 const saveDisabled = computed(() => {
   const size = currentSize.value
   const target = effectivePluginSize.value
   return Math.abs(size.width - target.width) <= 1 && Math.abs(size.height - target.height) <= 1
 })
-/** 没有保存的覆盖、且尺寸也没偏离婚清单默认值时，恢复没有意义（置灰） */
+/** 没有保存的覆盖、且尺寸也没偏离当前屏求解默认尺寸时，恢复没有意义（置灰） */
 const resetDisabled = computed(() => {
   if (pluginSizeOverride.value !== undefined) return false
   const size = currentSize.value
   const target = pluginDefaultSize.value
   return Math.abs(size.width - target.width) <= 1 && Math.abs(size.height - target.height) <= 1
 })
+
+function applyHostGeometry(host?: HostGeometry): void {
+  if (!host) return
+  const prevWidth = hostWidth.value
+  if (Number.isFinite(host.width) && host.width >= 480) {
+    hostWidth.value = Math.round(host.width)
+    document.documentElement.style.setProperty('--cx-window-width', `${hostWidth.value}px`)
+  }
+  if (Number.isFinite(host.expandedHeight) && host.expandedHeight >= COLLAPSED_HEIGHT) {
+    hostExpandedMaxHeight.value = Math.round(host.expandedHeight)
+  }
+  if (Number.isFinite(host.minExpandedHeight) && host.minExpandedHeight >= COLLAPSED_HEIGHT) {
+    hostMinExpandedHeight.value = Math.round(host.minExpandedHeight)
+  }
+  if (!ui.inPluginView && !windowHidden.value && isCollapsed.value && hostWidth.value !== prevWidth) {
+    syncNativeSurface(0)
+  }
+}
+
+function setHostWindowHeight(
+  height: number,
+  options: {
+    immediate?: boolean
+    force?: boolean
+    durationMs?: number
+    animateLarge?: boolean
+    detent?: 'collapsed' | 'expanded'
+    reposition?: boolean
+  } = {},
+): void {
+  setWindowHeight(height, {
+    ...options,
+    detent: options.detent ?? (ui.expanded ? 'expanded' : 'collapsed'),
+    onHost: applyHostGeometry,
+  })
+}
+
+/** 进入、切换或恢复插件页时调用壳层 Center Gravity 原子居中（先按安全区 resize 再居中 + 同步原生表面） */
+function applyPluginWindowBounds(view: PluginViewState, useOverride = true): void {
+  const fallback: WindowSizePair = { width: view.width ?? 720, height: view.height ?? 560 }
+  pluginDefaultSize.value = fallback
+  const override = useOverride ? data.config?.windowSizes?.[view.pluginId] : undefined
+  pluginSolvedEffectiveSize.value = override ?? fallback
+  void api
+    .setWindowBounds({
+      gravity: 'center',
+      ...(view.windowSize ? { sizeHint: view.windowSize } : { width: fallback.width, height: fallback.height }),
+      ...(override ? { overrideSize: override } : {}),
+    })
+    .then((res) => {
+      if (ui.pluginView?.sid !== view.sid) return
+      if (res?.defaultSize) pluginDefaultSize.value = res.defaultSize
+      if (res?.effectiveSize) pluginSolvedEffectiveSize.value = res.effectiveSize
+      requestAnimationFrame(() => measure())
+    })
+    .catch(() => undefined)
+}
 
 /**
  * 窗口是否已被壳藏起来 —— 整个「弹窗动效」的总开关。
@@ -153,7 +214,6 @@ const EXIT_ACK_MARGIN_MS = 100
  * 只在真正隐藏落地或重新唤出时调用 —— 热键连按打断离场的快速路径保持原样。
  */
 function resetToHome(): void {
-  hostPosition = null
   ui.actionsOpen = false
   ui.detailOpen = false
   scopeHint.value = ''
@@ -166,13 +226,17 @@ function resetToHome(): void {
 
 /**
  * 在窗口已藏到屏外时立刻复位为折叠搜索态（DOM、窗口尺寸、阴影、原生玻璃同步落位），
- * 保证下次唤出时壳的居中定位、窗口高度与玻璃区域都已就位，绝不出现「从大变小」闪烁。
+ * 保证下次唤出时壳的 North Gravity 定位、窗口高度与玻璃区域都已就位，绝不出现「从大变小」闪烁。
  */
 function resetWhileHidden(): void {
   resetToHome()
   const shouldExpand = Boolean(data.config?.keepQuery && ui.query.trim())
   ui.setExpanded(shouldExpand)
-  setWindowHeight(shouldExpand ? desiredHeight.value : COLLAPSED_HEIGHT, { immediate: true, force: true })
+  setHostWindowHeight(shouldExpand ? desiredHeight.value : COLLAPSED_HEIGHT, {
+    immediate: true,
+    force: true,
+    detent: shouldExpand ? 'expanded' : 'collapsed',
+  })
   syncWindowChrome(0)
   resetOnHidden = true
 }
@@ -296,9 +360,9 @@ function setWindowVisible(visible: boolean): void {
       if (token !== visibilityToken) return
       windowHidden.value = false
       revealed.value = false
-      // 托盘「设置… / 插件管理… / 检查更新…」会在唤出后立刻发 ui/openView：按插件尺寸展示，别套用宿主折叠高度。
+      // 托盘「设置… / 插件管理… / 检查更新…」会在唤出后立刻发 ui/openView：按插件 Size Hint 原子居中展示。
       if (ui.inPluginView && ui.pluginView) {
-        void api.setWindowBounds(effectivePluginSize.value).catch(() => undefined)
+        applyPluginWindowBounds(ui.pluginView, true)
         syncWindowChrome(240)
         scheduleReveal()
         if (ui.pluginView.keepAlive) {
@@ -312,12 +376,11 @@ function setWindowVisible(visible: boolean): void {
       // 每次唤出都从折叠态开始；只有「唤出时保留上次输入」或选中文本带入导致有查询时才直接展开
       const hadQuery = Boolean(ui.query.trim())
       ui.setExpanded(hadQuery)
-      // 唤出 = 回到宿主该有的尺寸：固定宽度 + 内容高度 / 折叠高度
-      // 位置不在这里应用 —— 壳已经裁决过了（每次唤出居中于鼠标所在屏）
+      // 唤出 = 回到宿主当前屏的 Fluid Clamping 宽度 + North Gravity 顶边锚点
       if (hadQuery) {
-        setWindowHeight(desiredHeight.value, { immediate: true, force: true })
+        setHostWindowHeight(desiredHeight.value, { immediate: true, force: true, detent: 'expanded' })
       } else {
-        setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+        setHostWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true, detent: 'collapsed' })
       }
       syncWindowChrome(240)
       scheduleReveal()
@@ -480,11 +543,13 @@ const pinDraggable = computed(
 )
 
 const desiredHeight = computed(() => {
-  // 折叠态 = 只有一行搜索（64px）；展开只向下长高，顶边不动
+  // 折叠态 = 96px；展开只向下长高、顶边零位移，上限跟随当前屏 Work Area 流体求解结果
   if (!ui.expanded) return COLLAPSED_HEIGHT
   const content = rows.value.reduce((sum, row) => sum + rowHeightOf(row, metrics.value), 0)
   const chrome = SEARCH_BAR_HEIGHT + FOOTER_HEIGHT + PANEL_PADDING
-  return Math.min(MAX_WINDOW_HEIGHT, Math.max(MIN_WINDOW_HEIGHT, content + chrome))
+  const maxH = hostExpandedMaxHeight.value
+  const minH = Math.min(hostMinExpandedHeight.value, maxH)
+  return Math.min(maxH, Math.max(minH, content + chrome))
 })
 
 /** 折叠态（= 窗口无壳）：只有一行搜索与圆钮 */
@@ -552,7 +617,7 @@ function noteActivity(): void {
 /** 计算当前形态下壳层原生玻璃的逻辑区域（折叠态 = 胶囊 + 独立圆钮；展开态 / 插件页 = 整窗） */
 function computeSurfaceRegions(): SurfaceRegion[] {
   const alpha = windowHidden.value ? 0 : 1
-  const winW = window.innerWidth || 720
+  const winW = window.innerWidth || hostWidth.value
   const winH = window.innerHeight || COLLAPSED_HEIGHT
 
   if (ui.inPluginView || ui.expanded) {
@@ -570,15 +635,16 @@ function computeSurfaceRegions(): SurfaceRegion[] {
     ]
   }
 
-  // 折叠态宿主窗口固定 720 宽：从宽插件页（如 1080px 密码库）隐藏复位时，
-  // window.innerWidth 可能尚未收到 resize，直接按 720 算胶囊区域避免原生玻璃过宽。
-  const innerW = Math.max(300, 720 - SEARCH_ROW_PADDING_X * 2)
+  // 折叠态宿主宽度取壳层按当前屏 Work Area 流体求解的 hostWidth（而非硬编码 720）：
+  // 从宽插件页隐藏复位时 window.innerWidth 可能尚未收到 resize，按 hostWidth 算胶囊宽度避免原生玻璃过宽。
+  const targetW = hostWidth.value || winW
+  const innerW = Math.max(240, targetW - SEARCH_ROW_PADDING_X * 2)
   const btnCount = revealed.value ? shortcuts.value.length + 1 : 0
   const clusterTotal =
     btnCount > 0
       ? SHORTCUT_CLUSTER_GAP + btnCount * SHORTCUT_BTN_SIZE + (btnCount - 1) * SHORTCUT_BTN_GAP
       : 0
-  const capsuleW = Math.max(300, innerW - clusterTotal)
+  const capsuleW = Math.max(240, innerW - clusterTotal)
 
   const regions: SurfaceRegion[] = [
     {
@@ -650,16 +716,18 @@ function setExpanded(value: boolean): void {
     ui.setExpanded(false)
     scopeHint.value = ''
     syncWindowChrome(0)
-    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+    setHostWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true, detent: 'collapsed' })
     // 收起后只剩搜索框：焦点交还输入，接着就能直接打字
     searchBox.value?.focus()
     return
   }
   ui.setExpanded(true)
   syncWindowChrome(0)
-  setWindowHeight(
+  setHostWindowHeight(
     desiredHeight.value,
-    windowHidden.value ? { immediate: true, force: true } : { durationMs: 220, animateLarge: true },
+    windowHidden.value
+      ? { immediate: true, force: true, detent: 'expanded' }
+      : { durationMs: 220, animateLarge: true, detent: 'expanded' },
   )
 }
 
@@ -766,12 +834,21 @@ onMounted(async () => {
   window.addEventListener('pointermove', onPanelPointerMove)
   window.addEventListener('pointerup', onPanelPointerUp)
   measure()
+  void api
+    .windowBounds()
+    .then((res) => {
+      if (res?.host) applyHostGeometry(res.host)
+    })
+    .catch(() => undefined)
   // 挂载时也应用一次：UI 可能刚重载（内核重启 / 手动刷新），而窗口尺寸还停在上一次的模式上
   // （`inPluginView` 此刻必然是空的，所以这里应用的就是宿主态该有的尺寸）。
-  // 位置不应用 —— 窗口已经显示着（或由壳放在用户上次的位置），别把它挪走
   const hadQuery = Boolean(ui.query.trim())
   ui.setExpanded(hadQuery)
-  setWindowHeight(hadQuery ? desiredHeight.value : COLLAPSED_HEIGHT, { immediate: true, force: true })
+  setHostWindowHeight(hadQuery ? desiredHeight.value : COLLAPSED_HEIGHT, {
+    immediate: true,
+    force: true,
+    detent: hadQuery ? 'expanded' : 'collapsed',
+  })
   syncWindowChrome()
   searchBox.value?.focus()
   scheduleReveal()
@@ -830,33 +907,24 @@ function onWindowResize(): void {
 watch(desiredHeight, (height) => {
   if (ui.inPluginView || windowHidden.value) return
   if (!ui.expanded) {
-    setWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true })
+    setHostWindowHeight(COLLAPSED_HEIGHT, { immediate: true, force: true, detent: 'collapsed' })
     return
   }
-  setWindowHeight(height, { durationMs: 220, animateLarge: true })
+  setHostWindowHeight(height, { durationMs: 220, animateLarge: true, detent: 'expanded' })
 })
 
-/** 进入插件页前记下宿主位置（只用于返回时还原，不落盘） */
-function rememberHostPosition(): void {
-  void api
-    .windowBounds()
-    .then((res) => {
-      hostPosition = res.bounds ? { x: Math.round(res.bounds.x), y: Math.round(res.bounds.y) } : null
-    })
-    .catch(() => {
-      hostPosition = null
-    })
-}
-
-/** 回到宿主态：位置退回进入插件页前的那一处，宽度与高度回到宿主自己的形态 */
+/** 回到宿主态：直接原子切回当前鼠标所在屏的 North Gravity 展开/折叠态 */
 function restoreHostGeometry(): void {
-  const position = hostPosition
-  hostPosition = null
-  if (position) void api.setWindowBounds(position).catch(() => undefined)
-  setWindowHeight(ui.expanded ? desiredHeight.value : COLLAPSED_HEIGHT, { immediate: true, force: true })
+  const expanded = ui.expanded
+  setHostWindowHeight(expanded ? desiredHeight.value : COLLAPSED_HEIGHT, {
+    immediate: true,
+    force: true,
+    detent: expanded ? 'expanded' : 'collapsed',
+    reposition: true,
+  })
 }
 
-/** 「保存当前大小」：把当前尺寸显式写进配置（覆盖清单默认值，下次打开 / 独立窗口沿用） */
+/** 「保存当前大小」：把当前尺寸显式写进配置（覆盖清单默认值，切屏时仍受当前 Work Area 约束） */
 async function saveWindowSize(): Promise<void> {
   const view = ui.pluginView
   if (!view) return
@@ -865,13 +933,14 @@ async function saveWindowSize(): Promise<void> {
   try {
     await api.patchConfig({ windowSizes: { ...known, [view.pluginId]: size } })
     await data.loadConfig()
+    pluginSolvedEffectiveSize.value = size
     ui.showToast('已保存当前大小')
   } catch (err) {
     ui.showToast(err instanceof Error ? err.message : '保存失败')
   }
 }
 
-/** 「恢复默认大小」：删掉保存的覆盖，回到清单声明的初始尺寸 */
+/** 「恢复默认大小」：删掉保存的覆盖，重新按当前屏 Work Area 原子求解并居中 */
 async function resetWindowSize(): Promise<void> {
   const view = ui.pluginView
   if (view && pluginSizeOverride.value !== undefined) {
@@ -884,7 +953,7 @@ async function resetWindowSize(): Promise<void> {
       /* 内核没连上：尺寸仍回到默认，覆盖下次再说 */
     }
   }
-  void api.setWindowBounds(pluginDefaultSize.value).catch(() => undefined)
+  if (view) applyPluginWindowBounds(view, false)
 }
 
 /**
@@ -1074,7 +1143,9 @@ function handleKernelEvent(event: string, payload: unknown): void {
   }
   if (event === 'shell/visibility') {
     sawVisibilityEvent = true
-    const visible = (payload as { visible?: boolean })?.visible !== false
+    const info = payload as { visible?: boolean; host?: HostGeometry } | undefined
+    if (info?.host) applyHostGeometry(info.host)
+    const visible = info?.visible !== false
     setWindowVisible(visible)
     // 每次唤出都让首页（空查询）重查一次。
     // 否则会卡在「query 已清空、response 还是上一次带查询的结果」这种不一致里：
@@ -1375,8 +1446,8 @@ function handleResult(result?: ActionResult): void {
 }
 
 /**
- * 打开插件页：记下宿主位置，设置窗口尺寸 —— 用户保存过就用保存值，否则用清单声明
- * （缺省 720×560）；再从这一刻起允许用户缩放。
+ * 打开或切换插件页：交由壳层按当前屏 Work Area 使用 Center Window Gravity
+ * 在单次原子几何更新中完成安全区缩容、正中定位与原生玻璃表面同步；再开放手动缩放。
  */
 function openViewWithSize(view: PluginViewState): void {
   const existing = view.keepAlive ? ui.findKeptView(view.pluginId, view.command) : undefined
@@ -1388,14 +1459,10 @@ function openViewWithSize(view: PluginViewState): void {
         void api.closeSession(ui.pluginView.sid).catch(() => undefined)
       }
     }
-    if (!ui.inPluginView) rememberHostPosition()
-    pluginDefaultSize.value = { width: view.width ?? 720, height: view.height ?? 560 }
+    if (view.windowSize) existing.windowSize = view.windowSize
     ui.activateKeptView(existing.sid)
     if (view.sid !== existing.sid) void api.closeSession(view.sid).catch(() => undefined)
-    void api
-      .setWindowBounds(effectivePluginSize.value)
-      .then(() => requestAnimationFrame(() => measure()))
-      .catch(() => undefined)
+    applyPluginWindowBounds(existing, true)
     getPluginRef(existing.sid)?.postEvent('view/visibility', { visible: true })
     focusActivePluginView()
     return
@@ -1407,13 +1474,8 @@ function openViewWithSize(view: PluginViewState): void {
       void api.closeSession(ui.pluginView.sid).catch(() => undefined)
     }
   }
-  if (!ui.inPluginView) rememberHostPosition()
-  pluginDefaultSize.value = { width: view.width ?? 720, height: view.height ?? 560 }
   ui.openPluginView(view)
-  void api
-    .setWindowBounds(effectivePluginSize.value)
-    .then(() => requestAnimationFrame(() => measure()))
-    .catch(() => undefined)
+  applyPluginWindowBounds(view, true)
 }
 
 /**

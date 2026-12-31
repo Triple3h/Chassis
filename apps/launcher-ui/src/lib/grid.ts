@@ -25,9 +25,11 @@ export const GRID_HEADER_HEIGHT = 28
 export const GRID_PADDING_X = 12
 /** 上下内边距（列表容器 py-2，DESIGN §7.4） */
 export const GRID_PADDING_Y = 8
-/** 每格最小宽度：列数由容器宽度除以它得出 */
+/** 每格最小宽度：列数由容器逻辑宽度除以它得出（小屏 640 → 6 列，经典 720 → 7 列，大屏 860 → 9 列） */
 export const GRID_MIN_CELL = 90
-export const GRID_MAX_COLUMNS = 7
+export const GRID_MAX_COLUMNS = 9
+/** 无壳开发态回退宿主宽度（真壳在线时由壳层 Display-Aware Geometry Policy 动态求解） */
+export const DEFAULT_HOST_WIDTH = 720
 /** 搜索行几何常量（与 SearchBox.vue 样式及原生玻璃表面坐标共用唯一真源） */
 export const SEARCH_ROW_PADDING_X = 16
 export const SEARCH_ROW_TOP = 16
@@ -53,7 +55,7 @@ export const PANEL_PADDING = 16
 /** 折叠时保留的行数；0 = 不折叠 */
 const COLLAPSE_ROWS: Record<ResultGroup, number> = { pinned: 1, best: 3, recent: 2, plugins: 2 }
 
-/** 容器宽度 → 列数（窗口宽度固定 720，实际恒为 7；保留自适应是为了以后放开改宽） */
+/** 容器逻辑宽度 → 自适应网格列数（上限 9 列，requirements §3.2） */
 export function columnsFor(width: number): number {
   const usable = Math.max(0, width - GRID_PADDING_X * 2)
   const cols = Math.floor(usable / GRID_MIN_CELL)

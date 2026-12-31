@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, type HostGeometry } from './api'
 import { isSpringAtRest, stepCriticallyDampedSpring } from './spring'
 
 export { isSpringAtRest, stepCriticallyDampedSpring } from './spring'
@@ -47,28 +47,60 @@ export function cancelWindowHeightAnimation(): void {
   velocity = 0
 }
 
+let currentDetent: 'collapsed' | 'expanded' | undefined
+let hostMetricsListener: ((host: HostGeometry) => void) | undefined
+
+function sendHeight(
+  height: number,
+  options: { detent?: 'collapsed' | 'expanded'; reposition?: boolean; onHost?: (host: HostGeometry) => void },
+): Promise<void> {
+  return api
+    .setWindowHeight(height, { detent: options.detent, reposition: options.reposition })
+    .then((res) => {
+      if (res?.host) options.onHost?.(res.host)
+    })
+    .catch(() => undefined)
+}
+
 /**
- * 把窗口高度调到 `target`（逻辑像素）。
+ * 把窗口高度调到 `target`（逻辑像素），保持宿主 North Gravity 顶边零位移。
  * 同一个高度重复调用会被忽略；带 `immediate` 时直接落位不缓动；
- * `force` 连「同一个高度」的判断也跳过 —— 用于用户手动缩放之后**恢复默认尺寸**：
- * 这时窗口真实尺寸早已不是缓存记的那个值，不强制发一次就复位不了。
+ * `force` 连「同一个高度」的判断也跳过；`reposition` 用于从插件页原子切回当前屏宿主态。
  */
 export function setWindowHeight(
   target: number,
-  options: { immediate?: boolean; force?: boolean; durationMs?: number; animateLarge?: boolean } = {},
+  options: {
+    immediate?: boolean
+    force?: boolean
+    durationMs?: number
+    animateLarge?: boolean
+    detent?: 'collapsed' | 'expanded'
+    reposition?: boolean
+    onHost?: (host: HostGeometry) => void
+  } = {},
 ): void {
   const to = Math.round(target)
   const settledAtTarget = !running && Math.round(currentHeight) === to
-  if (started && options.force !== true && options.immediate !== true && to === targetHeight && (running || settledAtTarget)) {
+  if (
+    started &&
+    options.force !== true &&
+    options.immediate !== true &&
+    options.reposition !== true &&
+    to === targetHeight &&
+    (running || settledAtTarget)
+  ) {
     return
   }
 
   const from = running ? currentHeight : Math.round(window.innerHeight)
   const nextResponseSec = ((options.durationMs ?? DURATION_MS) / 1000) * RESPONSE_SCALE
+  if (options.onHost) hostMetricsListener = options.onHost
+  currentDetent = options.detent
 
   const snap =
     options.immediate === true ||
     options.force === true ||
+    options.reposition === true ||
     !started ||
     (options.animateLarge !== true && Math.abs(to - from) > MAX_ANIMATED_DELTA) ||
     prefersReducedMotion()
@@ -82,7 +114,11 @@ export function setWindowHeight(
     targetHeight = to
     responseSec = nextResponseSec
     lastSentHeight = to
-    void api.setWindowHeight(to).catch(() => undefined)
+    void sendHeight(to, {
+      detent: options.detent,
+      reposition: options.reposition,
+      onHost: hostMetricsListener,
+    })
     return
   }
 
@@ -122,7 +158,7 @@ async function runSpringLoop(token: number): Promise<void> {
       running = false
       if (lastSentHeight !== finalTarget) {
         lastSentHeight = finalTarget
-        await api.setWindowHeight(finalTarget).catch(() => undefined)
+        await sendHeight(finalTarget, { detent: currentDetent, onHost: hostMetricsListener })
       }
       return
     }
@@ -130,7 +166,7 @@ async function runSpringLoop(token: number): Promise<void> {
     const rounded = Math.round(currentHeight)
     if (rounded !== lastSentHeight) {
       lastSentHeight = rounded
-      await api.setWindowHeight(rounded).catch(() => undefined)
+      await sendHeight(rounded, { detent: currentDetent, onHost: hostMetricsListener })
       if (token !== generation) return
     }
   }

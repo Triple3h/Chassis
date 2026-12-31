@@ -306,7 +306,7 @@ defineExpose({ focus, input })
   position: relative;
   overflow: hidden;
   flex: 1 1 auto;
-  min-width: 300px;
+  min-width: 240px;
   height: var(--cx-search-height, 56px);
   display: flex;
   align-items: center;

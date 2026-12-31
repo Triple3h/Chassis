@@ -756,9 +756,9 @@ onUnmounted(() => {
     </div>
 
     <!-- 主体：每页一份「输入 / 输出」分栏（非当前页只是隐藏，撤销栈与树状态都留着） -->
-    <div ref="wrapRef" class="flex min-h-0 flex-1" @drop="onDrop" @dragover.prevent>
-      <div v-for="t in tabs" v-show="t.id === activeId" :key="t.id" class="flex min-h-0 min-w-0 flex-1">
-        <div class="flex min-w-0 flex-col" :style="{ width: split + '%' }">
+    <div ref="wrapRef" class="jt-split-wrap flex min-h-0 flex-1" @drop="onDrop" @dragover.prevent>
+      <div v-for="t in tabs" v-show="t.id === activeId" :key="t.id" class="jt-split-pane flex min-h-0 min-w-0 flex-1">
+        <div class="jt-split-left flex min-w-0 flex-col" :style="{ width: split + '%' }">
           <div class="flex items-center gap-2 border-b border-line px-3 py-2 text-caption text-muted">
             <span>输入</span>
             <span v-if="t.result?.stats" class="text-muted">{{ t.result.stats.inChars.toLocaleString() }} 字符</span>
@@ -777,9 +777,9 @@ onUnmounted(() => {
           />
         </div>
 
-        <div class="w-px cursor-col-resize bg-line hover:bg-accent" @mousedown="startDrag" />
+        <div class="jt-split-divider w-px cursor-col-resize bg-line hover:bg-accent" @mousedown="startDrag" />
 
-        <div class="flex min-w-0 flex-1 flex-col">
+        <div class="jt-split-right flex min-w-0 flex-1 flex-col">
           <!-- 右栏只有半扇窗宽（720 窗口下约 388px）：这一行必须能缩。
                标签不换行、三个动作收成图标，剩下的交给 flex-wrap 兜底 —— 
                原来写死一行时「树视图」被挤成 29px 宽、竖着折了四行。 -->

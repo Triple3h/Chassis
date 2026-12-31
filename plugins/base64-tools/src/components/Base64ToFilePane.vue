@@ -217,7 +217,7 @@ defineExpose({ setSource })
 </script>
 
 <template>
-  <div class="grid flex-1 min-h-0 grid-cols-2 gap-3 p-3 overflow-hidden">
+  <div class="b64-split-grid grid flex-1 min-h-0 grid-cols-2 gap-3 p-3 overflow-hidden">
     <!-- 左栏：Base64 / Data URI 输入 -->
     <section
       class="b64-card flex flex-col rounded-lg min-w-0 min-h-0 overflow-hidden"

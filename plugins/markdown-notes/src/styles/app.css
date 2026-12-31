@@ -353,3 +353,47 @@ button:focus-visible {
 .md-body del {
   color: var(--launcher-faint);
 }
+
+/* 容器查询降级：小屏缩窗时收窄侧栏，分栏编辑/预览自动上下堆叠 */
+.md-workspace {
+  container-type: inline-size;
+}
+
+.md-sidebar {
+  width: 236px;
+}
+
+@container (max-width: 840px) {
+  .md-sidebar {
+    width: 176px;
+  }
+
+  .md-split-stage {
+    flex-direction: column;
+  }
+
+  .md-split-first {
+    width: 100%;
+    flex: 1 1 50%;
+    border-right: 0;
+    border-bottom: 1px solid var(--launcher-line);
+  }
+
+  .md-split-second {
+    width: 100%;
+    flex: 1 1 50%;
+  }
+}
+
+@container (max-width: 640px) {
+  .md-workspace {
+    flex-direction: column;
+  }
+
+  .md-sidebar {
+    width: 100%;
+    max-height: 152px;
+    border-right: 0;
+    border-bottom: 1px solid var(--launcher-line);
+  }
+}

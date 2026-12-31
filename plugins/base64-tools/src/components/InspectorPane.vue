@@ -211,7 +211,7 @@ defineExpose({ seedJwt })
           </span>
         </div>
 
-        <div class="grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
+        <div class="b64-split-grid grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
           <section class="b64-card flex flex-col rounded-lg min-h-0 overflow-hidden">
             <div class="flex items-center justify-between border-b border-line px-3 py-2">
               <span class="text-ui font-medium text-fg">Header</span>
@@ -255,7 +255,7 @@ defineExpose({ seedJwt })
     </div>
 
     <!-- 2. HTTP Basic Auth -->
-    <div v-else-if="subMode === 'basic'" class="grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
+    <div v-else-if="subMode === 'basic'" class="b64-split-grid grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
       <!-- 生成 -->
       <section class="b64-card flex flex-col rounded-lg p-4 gap-3 overflow-auto launcher-scroll">
         <div class="flex items-center justify-between">
@@ -390,7 +390,7 @@ defineExpose({ seedJwt })
     </div>
 
     <!-- 3. 结构诊断 & Hex Dump -->
-    <div v-else class="grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
+    <div v-else class="b64-split-grid grid flex-1 min-h-0 grid-cols-2 gap-3 overflow-hidden">
       <section class="b64-card flex flex-col rounded-lg min-h-0 overflow-hidden">
         <div class="flex items-center justify-between border-b border-line px-3 py-2">
           <span class="text-ui font-medium text-fg">待检测的 Base64 / Data URI / PEM</span>

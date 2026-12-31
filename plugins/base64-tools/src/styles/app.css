@@ -191,3 +191,25 @@ button:focus-visible,
   white-space: pre;
   font-variant-numeric: tabular-nums;
 }
+
+/* 容器查询降级：双栏工具页在小屏缩窗时自然转为单栏纵向滚动 */
+@container plugin-shell (max-width: 780px) {
+  .b64-split-grid {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .b64-split-grid > section {
+    min-height: 220px;
+  }
+
+  .b64-split-flex {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .b64-split-side {
+    width: 100%;
+    flex-shrink: 0;
+  }
+}

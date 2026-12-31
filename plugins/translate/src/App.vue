@@ -410,7 +410,7 @@ watch([target, provider], () => {
               <span class="text-caption text-muted">按命名风格复制</span>
               <span class="launcher-chip">{{ modLabel }}1 – {{ modLabel }}9</span>
             </div>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="tr-variants-grid grid grid-cols-2 gap-2">
               <button
                 v-for="(variant, index) in variants"
                 :key="variant.id"

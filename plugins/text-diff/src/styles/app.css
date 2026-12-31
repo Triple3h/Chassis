@@ -84,3 +84,20 @@ textarea.launcher-textarea {
   line-height: 20px;
   padding: 8px 10px;
 }
+
+/* 容器查询降级：小屏缩窗时两侧编辑框纵向堆叠 */
+@container plugin-shell (max-width: 760px) {
+  .td-edit-wrap {
+    flex-direction: column;
+  }
+
+  .td-edit-side {
+    min-height: 0;
+    flex: 1 1 50%;
+  }
+
+  .td-edit-side-b {
+    border-left: 0;
+    border-top: 1px solid var(--launcher-line);
+  }
+}

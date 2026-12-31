@@ -1,4 +1,4 @@
-import type { ActionDecl, ActionResult, AuditRecord, Config, PluginRuntimeInfo, ResultItem } from '@launcher/plugin-manifest'
+import type { ActionDecl, ActionResult, AuditRecord, Config, PluginRuntimeInfo, ResultItem, WindowSize } from '@launcher/plugin-manifest'
 import type { RankedResult, SearchResponse } from './types'
 
 /** 内核地址：生产由内核托管（same-origin），开发用 `?kernel=` 指定 */
@@ -103,6 +103,29 @@ export type ResizeDirection =
   | 'southEast'
   | 'southWest'
 
+export interface HostGeometry {
+  width: number
+  collapsedHeight: number
+  expandedHeight: number
+  minExpandedHeight: number
+  workArea?: { width: number; height: number; scale: number }
+}
+
+export interface WindowSizePair {
+  width: number
+  height: number
+}
+
+export interface SetWindowBoundsPayload {
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  gravity?: 'center' | 'north'
+  sizeHint?: WindowSize
+  overrideSize?: WindowSizePair
+}
+
 export type NativeSurfaceMode = 'liquid-glass' | 'vibrancy' | 'none'
 
 export interface SurfaceRegion {
@@ -175,8 +198,18 @@ export const api = {
   closeSession: (sid: string) => request<{ ok: boolean }>('/api/session/close', { method: 'POST', body: JSON.stringify({ sid }) }),
   reportCrash: (sid: string, reason: string) =>
     request<{ ok: boolean }>('/api/session/crashed', { method: 'POST', body: JSON.stringify({ sid, reason }) }),
-  setWindowHeight: (height: number) =>
-    request<{ ok: boolean }>('/api/window/setHeight', { method: 'POST', body: JSON.stringify({ height }) }),
+  setWindowHeight: (
+    height: number,
+    options?: { detent?: 'collapsed' | 'expanded'; reposition?: boolean },
+  ) =>
+    request<{ ok: boolean; height?: number; width?: number; host?: HostGeometry }>('/api/window/setHeight', {
+      method: 'POST',
+      body: JSON.stringify({
+        height,
+        ...(options?.detent ? { detent: options.detent } : {}),
+        ...(options?.reposition ? { reposition: true } : {}),
+      }),
+    }),
   /** 系统窗口投影：折叠态无壳要关掉（透明窗口的矩形投影会形成双重黑边） */
   setWindowShadow: (enabled: boolean) =>
     request<{ ok: boolean; enabled: boolean }>('/api/window/shadow', { method: 'POST', body: JSON.stringify({ enabled }) }),
@@ -195,15 +228,23 @@ export const api = {
    * `bounds: null` = 问不到壳（standalone / 未连接）—— 当「没记过」处理，别编默认值。
    */
   windowBounds: () =>
-    request<{ ok: boolean; bounds: { x: number; y: number; width: number; height: number } | null }>(
-      '/api/window/bounds',
-    ),
+    request<{
+      ok: boolean
+      bounds: { x: number; y: number; width: number; height: number } | null
+      host?: HostGeometry
+    }>('/api/window/bounds'),
   /**
-   * 应用用户记忆的窗口几何（唤出 / 切换窗口态时还原）：x/y 与 width/height 各自成对、至少给一对。
-   * 与 `setWindowHeight`（内容自适应）是两条路，别混用。
+   * 应用窗口几何或插件页 Center Gravity 原子展示：
+   * - 传 `gravity: 'center'` + `sizeHint` / `overrideSize` 时由壳层按当前屏 Work Area 原子缩容并居中；
+   * - 兼容直接传 `x/y` 或 `width/height`。
    */
-  setWindowBounds: (bounds: { x?: number; y?: number; width?: number; height?: number }) =>
-    request<{ ok: boolean }>('/api/window/setBounds', { method: 'POST', body: JSON.stringify(bounds) }),
+  setWindowBounds: (bounds: SetWindowBoundsPayload) =>
+    request<{
+      ok: boolean
+      bounds?: { x: number; y: number; width: number; height: number }
+      defaultSize?: WindowSizePair
+      effectiveSize?: WindowSizePair
+    }>('/api/window/setBounds', { method: 'POST', body: JSON.stringify(bounds) }),
   /**
    * 把当前插件页移到独立窗口（原生标题栏，自由拖动 / 缩放）。
    * 会话不重建：宿主只清掉 iframe，由独立窗口接着用同一个 sid。

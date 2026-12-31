@@ -3,8 +3,9 @@
   "title": "设置与插件管理",
   "version": "0.1.4",
   "windowSize": {
-    "width": 1200,
-    "height": 780
+    "preset": "large",
+    "minWidth": 760,
+    "minHeight": 500
   },
   "private": true,
   "type": "module",

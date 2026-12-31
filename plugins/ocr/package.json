@@ -5,8 +5,9 @@
   "description": "本地离线 OCR：截图识字、图片识字、剪贴板图片识字（macOS Vision / Windows WinRT OCR）",
   "version": "0.1.0",
   "windowSize": {
-    "width": 1080,
-    "height": 720
+    "preset": "wide",
+    "minWidth": 720,
+    "minHeight": 480
   },
   "private": true,
   "type": "module",

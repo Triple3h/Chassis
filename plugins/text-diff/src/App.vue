@@ -329,12 +329,12 @@ watch([ignoreCase, ignoreWhitespace, collapse], () => void syncFooter())
     </div>
 
     <!-- 编辑两侧 -->
-    <div v-if="view === 'edit'" class="flex min-h-0 flex-1">
+    <div v-if="view === 'edit'" class="td-edit-wrap flex min-h-0 flex-1">
       <div
         v-for="side in (['a', 'b'] as const)"
         :key="side"
-        class="flex min-w-0 flex-1 flex-col border-line"
-        :class="side === 'b' ? 'border-l' : ''"
+        class="td-edit-side flex min-w-0 flex-1 flex-col border-line"
+        :class="side === 'b' ? 'td-edit-side-b border-l' : ''"
         @drop="onDrop(side, $event)"
         @dragover.prevent
       >

@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { api } from '../lib/api'
 import type { ResultGroup } from '../lib/grid'
 import type { RankedResult } from '../lib/types'
+import type { WindowSize } from '@launcher/plugin-manifest'
 
 export interface PluginViewState {
   sid: string
@@ -10,9 +11,11 @@ export interface PluginViewState {
   pluginId: string
   command: string
   title: string
-  /** 清单声明的初始尺寸（插件页打开时应用；缺省 720×560） */
+  /** 清单参考尺寸（无壳开发态回退；壳在线时由壳按 windowSize 动态求解） */
   width?: number
   height?: number
+  /** 清单声明的语义体量档位或 Size Hint（plugin-spec §3.7） */
+  windowSize?: WindowSize
   /** 离开插件页或窗口隐藏后在后台保留 iframe 与会话 */
   keepAlive?: boolean
 }

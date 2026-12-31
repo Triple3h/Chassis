@@ -2,10 +2,7 @@
   "name": "translate",
   "title": "聚合翻译",
   "version": "0.6.6",
-  "windowSize": {
-    "width": 1000,
-    "height": 680
-  },
+  "windowSize": "standard",
   "private": true,
   "type": "module",
   "apiVersion": "2",

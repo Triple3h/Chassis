@@ -453,3 +453,30 @@ span.jchev {
   background: var(--launcher-line);
   color: var(--launcher-fg);
 }
+
+/* 小屏缩窗降级：双栏（输入 / 树视图）自动转为上下分栏 */
+.jt-split-wrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 780px) {
+  .jt-split-pane {
+    flex-direction: column;
+  }
+
+  .jt-split-left {
+    width: 100% !important;
+    min-height: 0;
+    flex: 1 1 50%;
+    border-bottom: 1px solid var(--launcher-line);
+  }
+
+  .jt-split-divider {
+    display: none;
+  }
+
+  .jt-split-right {
+    min-height: 0;
+    flex: 1 1 50%;
+  }
+}

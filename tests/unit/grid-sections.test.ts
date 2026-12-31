@@ -7,7 +7,7 @@
  * 守的是「哪个分区在什么输入下出现、按什么顺序」，以及插件的折叠行数（默认 2 行）。
  */
 import { assert, assertEqual, run, test } from '../helpers/assert'
-import { buildSections, type BuildSectionsInput, type ResultGroup } from '../../apps/launcher-ui/src/lib/grid'
+import { buildSections, columnsFor, type BuildSectionsInput, type ResultGroup } from '../../apps/launcher-ui/src/lib/grid'
 import type { RankedResult } from '../../apps/launcher-ui/src/lib/types'
 
 function makeResult(key: string, title: string): RankedResult {
@@ -64,6 +64,14 @@ test('插件超过两行折叠，展开后全给', () => {
 
 test('没有插件也没有固定项：两个分区都不产出（交给空状态文案）', () => {
   assertEqual(sections({}).length, 0)
+})
+
+test('网格列数随宿主逻辑宽度自适应（6 列小屏到 9 列大屏）', () => {
+  assertEqual(columnsFor(640), 6, '小屏 640px 宿主应落 6 列')
+  assertEqual(columnsFor(720), 7, '经典 720px 宿主应落 7 列')
+  assertEqual(columnsFor(800), 8, '16 寸屏 ~800px 宿主应落 8 列')
+  assertEqual(columnsFor(860), 9, '2K/4K/5K 大屏 860px 宿主应落 9 列')
+  assertEqual(columnsFor(1200), 9, '网格列数上限为 9 列')
 })
 
 const failed = await run('启动台首页分区')

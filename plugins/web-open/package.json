@@ -2,10 +2,7 @@
   "name": "web-open",
   "title": "网址直达",
   "version": "0.1.3",
-  "windowSize": {
-    "width": 880,
-    "height": 620
-  },
+  "windowSize": "compact",
   "private": true,
   "type": "module",
   "apiVersion": "2",
