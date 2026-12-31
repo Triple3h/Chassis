@@ -38,6 +38,7 @@ pub fn dispatch(app: &AppHandle, method: &str, params: &Value) -> Outcome {
         "window.bounds" => Outcome::Now(window::bounds(app)),
         "window.setBounds" => Outcome::Now(window::set_bounds(app, params)),
         "window.detach" => Outcome::Now(window::detach(app, params)),
+        "window.setDetachedTheme" => Outcome::Now(window::set_detached_theme(app, params)),
         "window.closeDetached" => Outcome::Now(window::close_detached(app, params)),
         "window.setHeight" => Outcome::Now(window::set_height(app, params)),
         "window.setShadow" => Outcome::Now(window::set_shadow(app, params)),

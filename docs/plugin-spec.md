@@ -232,6 +232,7 @@ interface SettingDecl {
 4. 出厂插件现状（可作写法参照）：
    - `file-search`：macOS = Spotlight（`mdfind`）；Windows = **复用用户已装的 Everything**（按官方 IPC 协议实现，
      探不到则按需索引用户目录和本机固定盘，按层扫描，跳过系统、构建目录及重解析点）。独立 view 接收可选的 `args.text`，通过 exec.run 调用 files。传入 `operation: "volumes"` 只列出固定盘，查询传入 `query` 和可选 `kind`，返回名称、路径、目录标记、大小及修改时间。用户指定目录后仅索引该范围，最大 50 万项、缓存 10 分钟，支持手动重建。没有全局贡献命令；
+     用户开启预览后，通过 `files` 传入 `{operation:"preview", path}`。结果按 `kind` 区分，`text` 返回纯文本片段，`image` 返回本机重编码的缩略图 `src`，`metadata` 使用搜索结果已有的文件信息。默认关闭，不加载远程内容。
    - `app-launcher`：macOS = `.app` bundle 扫描；Windows = 开始菜单 / 桌面快捷方式 + 注册表 `App Paths`；
    - `host-manager`：macOS = `osascript` + POSIX ACL；Windows = UAC + `icacls`（免授权写入的等价物）；
    - `screen-recorder`：`platforms: ["macos", "windows"]`，两端后端二选一（编译期决定，见 `src/macos.rs` /
@@ -665,7 +666,7 @@ const content = await hostUi.getSearchContent()
 | `storage.clear()` | `storage` | | `void` |
 | `hostUi.getSearchContent()` | `hostUi` | | `string` |
 | `hostUi.setSearchContent(v)` | `hostUi` | | `boolean` |
-| `hostUi.clearSearchContent()` | `hostUi` | | `boolean` |
+| `hostUi.clearSearchContent()` | `hostUi` | 当前插件消费输入后清空主搜索词，保留当前插件页；后台会话的清空请求不打断其他插件页 | `boolean` |
 | `hostUi.setFooter(buttons)` | `hostUi` | 见 §10.3 | `boolean` |
 | `hostUi.hide()` | `hostUi` | | `void` |
 | `window.startDrag()` | — | — | `void`（无边框窗口：页首 `<header>` 与顶缘 8px 已由 SDK 自动接管；只有自定义拖动区才需要手动调用。具名导出是 `hostWindow`，聚合对象上为 `api.window`） |

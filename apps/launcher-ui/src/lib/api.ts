@@ -318,6 +318,7 @@ export function subscribeEvents(
       'search/results',
       'ui/searchContent',
       'ui/footer',
+      'ui/theme',
       'ui/hide',
       'ui/openView',
       'shell/visibility',

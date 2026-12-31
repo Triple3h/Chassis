@@ -821,6 +821,8 @@ dependencies = [
 name = "launcher-plugin-file-search"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
  "launcher-plugin-sdk",
  "notify",
  "serde_json",

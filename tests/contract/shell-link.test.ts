@@ -291,6 +291,27 @@ test('状态条把壳的那一半算进去（app.usage → /api/system/stats）'
   assert(shell.sent.includes('app.usage'), '内核必须真的去问壳要占用，而不是只报自己')
 })
 
+test('独立窗口外观：初次加载、实时事件与原生标题栏都收到当前主题', async () => {
+  const seen: string[] = []
+  const sub = h.subscribe(({ event, data }) => {
+    if (event === 'ui/theme') seen.push((data as { theme: string }).theme)
+  })
+  await sub.ready
+  try {
+    for (const theme of ['light', 'dark']) {
+      shell.sent.length = 0
+      const count = seen.length
+      await h.api('/api/ui/theme', { method: 'POST', body: JSON.stringify({ theme }) })
+      await h.waitFor(() => seen.length > count, 2000, '独立页主题事件')
+      assertEqual(seen[count], theme)
+      assertEqual((await h.api<{ theme: string }>('/api/bootstrap')).theme, theme)
+      assert(shell.sent.includes('window.setDetachedTheme'), '同步原生标题栏')
+    }
+  } finally {
+    sub.stop()
+  }
+})
+
 const failed = await run('壳 ↔ 内核 通知契约')
 await h.stop()
 if (failed > 0) process.exit(1)

@@ -38,7 +38,7 @@ import {
 import { formatKeys, matchChord } from './lib/keys'
 import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
-import { suggestPlugins } from './lib/suggestions'
+import { fileSearchArgs, isFileQuery, suggestPlugins } from './lib/suggestions'
 import { cancelWindowHeightAnimation, setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
@@ -510,7 +510,7 @@ const sections = computed(() =>
     query: ui.query.trim(),
     pinned: data.pinnedResults,
     best: data.results,
-    suggestions: data.config?.extendedSearch || data.searchPending || !data.response
+    suggestions: (data.config?.extendedSearch && !isFileQuery(ui.query)) || data.searchPending || !data.response
       ? []
       : suggestPlugins(ui.query, data.plugins, [...data.pinnedResults, ...data.results]),
     recent: data.recentResults,
@@ -761,7 +761,7 @@ async function openShortcut(shortcut: ShortcutView): Promise<void> {
   const view = plugin?.commands?.find((command) => command.mode === 'view' && !command.hidden)
   if (plugin && view) {
     try {
-      const res = await api.invoke(`${plugin.id}:${view.name}`)
+      const res = await api.invoke(`${plugin.id}:${view.name}`, fileSearchArgs(plugin, view.name, ui.query))
       handleResult(res.result)
     } catch (err) {
       ui.showToast(err instanceof Error ? err.message : '打开插件失败')
@@ -820,6 +820,7 @@ function onNativeDragLeave(): void {
 
 // ── 初始化 ───────────────────────────────────────────────────
 onMounted(async () => {
+  systemScheme.addEventListener('change', onSystemSchemeChange)
   window.addEventListener('chassis:drop', onNativeDrop)
   window.addEventListener('chassis:drag-enter', onNativeDragEnter)
   window.addEventListener('chassis:drag-leave', onNativeDragLeave)
@@ -872,6 +873,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  systemScheme.removeEventListener('change', onSystemSchemeChange)
   window.removeEventListener('chassis:drop', onNativeDrop)
   window.removeEventListener('chassis:drag-enter', onNativeDragEnter)
   window.removeEventListener('chassis:drag-leave', onNativeDragLeave)
@@ -1095,9 +1097,14 @@ watch(
   },
 )
 
+const systemScheme = window.matchMedia('(prefers-color-scheme: dark)')
+function onSystemSchemeChange(): void {
+  if (data.config?.theme === 'system') applyTheme()
+}
+
 function applyTheme(): void {
   const preference = data.config?.theme ?? 'system'
-  const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+  const systemDark = systemScheme.matches
   const theme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
   document.documentElement.dataset.theme = theme
   document.documentElement.dataset.density = data.config?.density ?? 'comfortable'
@@ -1136,9 +1143,14 @@ function handleKernelEvent(event: string, payload: unknown): void {
     return
   }
   if (event === 'ui/searchContent') {
-    const info = payload as { value?: string; source?: string } | undefined
+    const info = payload as { value?: string; source?: string; sid?: string } | undefined
     if (info?.source === 'selection' && ui.inPluginView) return
     const value = info?.value ?? ''
+    // 插件读完初始输入后可清空搜索框。setQuery 会退出当前页面，只用于新的搜索。
+    if (ui.pluginView && info?.sid && value === '') {
+      if (ui.pluginView.sid === info.sid) ui.query = ''
+      return
+    }
     if (ui.pluginView?.keepAlive) {
       getPluginRef(ui.pluginView.sid)?.postEvent('view/visibility', { visible: false })
     }
@@ -1392,9 +1404,9 @@ async function executeResult(result: RankedResult): Promise<void> {
     ui.showToast('该插件已不可用')
     return
   }
-  if (result.suggestion) {
-    // 文件搜索关闭了命令历史。其余插件通过 hostUi 读取本次输入，避免原文进入历史快照。
-    const args = result.pluginId === 'file-search' ? { text: ui.query } : undefined
+  const plugin = data.plugins.find(item => item.id === result.pluginId)
+  if (result.suggestion || (result.pluginId === 'file-search' && result.command === 'panel')) {
+    const args = plugin && fileSearchArgs(plugin, result.command, ui.query)
     const res = await api.invoke(`${result.pluginId}:${result.command}`, args)
     handleResult(res.result)
     await data.refreshLists()

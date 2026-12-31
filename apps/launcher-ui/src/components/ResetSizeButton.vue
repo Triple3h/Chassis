@@ -34,14 +34,13 @@ const emit = defineEmits<{ (e: 'reset'): void }>()
   gap: 8px;
   height: 24px;
   padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  color: var(--fg-muted);
-  background: var(--panel-2);
+  border-radius: var(--cx-radius-control);
+  border: none;
+  color: var(--cx-text-secondary);
+  background: transparent;
   font-size: 11.5px;
   transition:
     color var(--motion-instant) var(--motion-ease-move),
-    border-color var(--motion-instant) var(--motion-ease-move),
     background-color var(--motion-instant) var(--motion-ease-move);
 }
 
@@ -50,8 +49,13 @@ const emit = defineEmits<{ (e: 'reset'): void }>()
 }
 
 .reset-size:hover:not(:disabled) {
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  color: var(--cx-text-primary);
+  background: var(--cx-control-hover);
+}
+
+.reset-size:focus-visible {
+  outline: var(--cx-focus-width) solid var(--cx-accent);
+  outline-offset: var(--cx-focus-offset);
 }
 
 .reset-size:active:not(:disabled) {

@@ -87,7 +87,7 @@ function startKernel() {
         method === 'app.info'
           ? { shellVersion: '0.1.23', shellHotVersion: '0.1.0', platform: 'macos', arch: 'arm64', bundlePath: null, canSelfUpdate: false, kernelSwap: true }
           : method === 'window.isVisible'
-            ? { ok: true, visible: true }
+            ? true
             : method === 'window.bounds'
               ? { ok: true, x: 0, y: 0, width: 1000, height: 720 }
               : { ok: true }

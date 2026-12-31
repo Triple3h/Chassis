@@ -11,7 +11,7 @@
 </script>
 
 <template>
-  <footer class="flex h-8 shrink-0 items-center gap-3 border-t border-[var(--cx-border-soft)] px-3 text-caption text-muted">
+  <footer class="flex h-8 shrink-0 items-center gap-3 px-4 text-caption text-muted">
     <slot />
   </footer>
 </template>

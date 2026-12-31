@@ -1,15 +1,16 @@
 //! 结果项的二级面板内容（`plugin-spec` §9.2 的 `detail`，**纯文本**）：
 //! 文本类给前若干行，其余给元数据（类型 / 大小）。
 //!
-//! 这是 m5 计划 §B2.7 的**第一步**（零契约变更：不新增字段、不新增 capability ——
-//! 读文件的权限已由 `exec.spawn`「可读写文件」覆盖）。富预览（图片缩略图 / PDF 首页）
-//! 需要新 capability 与结果项字段，另议。
+//! 独立插件页只在开启预览后调用 panel。缩略图在本地重编码，不加载原始文件或外部资源。
 //!
 //! 成本约束（很重要）：搜索是热路径，**只对最终要展示的那几条算**（宿主还要走 200ms 预算）：
 //!  - 文本判定 = 扩展名白名单 + 大小上限 + 首 8KB 不含 NUL 字节；
 //!  - 读盘只读前 `SCAN_BYTES`，读不到（权限 / 被占用 / 不是文件）一律退回元数据，不报错。
 
-use std::io::Read;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use image::{ImageFormat, ImageReader};
+use serde_json::{json, Value};
+use std::io::{Cursor, Read};
 use std::path::Path;
 
 /// 文本预览的大小上限（超过就只给元数据）
@@ -23,11 +24,86 @@ const MAX_LINES: usize = 20;
 /// 单行的字符上限（防止一行几千字符把面板撑爆）
 const MAX_LINE_CHARS: usize = 200;
 
+pub fn panel(path: &str) -> Value {
+    let target = Path::new(path);
+    let fallback = json!({"kind":"metadata"});
+    if !target.is_absolute() || path.starts_with(r"\\") || path.starts_with("//") {
+        return fallback;
+    }
+    let Ok(meta) = target.symlink_metadata() else {
+        return fallback;
+    };
+    if !meta.is_file() {
+        return fallback;
+    }
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        return fallback;
+    }
+    if meta.len() <= MAX_TEXT_BYTES && is_text_ext(path) && crate::extension_of(path) != "env" {
+        if let Some(text) = read_head(target).filter(|s| !s.trim().is_empty()) {
+            return json!({"kind":"text","text":text});
+        }
+    }
+    const MAX_IMAGE: u64 = 8 * 1024 * 1024;
+    if meta.len() <= MAX_IMAGE
+        && matches!(
+            crate::extension_of(path).as_str(),
+            "png" | "jpg" | "jpeg" | "webp"
+        )
+    {
+        if let Some(src) = thumbnail(target, MAX_IMAGE) {
+            return json!({"kind":"image","src":src});
+        }
+    }
+    fallback
+}
+
+fn thumbnail(path: &Path, limit: u64) -> Option<String> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > limit {
+        return None;
+    }
+    let format = image::guess_format(&bytes).ok()?;
+    if !matches!(
+        format,
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP
+    ) {
+        return None;
+    }
+    let reader = ImageReader::with_format(Cursor::new(&bytes), format);
+    let (w, h) = reader.into_dimensions().ok()?;
+    if w.max(h) > 8192 || u64::from(w) * u64::from(h) > 16_000_000 {
+        return None;
+    }
+    let mut reader = ImageReader::with_format(Cursor::new(&bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(96 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode().ok()?;
+    let mut png = Cursor::new(Vec::new());
+    image
+        .thumbnail(384, 384)
+        .write_to(&mut png, ImageFormat::Png)
+        .ok()?;
+    Some(format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(png.into_inner())
+    ))
+}
+
 /// 生成结果项的 `detail`；拿不到内容时至少给元数据，**文件不存在则返回空串**
 /// （调用方据此不带这个字段 —— 二级面板不该显示"未知 · 0 B"这种噪音）。
 pub fn detail_of(path: &str) -> String {
     let target = Path::new(path);
-    let Ok(metadata) = std::fs::metadata(target) else { return String::new() };
+    let Ok(metadata) = std::fs::metadata(target) else {
+        return String::new();
+    };
     let size = metadata.len();
     let label = type_label(&crate::extension_of(path));
 
@@ -74,8 +150,30 @@ fn is_text_ext(path: &str) -> bool {
     let ext = crate::extension_of(path);
     matches!(
         ext.as_str(),
-        "txt" | "md" | "log" | "csv" | "json" | "toml" | "yaml" | "yml" | "ini" | "ts" | "tsx" | "js"
-            | "jsx" | "py" | "go" | "rs" | "sh" | "c" | "h" | "cpp" | "java" | "html" | "css" | "env"
+        "txt"
+            | "md"
+            | "log"
+            | "csv"
+            | "json"
+            | "toml"
+            | "yaml"
+            | "yml"
+            | "ini"
+            | "ts"
+            | "tsx"
+            | "js"
+            | "jsx"
+            | "py"
+            | "go"
+            | "rs"
+            | "sh"
+            | "c"
+            | "h"
+            | "cpp"
+            | "java"
+            | "html"
+            | "css"
+            | "env"
     )
 }
 
@@ -89,7 +187,9 @@ fn type_label(ext: &str) -> &'static str {
         "pdf" => "PDF",
         "md" => "Markdown",
         "json" | "toml" | "yaml" | "yml" | "ini" | "env" => "配置",
-        "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "rs" | "c" | "h" | "cpp" | "java" | "sh" => "代码",
+        "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "rs" | "c" | "h" | "cpp" | "java" | "sh" => {
+            "代码"
+        }
         "txt" | "log" | "csv" | "html" | "css" => "文本",
         "exe" | "msi" | "lnk" => "程序",
         "" => "文件",
@@ -119,10 +219,39 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("file-search-preview-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("file-search-preview-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn panel_returns_bounded_passive_content() {
+        let dir = tmp("panel");
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        std::fs::write(path("notes.txt"), "山野\n".repeat(25)).unwrap();
+        let reply = panel(&path("notes.txt"));
+        assert_eq!(reply["text"].as_str().unwrap().lines().count(), MAX_LINES);
+        for name in ["invalid.png", "demo.svg", "secret.env"] {
+            std::fs::write(path(name), "<svg onload='foo()'/>").unwrap();
+            assert_eq!(panel(&path(name))["kind"], "metadata");
+        }
+        image::RgbImage::new(600, 200)
+            .save(path("image.png"))
+            .unwrap();
+        let reply = panel(&path("image.png"));
+        let bytes = STANDARD
+            .decode(
+                reply["src"]
+                    .as_str()
+                    .unwrap()
+                    .strip_prefix("data:image/png;base64,")
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 384);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -163,7 +292,11 @@ mod tests {
 
     #[test]
     fn missing_files_yield_no_detail() {
-        assert_eq!(detail_of("/definitely/not/here.txt"), "", "读不到的文件不该带 detail");
+        assert_eq!(
+            detail_of("/definitely/not/here.txt"),
+            "",
+            "读不到的文件不该带 detail"
+        );
     }
 
     #[test]

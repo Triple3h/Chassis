@@ -743,6 +743,40 @@ pub fn set_height(app: &AppHandle, params: &Value) -> Result<Value, String> {
     }))
 }
 
+fn native_theme(value: &str) -> Option<tauri::Theme> {
+    match value {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
+}
+
+#[cfg(any(windows, test))]
+fn detached_theme(url: &tauri::Url) -> Option<tauri::Theme> {
+    url.query_pairs()
+        .find(|(key, _)| key == "theme")
+        .and_then(|(_, value)| native_theme(&value))
+}
+
+pub fn set_detached_theme(app: &AppHandle, params: &Value) -> Result<Value, String> {
+    let theme = params
+        .get("theme")
+        .and_then(Value::as_str)
+        .and_then(native_theme)
+        .ok_or_else(|| "theme 必须是 light 或 dark".to_string())?;
+    #[cfg(windows)]
+    for (label, window) in app.webview_windows() {
+        if label.starts_with(DETACHED_PREFIX) {
+            if let Err(err) = window.set_theme(Some(theme)) {
+                log(&format!("[window] 独立窗口主题更新失败：{label} {err}"));
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (app, theme);
+    Ok(json!(null))
+}
+
 /// 打开独立插件窗口（requirements §3.1「独立窗口」）：
 /// 复用同一套插件 Size Hint / override 求解器（额外扣除原生标题栏高度余量）并按 Center Gravity 居中于鼠标所在屏。
 pub fn detach(app: &AppHandle, params: &Value) -> Result<Value, String> {
@@ -779,7 +813,12 @@ pub fn detach(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let (width, height) = solution.effective_size;
 
     let parsed: tauri::Url = url.parse().map_err(|err| format!("独立窗口 URL 非法：{err}"))?;
-    let window = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::External(parsed))
+    #[cfg(windows)]
+    let theme = detached_theme(&parsed);
+    let builder = tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::External(parsed));
+    #[cfg(windows)]
+    let builder = builder.theme(theme);
+    let window = builder
         .title(title)
         .inner_size(width, height)
         .min_inner_size(HARD_MIN_WINDOW_WIDTH, HARD_MIN_PLUGIN_HEIGHT)
@@ -860,4 +899,21 @@ pub fn close_detached(app: &AppHandle, params: &Value) -> Result<Value, String> 
         log(&format!("[window] 独立窗口关闭：{label}"));
     }
     Ok(json!(null))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detached_title_bar_uses_host_theme_only() {
+        let theme = |query: &str| {
+            let url = format!("http://127.0.0.1/?detached=1&{query}").parse().unwrap();
+            detached_theme(&url)
+        };
+        assert_eq!(theme("view=page%3Ftheme%3Ddark&theme=light"), Some(tauri::Theme::Light));
+        assert_eq!(theme("theme=dark"), Some(tauri::Theme::Dark));
+        assert_eq!(theme("view=page%3Ftheme%3Ddark"), None);
+        assert_eq!(theme("theme=system"), None);
+    }
 }

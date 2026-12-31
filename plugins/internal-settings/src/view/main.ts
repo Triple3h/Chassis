@@ -226,6 +226,16 @@ function applyAppearance(): void {
   if (config?.accent) document.documentElement.style.setProperty('--accent', config.accent)
 }
 
+window.addEventListener('message', (event) => {
+  if (window.parent === window || event.source !== window.parent) return
+  const data = event.data
+  if (data?.__launcher !== 1 || data.event !== 'theme/changed') return
+  const theme = data.payload?.theme
+  if (theme !== 'light' && theme !== 'dark') return
+  urlTheme = theme
+  document.documentElement.dataset.theme = theme
+})
+
 function stateBadge(plugin: PluginLike): string {
   const map: Record<string, [string, string]> = {
     active: ['已启用', 'ok'],

@@ -147,6 +147,8 @@ active → degraded（脚本连续失败 3 次）
 
 ## 6. HTTP 拓扑
 
+主窗口将外观偏好解析成 `light` 或 `dark`，通过 `POST /api/ui/theme` 上报，跟随系统时也监听系统配色变化。独立窗口的初始原生标题栏使用其 URL 中的有效主题。后续上报通过 `window.setDetachedTheme` 同步 Windows 原生标题栏，通过 `ui/theme` 事件同步独立宿主页和插件内容，不重建窗口或重载插件。独立页建立或恢复事件连接时从 bootstrap 校正主题。
+
 ### 6.1 UI 宿主服务（`uiPort`，随机）
 
 关闭 UI 服务时先关闭 SSE 发送端。已连接的客户端读完队列后结束，关闭期间的新订阅直接结束，避免常驻 WebView 阻塞退出或更新重启。
