@@ -319,7 +319,16 @@ async fn config_patch(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value
 async fn ui_theme(State(kernel): State<Arc<Kernel>>, body: Option<Json<Value>>) -> Response {
     let body = body_of(body);
     let theme = body.get("theme").and_then(Value::as_str).unwrap_or_default();
-    kernel.host_ui.set_theme(if theme == "light" { "light" } else { "dark" });
+    if !matches!(theme, "light" | "dark") {
+        return error_json(KernelError::bad_args("theme 必须是 light 或 dark"));
+    }
+    kernel.host_ui.set_theme(theme);
+    let payload = json!({ "theme": theme, "accent": kernel.config.get().accent });
+    kernel.bus.emit(names::UI_THEME, &payload);
+    if kernel.link.is_connected() {
+        // 旧壳没有此原语，仍允许插件内容切换主题。
+        let _ = kernel.link.request("window.setDetachedTheme", Some(payload)).await;
+    }
     ok_json(json!({ "ok": true }))
 }
 

@@ -36,13 +36,13 @@ const widthClass = { sm: 'max-w-90', md: 'max-w-120', wide: 'max-w-160' }[props.
   <Transition name="launcher-mask" appear :duration="{ enter: 200, leave: 140 }">
     <div class="fixed inset-0 z-40 flex items-center justify-center bg-[var(--cx-scrim)] p-4 backdrop-blur-[12px]" @click.self="emit('close')">
       <div
-        class="launcher-dialog-panel launcher-dialog-pop flex w-full flex-col overflow-hidden rounded-lg border border-[var(--cx-border)] bg-[var(--cx-panel)] shadow-[var(--cx-shadow-overlay)]"
+        class="launcher-dialog-panel launcher-dialog-pop flex w-full flex-col overflow-hidden rounded-lg bg-[var(--cx-panel)] shadow-[var(--cx-shadow-overlay)]"
         :class="widthClass"
       >
-        <header class="flex items-start gap-2 border-b border-[var(--cx-border-soft)] px-5 py-4">
+        <header class="flex items-start gap-2 px-5 pt-5 pb-2">
           <div class="min-w-0 flex-1">
             <div class="truncate text-title font-semibold text-fg">{{ title }}</div>
-            <div v-if="subtitle" class="mt-1 text-caption text-faint">{{ subtitle }}</div>
+            <div v-if="subtitle" class="mt-1 text-caption text-muted">{{ subtitle }}</div>
           </div>
           <button class="launcher-btn ghost" title="关闭" @click="emit('close')">
             <UiIcon name="close" :size="14" />
@@ -53,7 +53,7 @@ const widthClass = { sm: 'max-w-90', md: 'max-w-120', wide: 'max-w-160' }[props.
           <slot />
         </div>
 
-        <footer v-if="$slots.footer" class="flex items-center gap-2 border-t border-[var(--cx-border-soft)] px-5 py-3">
+        <footer v-if="$slots.footer" class="flex items-center gap-2 px-5 pt-2 pb-4">
           <slot name="footer" />
         </footer>
       </div>

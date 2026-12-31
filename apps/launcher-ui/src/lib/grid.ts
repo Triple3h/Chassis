@@ -1,4 +1,5 @@
 import type { RankedResult } from './types'
+import { isFileQuery } from './suggestions'
 
 /**
  * 结果网格：分区标题 + 每行 N 个「图标 + 名称」格子，方向键按格子移动。
@@ -112,10 +113,12 @@ export function buildSections(input: BuildSectionsInput): GridSection[] {
   }
 
   if (query) {
-    // 有输入时，插件区只展示可以处理当前文本的入口。
+    const suggestions = input.suggestions ?? []
+    const fileFirst = isFileQuery(query) && suggestions[0]?.pluginId === 'file-search'
+    if (fileFirst) push('plugins', '用插件处理', suggestions)
     push('pinned', '常用', input.pinned)
     push('best', '最佳匹配', input.best)
-    push('plugins', '用插件处理', input.suggestions ?? [])
+    if (!fileFirst) push('plugins', '用插件处理', suggestions)
     push('recent', '最近使用', input.recent)
   } else {
     // 空输入 = 启动台首页：固定项在最上，下面是全部插件（按最近打开倒序，内核已排好）

@@ -20,6 +20,7 @@ defineProps<{
   buttons: FooterButtonView[]
   defaultHints: Array<{ keys: string[]; label: string }>
   back?: boolean
+  detached?: boolean
   canResetSize?: boolean
   canSaveSize?: boolean
   resetDisabled?: boolean
@@ -39,8 +40,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="footer-bar flex flex-nowrap items-center gap-2" :class="{ 'is-plugin': back }">
-    <!-- 退出入口：与插件自己的按钮之间留一道竖线，别让「返回」混进主要动作里被误点 -->
+  <div class="footer-bar flex flex-nowrap items-center gap-2" :class="{ 'is-plugin': back || detached }">
     <div v-if="back" class="footer-group flex shrink-0 items-center gap-2">
       <button type="button" class="footer-back" title="返回启动台" @click="emit('back')">
         <IconGlyph name="chevron-left" :size="13" />
@@ -52,7 +52,6 @@ const emit = defineEmits<{
         <span>独立窗口</span>
       </button>
     </div>
-    <span v-if="back && buttons.length > 0" class="footer-sep shrink-0" />
 
     <!-- 插件按钮区：窄窗口时横向滚动（不换行）；键位提示在空间不足时先隐藏 -->
     <div class="footer-actions flex min-w-0 flex-1 items-center gap-3">
@@ -94,6 +93,22 @@ const emit = defineEmits<{
   white-space: nowrap;
   /* 容器查询：窄窗口先收插件按钮的键位提示，保证永远是单行 */
   container-type: inline-size;
+}
+
+.footer-bar.is-plugin {
+  padding-inline: var(--cx-space-4);
+  border-top: none;
+  background: var(--cx-panel);
+  color: var(--cx-text-secondary);
+}
+
+.is-plugin .kbd {
+  border: none;
+  background: var(--cx-control);
+}
+
+.is-plugin .footer-actions {
+  margin-inline: var(--cx-space-2);
 }
 
 /* 插件按钮区：空间不足时横向滚动，不换行、不挤压宿主按钮 */
@@ -179,13 +194,6 @@ const emit = defineEmits<{
 .footer-back:focus-visible {
   outline: var(--cx-focus-width, 2px) solid var(--cx-accent);
   outline-offset: var(--cx-focus-offset, 2px);
-}
-
-.footer-sep {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  background: var(--border);
 }
 
 @media (prefers-reduced-motion: reduce) {

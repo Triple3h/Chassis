@@ -31,10 +31,6 @@
   --totp-camera-line: rgba(255, 255, 255, 0.22);
   --totp-card-hover-line: var(--launcher-if-light, rgba(15, 23, 42, 0.14)) var(--launcher-if-dark, rgba(255, 255, 255, 0.14));
 
-  /* 补齐 PageHeader / PageFooter / UiDialog 引用的 Spotlight --cx-* 别名，杜绝退回 currentColor */
-  --cx-border-soft: var(--launcher-line);
-  --cx-scrim: var(--launcher-if-light, rgba(15, 23, 42, 0.22)) var(--launcher-if-dark, rgba(0, 0, 0, 0.50));
-  --cx-shadow-overlay: var(--launcher-elev-3);
 }
 
 /* ══ 全局键盘焦点环（DESIGN.md §13 / design.md §1.4）═══════════════ */

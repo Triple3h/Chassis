@@ -1,5 +1,5 @@
 import { assert, assertEqual, run, test } from '../helpers/assert'
-import { suggestPlugins } from '../../apps/launcher-ui/src/lib/suggestions'
+import { fileSearchArgs, suggestPlugins } from '../../apps/launcher-ui/src/lib/suggestions'
 import { buildSections, buildGridRows, flattenItems } from '../../apps/launcher-ui/src/lib/grid'
 import type { PluginRuntimeInfo } from '../../packages/plugin-manifest/src/contract'
 
@@ -49,6 +49,33 @@ test('最佳匹配排在插件建议前，网格可选且命令快照不附带�
   assertEqual(sections.map(s => s.label).join(','), '最佳匹配,用插件处理')
   assertEqual(flattenItems(buildGridRows(sections, 7))[1]?.pluginId, 'file-search')
   assert(!JSON.stringify(suggestions).includes(query))
+})
+
+test('文件搜索带入本次原文，直接打开插件或使用别名时清空输入', () => {
+  const file = plugin('file-search')
+  file.title = '文件搜索'
+  file.keywords = ['文件', 'fs', 'File']
+  file.commands[0]!.keywords = ['找文件']
+  const args = (query: string) => fileSearchArgs(file, 'panel', query)
+  assertEqual(args('文件搜')?.text, '文件搜')
+  assertEqual(args('fs  项目 A.zip')?.text, '项目 A.zip')
+  assertEqual(args('FS 文件')?.text, '文件')
+  for (const query of ['', '  ', '文件搜索', '找文件', ' FS ', 'file']) assertEqual(args(query), undefined)
+  assertEqual(args('第二次')?.text, '第二次')
+  assertEqual(fileSearchArgs(plugin('translate'), 'panel', '测试'), undefined)
+  assertEqual(fileSearchArgs(file, 'files', '测试'), undefined)
+})
+
+test('显式 fs 搜索优先打开文件搜索，避免误选其他应用', () => {
+  const query = 'fs 山野'
+  const best = suggestPlugins('12+3', [plugin('calc-pad')], [])
+  const suggestions = suggestPlugins(query, plugins, best)
+  const sections = buildSections({
+    query, best, suggestions, pinned: [], recent: [], plugins: [], columns: 7,
+    expanded: { best: false, pinned: false, recent: false, plugins: false },
+  })
+  assertEqual(flattenItems(buildGridRows(sections, 7))[0]?.pluginId, 'file-search')
+  assertEqual(suggestions.length, 1)
 })
 
 const failed = await run('搜索文本推荐插件')

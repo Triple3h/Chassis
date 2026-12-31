@@ -1,7 +1,6 @@
 /**
- * 插件通用设计令牌（四个 Vue 插件共用，经 Tailwind v4 @theme 桥接）。
- * 视觉基调对齐宿主：Liquid Glass 中性玻璃面板 + 镜面环 + 大圆角，
- * 材质/层级规则见 docs/motion.md §4。
+ * 插件通用设计令牌（Vue 插件共用，经 Tailwind v4 @theme 桥接）。
+ * 云白主题：页首微渐变，内容通过间距分组，浮层与搜索框使用浅阴影。
  * 变量前缀统一 `--launcher-`，通过 @theme inline 桥接成 Tailwind 工具类。
  *
  * 注意：本文件不 import tailwindcss，由各插件的 src/styles/app.css 负责引入
@@ -19,16 +18,16 @@
   --launcher-if-dark: ;
 
   /* ── 基础语义色 ─────────────────────────────────────────────── */
-  --launcher-bg: var(--launcher-if-light, #fafafa) var(--launcher-if-dark, #141415);
-  --launcher-panel: var(--launcher-if-light, rgba(255, 255, 255, 0.98)) var(--launcher-if-dark, rgba(25, 25, 27, 0.98));
-  --launcher-panel-strong: var(--launcher-if-light, #ffffff) var(--launcher-if-dark, #1c1c1e);
-  --launcher-panel-2: var(--launcher-if-light, rgba(15, 23, 42, 0.04)) var(--launcher-if-dark, rgba(255, 255, 255, 0.05));
-  --launcher-hover: var(--launcher-if-light, rgba(15, 23, 42, 0.05)) var(--launcher-if-dark, rgba(255, 255, 255, 0.05));
-  --launcher-active: var(--launcher-if-light, rgba(15, 23, 42, 0.08)) var(--launcher-if-dark, rgba(255, 255, 255, 0.08));
-  --launcher-line: var(--launcher-if-light, rgba(15, 23, 42, 0.08)) var(--launcher-if-dark, rgba(255, 255, 255, 0.08));
-  --launcher-line-strong: var(--launcher-if-light, rgba(15, 23, 42, 0.16)) var(--launcher-if-dark, rgba(255, 255, 255, 0.16));
-  --launcher-fg: var(--launcher-if-light, #171717) var(--launcher-if-dark, #ededed);
-  --launcher-muted: var(--launcher-if-light, #6b7487) var(--launcher-if-dark, #a1a1a6);
+  --launcher-bg: var(--launcher-if-light, #ffffff) var(--launcher-if-dark, #1b1c26);
+  --launcher-panel: var(--launcher-if-light, #ffffff) var(--launcher-if-dark, #222431);
+  --launcher-panel-strong: var(--launcher-if-light, #ffffff) var(--launcher-if-dark, #292b3b);
+  --launcher-panel-2: var(--launcher-if-light, rgba(55, 94, 155, 0.055)) var(--launcher-if-dark, rgba(193, 200, 255, 0.065));
+  --launcher-hover: var(--launcher-if-light, rgba(68, 118, 195, 0.075)) var(--launcher-if-dark, rgba(193, 200, 255, 0.095));
+  --launcher-active: color-mix(in srgb, var(--launcher-accent) 12%, var(--launcher-panel-2));
+  --launcher-line: var(--launcher-if-light, rgba(44, 78, 130, 0.055)) var(--launcher-if-dark, rgba(201, 215, 255, 0.065));
+  --launcher-line-strong: var(--launcher-if-light, rgba(44, 78, 130, 0.14)) var(--launcher-if-dark, rgba(201, 215, 255, 0.16));
+  --launcher-fg: var(--launcher-if-light, #1a2740) var(--launcher-if-dark, #f4f3fc);
+  --launcher-muted: var(--launcher-if-light, #586a82) var(--launcher-if-dark, #bcbcca);
   /* faint = **装饰专用**：图标、分隔符、占位符。浅色 3.6:1（过 3:1 的图形线），
      但仍低于正文要求 —— 真正要读的字（页脚、行内元信息）用 muted（4.5:1）。 */
   --launcher-faint: var(--launcher-if-light, #7a8496) var(--launcher-if-dark, #85858b);
@@ -55,12 +54,12 @@
   /* ── 玻璃材质（与宿主同值同档）────────────────────────────────
      插件页是独立文档，看不到桌面，所以材质是「在底色上叠半透明层」的近似：
      .launcher-glass / .launcher-glass-strong 消费下面这组令牌，边缘透出底色与镜面环。 */
-  --launcher-glass: var(--launcher-if-light, rgba(255, 255, 255, 0.98)) var(--launcher-if-dark, rgba(25, 25, 27, 0.98));
-  --launcher-glass-strong: var(--launcher-if-light, #ffffff) var(--launcher-if-dark, #1c1c1e);
+  --launcher-glass: var(--launcher-panel);
+  --launcher-glass-strong: var(--launcher-panel-strong);
   --launcher-glass-hi: var(--launcher-if-light, transparent) var(--launcher-if-dark, transparent);
   --launcher-glass-lo: var(--launcher-if-light, rgba(15, 23, 42, 0.1)) var(--launcher-if-dark, rgba(0, 0, 0, 0.4));
   --launcher-glass-rim: var(--launcher-if-light, rgba(15, 23, 42, 0.08)) var(--launcher-if-dark, rgba(255, 255, 255, 0.08));
-  --launcher-glass-edge: var(--launcher-if-light, rgba(15, 23, 42, 0.08)) var(--launcher-if-dark, rgba(255, 255, 255, 0.08));
+  --launcher-glass-edge: var(--launcher-line);
   --launcher-glass-sheen: var(--launcher-if-light, transparent) var(--launcher-if-dark, transparent);
   --launcher-glass-blur: 20px;
 
@@ -80,8 +79,18 @@
   --brand-frame: #f1f5f9;
   --brand-core: #0a84ff;
 
-  /* 页面底色：一层中性底色，不再有径向光斑与纵向渐变 */
-  --launcher-base: var(--launcher-if-light, #fafafa) var(--launcher-if-dark, #141415);
+  --cx-mist: var(--launcher-if-light, #eaf3ff) var(--launcher-if-dark, #2b2c41);
+  --launcher-base: radial-gradient(ellipse 85% 64% at 50% 0%, var(--cx-mist), transparent);
+  --cx-shadow-field: var(--launcher-if-light, 0 2px 5px #28456608, 0 7px 22px #395b8d14) var(--launcher-if-dark, 0 3px 14px #08091038);
+  --cx-scrim: var(--launcher-if-light, #1a27403b) var(--launcher-if-dark, #08091085);
+  --cx-shadow-overlay: var(--launcher-elev-3);
+  --cx-border-soft: var(--launcher-line);
+  /* 兼容旧插件的表面及状态令牌。 */
+  --launcher-border: var(--launcher-line);
+  --launcher-ok: var(--launcher-success);
+  --launcher-sunken: var(--launcher-panel-2);
+  --launcher-panel2: var(--launcher-panel-2);
+  --cx-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
 
   /* ── 圆角 / 字阶 / 间距 / 层级（与宿主同值）────────────────── */
   --launcher-radius-xs: 6px;
@@ -214,8 +223,7 @@
   --text-micro: var(--launcher-text-micro);
 
   /* 等宽：macOS 走 SF Mono，Windows 走 Cascadia Mono（Win10+ 自带）/ Consolas */
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", "Cascadia Code",
-    "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-mono: var(--cx-font-mono);
 }
 
 html,
@@ -229,8 +237,7 @@ body {
   background-color: var(--launcher-bg);
   background-image: var(--launcher-base);
   color: var(--launcher-fg);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", sans-serif;
+  font-family: var(--cx-font-ui);
   font-size: var(--launcher-text-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -241,9 +248,6 @@ body {
   box-sizing: border-box;
 }
 
-/* ── Liquid Glass 共享面 ───────────────────────────────────────
-   插件页看不到桌面，材质 = 底色上叠半透明层 + 镜面环。
-   文字必须落在 glass-strong / panel-strong 这一档，保证 4.5:1 对比度。 */
 /* ── 组件类放进 components 层 ─────────────────────────────────
    Tailwind v4 的 utilities 在 `utilities` 层，而**未分层**的 CSS 优先级高于任何 @layer。
    这些类此前是不分层的，于是 `.launcher-input { width: 100%; padding: 8px 11px }`
@@ -261,23 +265,18 @@ body {
 .launcher-glass {
   background: var(--launcher-glass);
   border: 1px solid var(--launcher-glass-edge);
-  box-shadow: var(--launcher-elev-2);
-  -webkit-backdrop-filter: blur(var(--launcher-glass-blur));
-  backdrop-filter: blur(var(--launcher-glass-blur));
+  box-shadow: var(--cx-shadow-field);
 }
 
 .launcher-glass-strong {
   background: var(--launcher-glass-strong);
   border: 1px solid var(--launcher-glass-edge);
   box-shadow: var(--launcher-elev-3);
-  -webkit-backdrop-filter: blur(var(--launcher-glass-blur));
-  backdrop-filter: blur(var(--launcher-glass-blur));
 }
 
 .launcher-glass-sunken {
   background: var(--launcher-panel-2);
-  border: 1px solid var(--launcher-line);
-  box-shadow: inset 0 1px 2px var(--launcher-glass-lo);
+  border: 1px solid transparent;
 }
 
 /* 图标磁贴：一块精密陶瓷表面 + 发丝线；支持 data-tone 低饱和语义色相 */
@@ -357,13 +356,29 @@ body {
   border: 1px solid var(--brand-plate-border);
 }
 
-/* 页面级顶栏 / 底栏：一条发丝线划出层级，不再叠镜面高光 */
-.launcher-shell > header {
-  box-shadow: inset 0 -1px 0 var(--launcher-line);
+.launcher-page-header > svg:first-child {
+  width: 20px;
+  height: 20px;
+  color: var(--cx-accent-ink);
 }
 
-.launcher-shell > footer {
-  box-shadow: inset 0 1px 0 var(--launcher-line);
+.launcher-page-header .launcher-btn.ghost:not(.danger) {
+  color: var(--cx-text-secondary);
+}
+.launcher-page-header .launcher-btn.ghost:not(.danger):hover {
+  color: var(--cx-accent-ink);
+}
+
+.launcher-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: var(--cx-space-2);
+  color: var(--cx-accent-ink);
+  border-radius: var(--cx-radius-panel);
+  background: linear-gradient(150deg, var(--cx-panel), var(--cx-mist));
+  box-shadow: var(--cx-shadow-field);
 }
 
 /* ── 滚动条：宿主同款「极简滚动条」──────────────────────────────
@@ -414,24 +429,35 @@ button:focus {
   outline: none;
 }
 
+button:focus-visible,
+[role='switch']:focus-visible,
+[role='tab']:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--cx-accent-ink);
+  outline-offset: 1px;
+}
+
 .launcher-input {
   width: 100%;
-  background: var(--launcher-panel-2);
-  border: 1px solid var(--launcher-line);
-  border-radius: var(--launcher-radius-md);
+  background-color: var(--cx-control);
+  border: 1px solid transparent;
+  border-radius: var(--cx-radius-control);
   padding: 8px 11px;
   font-size: var(--launcher-text-body);
-  box-shadow: inset 0 1px 2px var(--launcher-glass-lo);
   transition:
     border-color var(--launcher-motion-fast) var(--launcher-ease-move),
-    background var(--launcher-motion-fast) var(--launcher-ease-move),
+    background-color var(--launcher-motion-fast) var(--launcher-ease-move),
     box-shadow var(--launcher-motion-fast) var(--launcher-ease-move);
 }
-.launcher-input:focus {
-  border-color: color-mix(in srgb, var(--launcher-accent) 60%, transparent);
-  box-shadow:
-    inset 0 1px 2px var(--launcher-glass-lo),
-    0 0 0 3px color-mix(in srgb, var(--launcher-accent) 22%, transparent);
+.launcher-input[type='search'] {
+  background-color: var(--cx-panel);
+  box-shadow: var(--cx-shadow-field);
+}
+.launcher-input:focus,
+.launcher-select-trigger[aria-expanded='true'] {
+  background-color: var(--cx-panel);
+  border-color: color-mix(in srgb, var(--cx-accent-ink) 44%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cx-accent) 15%, transparent), var(--cx-shadow-field);
 }
 .launcher-input::placeholder {
   color: var(--launcher-faint);
@@ -464,12 +490,6 @@ button:focus {
   width: 100%;
   text-align: left;
   cursor: pointer;
-}
-.launcher-select-trigger[aria-expanded='true'] {
-  border-color: color-mix(in srgb, var(--launcher-accent) 60%, transparent);
-  box-shadow:
-    inset 0 1px 2px var(--launcher-glass-lo),
-    0 0 0 3px color-mix(in srgb, var(--launcher-accent) 22%, transparent);
 }
 .launcher-select-value {
   flex: 1;
@@ -520,8 +540,8 @@ button:focus {
   transition-duration: var(--launcher-motion-hover-in);
 }
 .launcher-menu-item[aria-selected='true'] {
-  background: color-mix(in srgb, var(--launcher-accent) 16%, transparent);
-  color: var(--launcher-accent);
+  background: var(--cx-control-active);
+  color: var(--cx-accent-ink);
   font-weight: 600;
 }
 
@@ -529,12 +549,12 @@ button:focus {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 999px;
-  border: 1px solid var(--launcher-line);
-  background: var(--launcher-panel-2);
-  padding: 4px 14px;
-  font-size: 12px;
-  font-weight: 600;
+  border-radius: var(--cx-radius-control);
+  border: 1px solid transparent;
+  background: var(--cx-control);
+  padding: 4px 12px;
+  font-size: var(--launcher-text-ui);
+  font-weight: 500;
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
@@ -560,7 +580,7 @@ button:focus {
 }
 .launcher-btn.primary {
   background: var(--launcher-accent);
-  border-color: transparent;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--cx-accent) 16%, transparent);
   color: var(--launcher-accent-fg);
   font-weight: 600;
 }
@@ -583,11 +603,10 @@ button:focus {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border-radius: 999px;
-  background: var(--launcher-panel-2);
-  border: 1px solid var(--launcher-line);
-  padding: 2px 8px;
-  font-size: 11px;
+  border-radius: var(--cx-radius-capsule);
+  background: var(--cx-control);
+  padding: 3px 8px;
+  font-size: var(--launcher-text-caption);
   color: var(--launcher-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -602,7 +621,6 @@ button:focus {
   gap: 2px;
   height: 36px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--launcher-line);
   flex: none;
 }
 .launcher-tab {
@@ -635,8 +653,8 @@ button:focus {
   outline-offset: 1px;
 }
 .launcher-tab.is-active {
-  background: var(--launcher-active);
-  color: var(--launcher-fg);
+  background: var(--cx-control-active);
+  color: var(--cx-accent-ink);
   font-weight: 600;
 }
 .launcher-tab-n {
@@ -654,7 +672,7 @@ button:focus {
   padding: 0 5px;
   border-radius: 5px;
   background: var(--launcher-panel-2);
-  border: 1px solid var(--launcher-line);
+  border: 1px solid transparent;
   font-size: var(--launcher-text-micro);
   font-weight: 500;
   color: var(--launcher-muted);

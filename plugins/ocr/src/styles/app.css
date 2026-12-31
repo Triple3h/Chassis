@@ -20,8 +20,7 @@ textarea:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 12px;
-  border-bottom: 1px solid var(--launcher-line);
+  padding: 8px 16px;
 }
 
 .ocr-language {
@@ -85,9 +84,9 @@ textarea:focus-visible,
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--launcher-line);
   border-radius: var(--launcher-radius-lg);
   background: var(--launcher-panel);
+  box-shadow: var(--launcher-elev-2);
 }
 
 .ocr-pane-head {
@@ -97,7 +96,6 @@ textarea:focus-visible,
   gap: 8px;
   min-height: 40px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--launcher-line);
 }
 
 .ocr-pane-body {
@@ -118,9 +116,9 @@ textarea:focus-visible,
   min-height: 120px;
   overflow: hidden;
   padding: 8px;
-  border: 1px solid var(--launcher-line);
+  border: none;
   border-radius: var(--launcher-radius-md);
-  background: var(--launcher-sunken);
+  background: var(--launcher-panel-2);
 }
 
 .ocr-preview-img {
@@ -145,9 +143,9 @@ textarea:focus-visible,
   min-height: 140px;
   resize: none;
   padding: 12px;
-  border: 1px solid var(--launcher-line);
+  border: none;
   border-radius: var(--launcher-radius-md);
-  background: var(--launcher-sunken);
+  background: var(--launcher-panel-2);
   color: var(--launcher-fg);
   font-size: var(--launcher-text-body);
   line-height: 1.65;
@@ -173,9 +171,9 @@ textarea:focus-visible,
   width: 100%;
   max-width: 520px;
   padding: 12px 16px;
-  border: 1px solid var(--launcher-line);
   border-radius: var(--launcher-radius-lg);
   background: var(--launcher-panel);
+  box-shadow: var(--launcher-elev-2);
 }
 
 .ocr-error-detail {

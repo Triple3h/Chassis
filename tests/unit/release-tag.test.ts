@@ -57,11 +57,11 @@ test('tag 不合法：缺版本 / 未知前缀 / 非法插件 id', () => {
   assert(parse('plugins/../x/0.1.0').status !== 0, '带路径的插件 id 必须拒绝')
 })
 
-test('--github-output：版本与仓库一致时写出插件名', () => {
+test('--github-output：版本与仓库一致时写出插件列表、单插件名和版本', () => {
   const version = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugins', 'json-tools', 'package.json'), 'utf8')).version
   const result = githubOutput(`plugins/json-tools/${version}`)
   assertEqual(result.status, 0, result.stderr)
-  assertEqual(result.output.trim(), 'plugins=json-tools')
+  assertEqual(result.output.trim(), `plugins=json-tools\nplugin=json-tools\nversion=${version}`)
 })
 
 test('--github-output：tag 版本与 package.json 不一致时明确报错', () => {
@@ -80,4 +80,4 @@ test('pnpm ship --dry-run：只打印计划，不推送', () => {
   assert(result.stdout.includes('plugins/json-tools/9.9.9'), result.stdout)
 })
 
-run()
+if (await run()) process.exitCode = 1

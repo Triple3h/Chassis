@@ -29,6 +29,10 @@ fn directories(value: &Value) -> std::result::Result<Vec<PathBuf>, String> {
 
 fn dispatch(ctx: &Context) -> Result<()> {
     let args = ctx.raw_args();
+    if args["operation"] == "preview" {
+        let path = args["path"].as_str().unwrap_or_default();
+        return ctx.done(launcher_plugin_file_search::preview::panel(path));
+    }
     if args["operation"] == "volumes" {
         #[cfg(windows)]
         let volumes = launcher_plugin_file_search::fixed_volumes();

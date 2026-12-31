@@ -22,6 +22,8 @@ path = "src/bin/reveal.rs"
 [dependencies]
 launcher-plugin-sdk = { path = "../../packages/plugin-sdk-rs" }
 serde_json = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 # SDK 刻意零依赖（纯 std 线程）；需要异步的插件自建 runtime（见 src/lib.rs 的 `runtime()`）
 tokio = { version = "1", features = ["rt", "process", "time", "io-util", "sync"] }
 # 目录变化监听（自建索引的增量：Windows 上即 ReadDirectoryChangesW）；
