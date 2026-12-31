@@ -106,20 +106,8 @@ helper（脱离壳进程树：macOS /bin/sh、Windows PowerShell）：等壳退�
 
 ## 5. 签名是硬前提
 
-macOS 的 TCC 授权（辅助功能 / 屏幕录制 / 自动化 / 通知）**按代码签名身份记账**。
-CI 默认的 ad-hoc 签名身份 = 二进制哈希，每次构建都变 ⇒ 每次自更新后授权全部失配重弹。
-所以：
-
-```bash
-# 一次性：把本机固定证书导出成 p12（写到系统临时目录，别放进仓库）
-node scripts/export-signing-cert.mjs
-# 配到仓库 secrets（app-release.yml 会用它签名）
-gh secret set MACOS_SIGN_P12 < <导出的>.base64
-gh secret set MACOS_SIGN_P12_PASSWORD --body '<导出时的密码>'
-```
-
-没配 secrets 时工作流回落 ad-hoc 并在日志里打 warning（包照发，但用户每次更新都要重新授权）。
-`pack-app.mjs` 会把实际签名身份打印出来 —— CI 日志里应看到 `Authority=Chassis Local Signing`。
+macOS 的 TCC 授权按代码签名身份记账，原因与导出步骤见 [`permissions.md`](permissions.md) §1。
+CI 须配置 `MACOS_SIGN_P12` 与 `MACOS_SIGN_P12_PASSWORD`（由 `node scripts/export-signing-cert.mjs` 导出），日志应打印 `Authority=Chassis Local Signing`；缺失时回落 ad-hoc 并打 warning。
 
 ## 6. 数据布局
 
@@ -154,16 +142,9 @@ Windows 更新助手以 `<dataRoot>/hot/shell` 为工作目录。即使启动台
 - `--migrate-local` 只合并调试版应用启动器 `local-launch-v1` 中的手工启动项；按 Windows 路径去重，已有项、开关和排除记录优先，保留调试版原件。先备份目标插件存储，再经正式版插件会话保存，核对读取结果与磁盘，不复制调试版应用索引、密钥和其他插件数据。
 - 本机部署不推送 Git、不发布 Release。发布操作仍走 `pnpm ship app`，两者独立。
 
-## 7. 发版
+## 7. 发版与客户端交互
 
-版本只在根 `version.json` 改（`pnpm version:set app x.y.z`，`pnpm version:check` 拦漂移）；手改位点文件的后果是自更新**静默失效**。
-规则见 [`release-channels.md`](release-channels.md) §2。
-
-```bash
-pnpm ship app                   # 日常发版：bump → verify → commit → tag → 推送（自动写 CHANGELOG）
-pnpm version:set app 0.1.5      # 手动改版本（自动同步三处位点；内核同号时再 version:set kernel 0.1.5）
-gh workflow run app-release.yml --ref main -f notes="…"     # 需传自定义 notes / min_shell_hot_version 时走 dispatch，或推 app/* tag
-```
+版本唯一真源与发版命令见 [`release-channels.md`](release-channels.md) §2 / §6（日常使用 `pnpm ship app`；需传自定义 `notes` 或 `min_shell_hot_version` 时运行 `gh workflow run app-release.yml --ref main -f notes="…"`）。
 
 客户端会在下一次守护轮次（启动 90s 后 / 每 6h）**检查**，新版本在托盘菜单（「检查更新…」→
 「发现新版本 vX.Y.Z · 打开更新页…」）与「关于」页提示；下载 / 替换 / 重启只在用户在**更新页**或
@@ -171,8 +152,6 @@ gh workflow run app-release.yml --ref main -f notes="…"     # 需传自定义 
 
 > 管理面两个页面（`internal-store` 的更新页、`internal-settings` 的设置 / 插件管理）在清单里声明
 > `hidden`：首页与搜索都不出现它们，固定入口是托盘（「检查更新…」「设置…」「插件管理…」）/ 搜索栏齿轮 / `⌘,`。
-
-机制版本（`SHELL_HOT_VERSION` / `HOT_UPDATE_VERSION`）与插件版本**不在** `version.json` 里，各自独立演进。
 
 ## 8. 有意不做
 

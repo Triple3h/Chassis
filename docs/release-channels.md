@@ -54,12 +54,18 @@
 
 - 每个通道一份 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式的文件：
   `CHANGELOG.md`（App）、`CHANGELOG-kernel.md`（内核）、`plugins/<id>/CHANGELOG.md`（插件）。
-- 条目由 `pnpm ship` 从 Conventional Commits 自动生成：`feat → Added`、`fix → Fixed`、
-  `perf/refactor/revert → Changed`；`docs/chore/test/ci/build/style` 不进；`!` 标 **BREAKING**。
-  基线是上一次发布 tag，没有 tag 时退回版本位点文件的上一次改动。
-- 想写汇总或对外措辞：`pnpm ship ... --notes "…"` 覆盖自动生成的那一段。
+- **默认维护方式（`[Unreleased]` 优先）**：完成面向用户的新增、交互变更或 Bug 修复后，
+  在对应通道 `CHANGELOG` 顶部的 `## [Unreleased]` 段落用面向用户的语言补充说明
+  （使用 `### Added` / `### Changed` / `### Fixed` 与平级 `- 条目`，可搭配 `**加粗**` / `` `代码` ``，
+  不使用嵌套子列表；同一主题多轮迭代合并改写，不写内部代号或纯开发流水账；
+  纯 `docs/test/chore/refactor` 且无用户感知的不写）。
+- **`pnpm ship` 写入优先级**：
+  1. 显式传入 `--notes "…"`：直接写入该说明（保留现有 `## [Unreleased]` 不动）；
+  2. 顶部 `## [Unreleased]` 非空：自动将其转正为 `## [x.y.z] - YYYY-MM-DD` 并清空 `## [Unreleased]`（跳过空小节，不再从 commit 重复收集）；
+  3. 顶部 `## [Unreleased]` 为空或不存在：自动回落到从 Conventional Commits 收集兜底
+     （`feat → Added`、`fix → Fixed`、`perf/refactor/revert → Changed`；`docs/chore/test/ci/build/style` 不进；`!` 标 **BREAKING**；基线为上一次发布 tag，没有 tag 时退回版本位点文件的上一次改动）。
 - 发布 workflow 在 `notes` 输入为空时，把该版本段落写进索引的 `notes`，更新页直接显示。
-- 共享包（`packages/plugin-api`、`packages/ui`）的变化不自动计入某个插件；需要时用 `--notes` 说明。
+- 共享包（`packages/plugin-api`、`packages/ui`）的用户可见变化直接记入受影响通道的 `## [Unreleased]`，或在发版时用 `--notes` 说明。
 - 首个版本的 changelog 从下一次发布开始生成，不回溯历史。
 
 ## 4. 可见性与门槛

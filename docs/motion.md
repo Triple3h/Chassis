@@ -143,44 +143,7 @@ WebView 侧仅在 `.shell::after` 铺一层轻平衡色罩（保证文字可读�
 `blur(40px) saturate(180%)` 单独画在 `.shell::before`（两层分开，避免 Chromium 混合异常）。
 macOS 的系统投影仍由壳负责；Windows 透明无边框窗口不开系统阴影（会描 1px 白边），面板靠发丝边与组件投影定形。
 
-### 4.5 文字三档与强调色
-
-浅色主题下「次要文字」曾经低到 2.5:1 —— 页脚快捷键、行内时间、说明文字全在这一档，读不动。
-现在分工写死，**改色之前先认领角色**：
-
-| 令牌 | 用途 | 浅色对比度 |
-|---|---|---|
-| `--launcher-fg` | 正文、数字、标题 | 16:1 |
-| `--launcher-muted` | **要读的次要信息**：页脚提示、元信息、说明段 | 4.5:1 |
-| `--launcher-faint` | **只做装饰**：图标、占位符、分隔符 | 3.6:1 |
-
-- 判断标准是「不读会不会影响操作」。页脚那排「Enter 添加」属于要读的，用 `muted`。
-- 强调色分两个令牌：色块（按钮底、选中底、焦点环）用 `--launcher-accent`，
-  **当文字用一律 `--launcher-accent-ink`**（`text-accentink`）。主题色由用户随 URL 下发，
-  浅色底上一支明黄当字只有 1.4:1；`packages/ui/lib/theme.ts` 会按当前底色把它压到 ≥ 4.5:1。
-
-### 4.6 字阶与页面骨架
-
-- 允许的字号只有六档：**11 / 11.5 / 12.5 / 13 / 14 / 19**（对应 `micro / caption / ui / body / title / hero`，同屏正文 ≤3 档，详见 [`design.md`](design.md)）。12 与 13.5 已并入 12.5 与 13，别再新增。
-- 插件页的顶栏、页脚、空状态、分栏标签都用 `@launcher/ui` 的组件，不手抄：
-
-| 件 | 落点 | 几何 |
-|---|---|---|
-| 顶栏 | `PageHeader.vue` | `min-h-10`、`px-3`、底部发丝线 |
-| 页脚 | `PageFooter.vue` | `py-1.5`、`px-3`、11.5px `muted` |
-| 空状态 | `EmptyState.vue` | 图标 24 / 标题 12.5 `muted` / 可选 hint 与主按钮 |
-| 分栏标签 | `.launcher-tabbar` + `.launcher-tab` + `.launcher-tab-n` | 行高 36、项高 26、选中一层浅表面 |
-| 主从三栏 | 自建（先例 `plugins/keepass`） | 树 152 / 176 · 表 `flex-1` · 详情 264 / 336；每栏各自滚动，栏间发丝线 |
-
-顶栏高度此前在 40 / 44 / 48 / 54 之间各写各的，换页时标题栏会上下跳 —— 现在只有 40 一种。
-
-### 4.7 组件类必须放在 `components` 层
-
-Tailwind v4 的 utilities 在 `utilities` 层，而**未分层的 CSS 优先级高于任何 `@layer`**。
-`theme.css` 里的 `.launcher-*` 若不分层，`.launcher-input { width: 100%; padding: 8px 11px }`
-会盖掉模板上的 `w-[132px]`、`pl-7`：搜索框的放大镜压在占位文字上，需要定宽的行内输入被拉成整行
-（todo 的新增行因此把「添加」按钮挤出视口）。所以这些类统一写在 `@layer components { … }` 里；
-插件自己 `app.css` 中不分层的覆盖仍然赢过 utilities。
+> 文字三档与强调色对比度、六档字阶、`@launcher/ui` 页面骨架组件与 `@layer components` 分层规则见 [`design.md`](design.md) §1。
 
 ## 5. 明确不采用
 

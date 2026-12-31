@@ -47,140 +47,23 @@ pnpm pack:plugins               # 打 zip 到 plugins/release/
 
 一个插件可以有多个 `view` 命令，它们**共用同一个 `index.html`**，靠 URL 上的 `?cmd=` 区分。
 
-### 1.2 清单（`package.json`）
+### 1.2 清单与运行时要点
 
-```jsonc
-{
-  "name": "my-plugin",          // 插件标识
-  "title": "我的插件",           // 展示名
-  "author": "...",
-  "version": "0.1.0",
-  "type": "module",             // 必须，ESM
-  "description": "...",
-  "categories": ["tool"],
-  "apiVersion": "2",            // 必填：有 no-view/script 命令必须 "2"（可执行产物）
-  "capabilities": ["storage"],  // 必填：可以是空数组；用户可逐项拒绝
-  "commands": [
-    { "name": "hello", "title": "打个招呼", "mode": "view", "searchable": true, "placeholder": "输入内容后回车" },
-    { "name": "hello-job", "title": "后台任务", "mode": "no-view" },
-    { "name": "read-file", "title": "读取文件（脚本）", "mode": "script" }
-  ]
-}
-```
+完整清单 schema（`apiVersion: "2"`、`capabilities`、`commands[]`、`settings[]`、`windowSize`、`platforms`/`arch`）与会话/存储/网络契约统一见 [`docs/plugin-spec.md`](plugin-spec.md) §3–§5。工程侧最容易踩的两个点：
 
-| 字段 | 说明 |
-|---|---|
-| `apiVersion` | 必填；内核接受 `"1"` / `"2"`，**有 no-view/script 命令必须 `"2"`**（v1 逻辑层 `.mjs` 已不支持），缺省或未知值一律拒绝加载 |
-| `capabilities` | 必填（可空数组）；权限清单，用户可拒绝 → 对应服务不挂载 |
-| `commands[].name` | 命令标识；No-View/Script 用它对应产物文件名（`dist/<name>`，Windows `.exe`） |
-| `commands[].title` | 命令面板里显示的名字 |
-| `commands[].mode` | `view` / `no-view` / `script`（官方说明 `background` 未来支持） |
-| `commands[].searchable` | 是否参与全局搜索（只对 view / no-view 有意义） |
-| `commands[].placeholder` | `searchable: true` 时搜索框里的提示文案 |
-| `platforms` | 可选；支持的操作系统白名单 `["macos" \| "windows" \| "linux"]`，**省略 = 全平台** |
-| `arch` | 可选；支持的 CPU 架构白名单 `["x64" \| "arm64"]`，**省略 = 不限制** |
-
-**只在一个平台上能跑的插件请务必声明 `platforms`**：内核在扫描期就把它整包跳过（不注册命令、不进设置页），
-用户不会看到"点开没反应"的插件；安装（拖目录 / zip）时也会直接报 `PLATFORM_MISMATCH`。
-写法注意：这里的取值是 `macos` / `windows`（照 Rust `target_os` 写），**不是** `host.info().platform` 的 `darwin` / `win32`。
-详见 plugin-spec §3.5。
-
-发布时 `dist/package.json` 会被宿主直接读取，**只保留上面这些字段就够**（本仓库的构建会自动剔除 `scripts` / `devDependencies` 等）。
-
-### 1.3 运行时环境
-
-- **iframe 会话**：宿主按命令起一个会话，加载 `index.html?sid=<sessionId>&cmd=<command>`。
-  需要时读 `new URLSearchParams(location.search)`。
-- **主题**：宿主可能透传 `?theme=` 或在文档上设 `data-theme`；否则跟随 `prefers-color-scheme`。建议三级探测（见 `@launcher/ui/theme`）。
-- **本地存储**：插件私有的键值存储，落盘在 `<dataRoot>/plugins/<id>/storage.json`（P7：数据与代码分离），**明文 JSON**，只支持可序列化值。
-- **网络**：插件是本地静态页，可以联网，但把密钥类数据发出去等于自曝 —— 绝大多数出厂插件不联网（仅 `translate` / `internal-store` 等明确需联网的插件出网；密钥类插件绝不外传，totp 的扫码识别用随包 wasm，不请求 CDN）。
+- **单平台插件必须声明 `platforms`**：取值按 Rust `target_os` 写 `macos` / `windows`（不是 `host.info().platform` 的 `darwin` / `win32`）；不匹配的插件在扫描期直接跳过，安装时报 `PLATFORM_MISMATCH`。
+- **构建产物自动裁剪清单**：`scripts/lib/manifest-plugin.mjs` 会剔除 `scripts` / `devDependencies`，发布包只保留宿主读取的清单字段。
 
 ---
 
-## 2. API 速查（`@launcher/api`）
+## 2. API 与降级实操
 
-> 权威定义在 `packages/plugin-api/src/index.ts`（view 侧）/ `packages/plugin-sdk-rs/src/`（逻辑层 Rust SDK），
-> 能力与错误码见 `docs/plugin-spec.md` §8。
+> 视图侧 API 类型真源在 [`packages/plugin-api/src/index.ts`](../packages/plugin-api/src/index.ts)，逻辑层 Rust SDK 在 [`packages/plugin-sdk-rs/src/`](../packages/plugin-sdk-rs/src/)，完整能力表与错误码见 [`docs/plugin-spec.md`](plugin-spec.md) §7–§8。
 
-### 2.1 UI 侧（`import { clipboard, commands, exec, host, hostUi, hostWindow, screenshot, searchResult, storage } from '@launcher/api'`）
+### 2.1 常用调试与独立运行
 
-```ts
-// 宿主探活与能力（isLauncher 是同步的）
-host.isLauncher(): boolean
-await host.info(): Promise<HostInfo>        // { apiVersion, capabilities, ... }；同时决定能力门控
-host.capabilities(): string[]               // 当前会话实际被授予的能力
-
-// 搜索框内容（入口型插件）
-await hostUi.getSearchContent(): Promise<string>
-await hostUi.setSearchContent(v: string): Promise<boolean>
-await hostUi.clearSearchContent(): Promise<boolean>
-hostUi.watchSearchContent(cb): () => void   // 返回取消函数
-await hostUi.hide(): Promise<void>
-
-// 无边框窗口：页首 <header> 与顶缘 8px 由 SDK 自动接管（插件页是 iframe，宿主的拖拽区收不到里面的按下）；
-// 只有自定义拖动区才需要手动调用，聚合对象上是 api.window.startDrag()
-await hostWindow.startDrag(): Promise<void>
-
-// 底部操作栏（仅 UI 环境）
-await hostUi.setFooter(buttons: FooterButton[]): Promise<boolean>
-//   { type:'button', id?, label, icon, keys?, onClick? }
-//   { type:'action-panel', id?, label, keys?, title?, items:[{ id?, name, icon?, onSelect? }] }
-
-// 插件私有存储（与脚本侧同一份数据）
-await storage.get<T>(key): Promise<T | undefined>
-await storage.set(key, value): Promise<void>
-await storage.remove(key): Promise<void>
-await storage.all<T>(): Promise<T>
-await storage.clear(): Promise<void>
-
-// 调用同插件的 script 命令：返回值 = 脚本里 done(x) 的 x
-await exec.run<T>({ command, args }, { timeoutMs }): Promise<T>
-
-// 截图（成功 true、用户取消 false；超时/权限/任务冲突/系统调用失败以结构化错误码拒绝；拿不到图片数据）
-await screenshot.start({ timeoutMs: 180_000 }): Promise<boolean>
-await quicklink.all() / add(info) / edit(id, info) / remove(id)
-await clipboard.readText() / writeText(text)
-
-// 贡献型搜索的增量写入
-await searchResult.set(items, token) / append(items, token) / clear(token)
-
-// 命令与关闭
-await commands.invoke({ command, args }) / commands.close()
-```
-
-所有调用在失败时以 `LauncherError` 拒绝（`NOT_FOUND` / `TIMEOUT` / `CAPABILITY_DENIED` / `INTERNAL`）。
-
-### 2.2 逻辑层（`no-view` / `script`）
-
-v2（M5 起，Rust SDK `launcher-plugin-sdk`；完整协议与 SDK 用法见 `plugin-spec` §4.4 与本手册 §7）：
-
-```rust
-fn main() {
-    launcher_plugin_sdk::run(|ctx| {
-        let args = ctx.args::<MyArgs>()?;          // 来自调用方 exec.run({ command, args })
-        ctx.log("开始", json!({ "k": 1 }), Level::Info);
-        ctx.progress(0.5, json!(null));
-        ctx.done(json!({ "ok": true }))?;          // 正常结束并把 result 交给调用方
-        Ok(())
-    });
-}
-```
-
-- `ctx.settings` 是**生效设置快照**（启动时冻结，改设置会重载插件）；`ctx.data_path` 是唯一可写目录，`ctx.plugin_path` 只读。
-- `ctx.on_query(fn)` 用于贡献型搜索（`contributes: true`）；`ctx.storage.*` 走 RPC，与 UI 侧同一份数据（`<dataRoot>/plugins/<id>/storage.json`）。
-- panic 由 SDK 转 `fail`。
-
-### 2.3 逻辑层 IPC（实测）
-
-逻辑层是子进程 + NDJSON：host 写一行 JSON 到 stdin，插件往 stdout 写一行 JSON。消息语义：
-
-| 调用 | 输出（stdout 一行 JSON） |
-|---|---|
-| `log(msg, data)` | `{ type: 'log', level, message, data }` |
-| `done(x)` | `{ type: 'result', data: x }` + `{ type: 'done' }`（两行） |
-| RPC | 请求 `{ type: 'rpc', id, method, params }`，应答同 id |
-
-`ctx.exec.run()` 返回的就是 `data` 本身。脱离宿主自测产物：
+- 无边框窗口的页首 `<header>` 与顶缘 8px 由 SDK 自动接管拖动；仅自定义拖动区需手动调用 `hostWindow.startDrag()`。
+- 脱离宿主自测逻辑层产物（子进程 + stdio NDJSON）：
 
 ```bash
 echo '{"type":"query","token":1,"query":"dee"}' | ./dist/xxx --mode search --launcher-context "$CTX_B64"

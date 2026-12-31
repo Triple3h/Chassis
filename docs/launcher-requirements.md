@@ -57,12 +57,12 @@
 | 行为 | 规格 |
 |---|---|
 | 全局热键 | 默认 `⌥Space`（可改，存配置）。**注册失败要提示并引导换键**（被别的 App 占用是常态） |
-| 唤出表现 | 无边框、置顶、圆角，宽度 720px，**宿主搜索态固定在屏幕中间**（不可拖动、不可缩放）。每次唤出都从折叠态开始（高 74px = 顶部 12px + 搜索胶囊 56 + 底部 4px + 2px 焦点环余量，只有一行搜索）；展开态高 220–560px 按内容自适应，只向下长高、顶边不动。**位置**：每次唤出都居中于**当前鼠标所在屏幕**（多屏，y 取 1/4 高度处），不沿用上次位置 |
+| 唤出表现 | 无边框、置顶、圆角，**宿主搜索态由 Rust 壳层按 Display-Aware Window Geometry Policy 统一裁决**（不可拖动、不可缩放）。以当前鼠标所在屏的 Work Area（按 DIP / Scale Factor 换算后的逻辑可用区）为基准并预留安全区外边距（`clamp(12, 0.03 × workArea, 32)`），宿主宽度按 `clamp(640, 0.48 × workW, 860)` 流体钳制，展开态标称高度按 `clamp(420, 0.62 × workH, 680)` 流体钳制且不超过安全区。每次唤出都从折叠态开始（高 96px = 顶部 16px + 搜索胶囊 56px + 底部 24px 折射与焦点环安全区）。折叠态（`collapsed`）与展开态（`expanded`）共用 **North（顶部居中）Window Gravity**——顶边 `y` 直接取 `expanded` 标称高度在当前 Work Area 垂直居中后的顶边位置，因此唤出时搜索框自然居中偏上，点击展开后顶边零位移、启动台整体正好居中；展开过程中按 Constraint Adjustment 保证底边绝不超出工作区安全下限 |
 | 折叠 / 展开 | 折叠态窗口层完全透明（无玻璃 / 描边 / 窗口投影），搜索胶囊与圆钮各自带组件级实心表面与投影（不用 backdrop-filter）；展开态才出现玻璃窗口与下方面板。胶囊内不设展开 / 收起按钮：点击搜索胶囊或输入文字自动展开，`⌘↓` 展开、`⌘↑` / `Esc` 收起；收起保留查询与选中项 |
 | 空闲揭示 | 唤醒时只显示搜索胶囊；处于折叠态（结果面板未展开）、查询为空、不在插件页、无浮层，且最近 800ms 内没有按键 / 点击时，固定快捷圆钮 + 设置圆钮一起浮现（240ms），搜索胶囊同步缩短；输入或点击后 120ms 退场并展开结果；清空输入后再空闲 800ms 可再次揭示。鼠标移动 / 悬停不重置计时 |
 | 固定快捷入口 | 搜索胶囊右侧显示面板「常用」分区里的已固定结果项圆钮（前 4 个，按固定顺序）+ 设置圆钮，全部 40px 等大、间距 8px、无分隔线；点击直接执行该固定项（应用 / 文件 / 网址 / 插件页），与网格点击同一条路径；插件不可用 / 命令失效时圆钮置灰加斜杠、点击只提示原因。结果面板展开时固定圆钮退场，**只保留右上角设置圆钮**。还没有任何固定项时回退为 `config.pinnedShortcuts` 的插件入口（0–4 个），点击打开该插件第一个可搜索的 view 命令（搜索型插件把焦点带回搜索框） |
 | 拖动 | 宿主搜索态固定，不响应拖动（胶囊按下只认点击：展开 / 聚焦）。插件页仍可移动窗口：按住顶缘 8px 热区或页首自绘标题栏（`data-window-drag`）。**独立窗口**由系统标题栏拖动 |
-| 缩放 | 宿主搜索态固定：宽 720px、高随折叠 / 展开与内容自适应，不开放缩放。插件页初始尺寸 = 清单 `windowSize` 声明（缺省 720×560，见 plugin-spec §3.7），四边 + 四角可拖拽缩放（最小 480×240，上限为屏幕工作区）。拖动**不自动跨会话记忆**：仅用户显式点击「保存」时才把当前宽高写进 `config.windowSizes` 覆盖声明值（见下「保存 / 恢复」）；从插件页返回时位置退回进入前的那一处 |
+| 缩放 | 宿主搜索态固定：宽度与展开高度上限由壳层按当前屏 Work Area 流体求解，不开放手动缩放；网格列数随实际逻辑宽度自适应（上限 9 列）。插件页初始体量由清单 `windowSize` 声明（支持 `compact` / `standard` / `wide` / `large` 语义档位与带 `minWidth`/`minHeight` 下限的 Size Hint，兼容 `{ width, height }`，缺省 `standard`；见 plugin-spec §3.7），由壳层按当前屏 Work Area 用 `clamp(min, ratio × workArea, max)` 动态求解，并以 **Center Window Gravity** 在单次原子几何更新中同步完成安全区缩容、工作区正中定位与原生玻璃表面同步。四边 + 四角仍可拖拽缩放（最小 480×240，上限受当前工作区安全区约束）。拖动**不自动跨会话记忆**：仅用户显式点击「保存」时才把当前宽高写进 `config.windowSizes` 覆盖声明值（切屏时仍受当前 Work Area 安全区约束，见下「保存 / 恢复」）；从插件页返回宿主时直接原子回到当前屏的 North Gravity 展开态 |
 | 独立窗口 | 插件页 footer 提供「独立窗口」：把当前页面移到单独的原生窗口（系统标题栏，拖动 / 缩放由系统管理），会话沿用不重建；启动台隐藏 / 唤出不影响它。关闭窗口 = 结束该会话；插件重载 / 停用 / 卸载时窗口一并关闭。独立窗口不做尺寸记忆（系统在本会话内自行保持） |
 | 保存 / 恢复 | 插件页 footer 右下角**常驻**「保存」「恢复」两个宿主按钮（宿主搜索态不出现）：**保存**把当前窗口尺寸写进 `config.windowSizes`（按插件 id），显式覆盖清单声明的初始尺寸，下次打开（含独立窗口）沿用 —— **只记宽高，不记位置**（位置仅在本会话内、从插件页返回时还原）；**恢复**删掉保存的覆盖、退回清单声明的初始尺寸。拖动本身不记忆 —— 不点保存就不落盘。尺寸与当前生效值一致时「保存」置灰；没有覆盖且已是默认尺寸时「恢复」置灰 |
 | 选中文本 | 唤出时若前台 App 里选中了文本，且搜索框当前为空 ⇒ 这段文本作为初始查询带入（macOS 需"辅助功能"权限，未授权时静默跳过） |
@@ -250,90 +250,8 @@
 
 ## 5. 目标仓库结构
 
-```
-Chassis/
-├── apps/
-│   ├── shell/                        # Rust / Tauri 2
-│   │   ├── Cargo.toml
-│   │   ├── tauri.conf.json
-│   │   ├── icons/
-│   │   └── src/
-│   │       ├── main.rs               # 启动、单实例、拉起内核
-│   │       ├── ipc.rs                # JSON-RPC over stdio
-│   │       ├── primitives/
-│   │       │   ├── window.rs         # show/hide/position/resize/center-on-cursor
-│   │       │   ├── hotkey.rs         # 注册/改键/冲突提示
-│   │       │   ├── tray.rs
-│   │       │   ├── notify.rs
-│   │       │   ├── clipboard.rs      # 读/写文本（图片 v2）
-│   │       │   └── opener.rs         # open URL / 文件 / 应用
-│   │       └── sidecar.rs            # 内核进程管理（重启、日志转发、退出清理）
-│   ├── kernel/                       # Rust（M5 起，bin: launcher-kernel；M0–M4 是 TypeScript / Node）
-│   │   ├── Cargo.toml
-│   │   ├── src/
-│   │   │   ├── main.rs               # 启动装配：配置 → 壳连接 → HTTP → 载插件
-│   │   │   ├── kernel.rs             # 编排：start/stop、patchConfig、托盘、退出收口
-│   │   │   ├── config.rs             # 配置读写（含默认值、迁移）
-│   │   │   ├── registry.rs           # 命令·搜索源·能力 注册表（全部返回 disposer）
-│   │   │   ├── pipeline.rs           # pre-execute / execute / post-execute
-│   │   │   ├── plugin/               # 清单解析、加载、启停、热重载、zip 安装
-│   │   │   ├── audit.rs              # 统一 RPC 入口 + 审计日志
-│   │   │   ├── history.rs            # 最近使用 + 已固定（持久化 + 排序）
-│   │   │   ├── search.rs             # 搜索调度（debounce、合并、排序、去重）
-│   │   │   ├── exec.rs               # 逻辑层子进程运行时（NDJSON）
-│   │   │   ├── services/             # 宿主服务：storage / bridge / hostUi / primitives / …
-│   │   │   ├── http/                 # UI 服务 + 每插件 listener 池（静态文件 + CSP）
-│   │   │   └── link.rs               # 壳通信用（stdio JSON-RPC）
-│   │   └── tests/
-│   ├── launcher-ui/                  # Vue 3 + Vite + Pinia + Tailwind v4
-│   │   ├── index.html
-│   │   └── src/
-│   │       ├── main.ts
-│   │       ├── App.vue
-│   │       ├── components/{SearchBox,ResultGrid,GridItem,SectionHeader,DetailPanel,FooterBar,ActionsMenu}.vue
-│   │       ├── stores/{data.ts,ui.ts}
-│   │       ├── lib/grid.ts           # 结果网格：列数/度量/分区/导航
-│   │       ├── lib/virtual.ts        # 虚拟滚动
-│   │       ├── lib/keys.ts           # ⌘/Ctrl 归一化、快捷键表
-│   │       └── styles/app.css        # @source 声明本包 src 与 packages/ui
-│   └── ...
-├── Cargo.toml                        # M5：Rust workspace 根（成员：packages/plugin-sdk-rs、apps/kernel、各逻辑层插件 plugins/<id>；
-│                                     #     apps/shell 显式 exclude —— Cargo 要求成员位于根之下）
-├── packages/
-│   ├── plugin-api/                   # npm: @launcher/api（视图层 SDK，postMessage 客户端）
-│   ├── plugin-sdk-rs/                # Rust 插件 SDK（launcher-plugin-sdk；取代 v1 的 plugin-api-node）
-│   ├── plugin-manifest/              # 清单 TS 类型 + 校验（视图层 / 工具链 / 测试夹具；内核侧为 Rust 实现）
-│   ├── ui/                           # npm: @launcher/ui（设计令牌 + AppShell / UiIcon / UiDialog + 前端工具）
-│   └── plugin-cli/                   # 插件脚手架（pnpm create:plugin：清单 / Vite / Cargo / bin 一次生成）
-├── plugins/                          # 出厂 bundle（机制与第三方完全相同）
-│   ├── app-launcher/                 # 应用扫描 + 启动（第一个做）
-│   ├── file-search/
-│   ├── web-open/                     # 网址 / 搜索引擎直达
-│   ├── internal-settings/            # internal：设置 + 插件管理（不可卸载）
-│   └── …                             # 共 18 个，清单见 plugins/README.md
-├── scripts/
-│   ├── build-all.mjs                 # 内核 + UI + 全部出厂插件
-│   ├── run-ts.mjs                    # esbuild 打包 TS 后交给 node（测试用）
-│   └── dev.mjs                       # 开发模式：内核（standalone）+ UI（vite dev）
-├── tests/
-│   ├── fixtures/echo-plugin/         # 覆盖全部宿主 API 的契约测试插件（Rust 版）
-│   └── unit/ · contract/ · smoke/    # （harness 拉起真内核二进制）
-└── docs/
-    ├── launcher-requirements.md      # 本文件（需求源）
-    ├── plugin-spec.md                # 第三方插件开发文档（面向插件作者）
-    ├── architecture.md               # 内核实现细节
-    ├── plugin-dev-guide.md           # 插件开发手册（Vue 工程实操）
-    ├── permissions.md                # 代码签名与系统权限（TCC / quarantine / Windows）
-    ├── design.md                     # 插件页与启动台 UI 设计规则与验收清单
-    ├── design/chassis-spotlight/DESIGN.md  # Spotlight --cx-* 令牌与静态参考稿
-    ├── shell-hot-update.md           # 应用（壳）自更新机制
-    ├── kernel-hot-update.md          # 内核热更新机制
-    ├── release-channels.md           # 发布通道、版本策略与发布收尾
-    ├── motion.md                     # 动效令牌与窗口显隐协作
-    └── THIRD-PARTY.md                # 第三方组件衍生声明与许可证
-```
-
-> 这棵树是 §5 的**规划口径**；实际落地的目录（含 `packages/ui` 与构建脚本分布）见 `README.md` 的「仓库结构」。
+仓库实际目录分布见 [`README.md`](../README.md)「仓库结构」，内核模块与文件映射见 [`docs/architecture.md`](architecture.md) §2。
+关键结构约束只有一条：`apps/shell` 被根 `Cargo.toml` 显式 exclude，改壳层后须单独执行 `cargo test --manifest-path apps/shell/Cargo.toml`。
 
 ---
 
@@ -343,14 +261,14 @@ Chassis/
 
 | 方法 | 参数 | 返回 | 备注 |
 |---|---|---|---|
-| `window.show` | `{ focus?: boolean }` | `{ selection?: string }` | 位置：**宿主固定居中** —— 每次都按鼠标所在屏居中（x 居中、y 取 1/4 高度），不保留上次位置；`selection` = 显示**之前**读到的前台选中文本（窗口一显示就来不及了） |
+| `window.show` | `{ focus?: boolean }` | `{ selection?: string, host?: HostGeometry }` | 以当前鼠标所在屏 Work Area（DIP）求解宿主三态几何，按 North Gravity（折叠态与展开态共用顶边 `y = (workH - expandedH) / 2`）原子定位并同步原生表面后再显示；`selection` = 显示**之前**读到的前台选中文本；`host` = 当前屏求解出的 `{ width, collapsedHeight, expandedHeight, minExpandedHeight, workArea }` |
 | `window.hide` | — | `void` | |
 | `window.isVisible` | — | `boolean` | |
-| `window.bounds` | — | `{ x, y, width, height }` | 当前窗口几何（x/y 屏幕物理像素、w/h 逻辑像素）：从插件页返回时还原宿主位置用 |
-| `window.setBounds` | `{ x?, y?, width?, height? }` | `{ x, y, width, height }` | 应用窗口几何（x/y 成对、width/height 成对，至少给一对；尺寸钳制 480–2000 / 64–1400，位置夹在 ±50000）：进入插件页时应用清单声明的初始尺寸、「恢复默认大小」与宿主位置还原；宿主 / 插件页的内容自适应仍走 `window.setHeight` |
-| `window.detach` | `{ sid, url, title, width, height }` | `{ label }` | 建**原生**独立插件窗口（`decorations: true`、可缩放、最小 480×240、居中于鼠标所在屏）；同一 sid 重复调用只聚焦已有窗口。URL 由内核拼（`detached=1&sid=…&view=…`），壳不认识 UI 路由 |
+| `window.bounds` | — | `{ x, y, width, height, host? }` | 当前窗口几何（x/y 屏幕物理像素、w/h 逻辑像素）及当前屏宿主几何摘要 `host` |
+| `window.setBounds` | `{ x?, y?, width?, height?, gravity?, sizeHint?, overrideSize? }` | `{ x, y, width, height, defaultSize?, effectiveSize? }` | 应用窗口几何或插件页原子展示：带 `gravity: 'center'` 时壳层按当前鼠标所在屏 Work Area 求解 `sizeHint` / `overrideSize`（`clamp(min, ratio × workArea, max)` 且不超过安全区），先缩容再居中、单次原子更新并同步原生玻璃表面，同时回传当前屏的 `defaultSize` / `effectiveSize`；直接传 `x/y` 或 `width/height` 时仍做安全区夹取并同步表面 |
+| `window.detach` | `{ sid, url, title, width, height, sizeHint?, overrideSize? }` | `{ label }` | 建**原生**独立插件窗口（`decorations: true`、可缩放、最小 480×240），复用同一套插件 Size Hint / override 求解器（额外扣除原生标题栏高度余量）并按 Center Gravity 居中于鼠标所在屏；同一 sid 重复调用只聚焦已有窗口。URL 由内核拼（`detached=1&sid=…&view=…`），壳不认识 UI 路由 |
 | `window.closeDetached` | `{ sid }` | `void` | 关掉该会话的独立窗口（不存在 = 幂等成功） |
-| `window.setHeight` | `{ height: number }` | `void` | 启动台自适应高度，钳制 64–640（折叠态 96 = 顶部 16 + 胶囊 56 + 底部 24 透明阴影与折射安全区；宽度一并回到 720） |
+| `window.setHeight` | `{ height: number, detent?: 'collapsed'\|'expanded', reposition?: boolean }` | `{ height, width, host }` | 宿主搜索态高度调整：宽度取当前屏流体求解的 `host.width`，保持 North Gravity 顶边零位移并按 Constraint Adjustment 约束底边不超出工作区安全下限；同步原生玻璃表面并回传 `host` 几何 |
 | `window.setShadow` | `{ enabled: boolean }` | `{ enabled: boolean }` | 系统窗口投影开关：折叠态无壳必须关闭（透明窗口的矩形投影会形成双重黑边），展开态 / 插件页恢复 |
 | `window.setSurface` | `{ regions: SurfaceRegion[], theme?: 'light'\|'dark', spacing?: number, durationMs?: number }` | `{ supported: boolean, mode: 'liquid-glass'\|'vibrancy'\|'none' }` | 原生窗口玻璃表面原语：macOS 26+ 在 WebView 下方管理 `NSGlassEffectContainerView` + 多个 `NSGlassEffectView`（折叠态分别托起胶囊与圆钮，展开态托起整窗面板）；macOS 11–15 自动回落 `NSVisualEffectView`；Windows 10/11 通过 DirectComposition（`topmost=false` 位于 WebView2 下方）+ D3D11 + DXGI Desktop Duplication + HLSL 连续曲率折射着色器渲染实时液态玻璃（窗口隐藏时暂停采集释放占用，初始化失败或环境不支持时返回 `supported: false`）；其余平台返回 `supported: false` 由 CSS 降级 |
 | `window.setResizable` | `{ enabled: boolean }` | `{ enabled: boolean }` | 原生缩放开关：**宿主搜索态（折叠与展开）必须关闭**（否则边缘出现「调整大小」光标、还能把窗口拉高），插件页打开；程序化 `setSize` 不受影响 |
@@ -391,13 +309,10 @@ Chassis/
 ### 6.2 窗体行为
 
 - 无边框（`decorations: false`）、`alwaysOnTop: true`、`skipTaskbar: true`、透明圆角背景
-- **宿主固定、插件页可拖动 / 可缩放**：宿主搜索态宽 720px、高随内容自适应，**每次唤出都固定在屏幕中间**
-  （居中于鼠标所在屏），不搬窗口、不开放缩放 —— UI 调 `window.setResizable(false)` 关掉原生缩放，
-  边缘不会出现「调整大小」光标。插件页（设置、密码库等）仍由 UI 画把手并调
-  `window.startDragging` / `window.startResizeDragging`（系统接管后续的移动）；
-  初始尺寸由清单 `windowSize` 声明（缺省 720×560），进入时用 `window.setBounds` 应用，
-  拖动**不自动落盘**（未显式保存时每次打开回到声明尺寸；仅点 footer「保存」才写入 `config.windowSizes`，「恢复」则回到声明尺寸）；返回宿主时用
-  `window.bounds` 记下的位置还原（只活在本会话）
+- **三态 Presentation Detents 与双 Window Gravity（Display-Aware Window Geometry Policy）**：
+  所有尺寸与定位均由 Rust 壳层按当前鼠标所在屏的 Work Area（DIP 逻辑可用区）与安全区外边距统一裁决：
+  - **宿主搜索态（`collapsed` / `expanded`）**：共用 **North（顶部居中）Window Gravity**，宽度按 `clamp(640, 0.48 × workW, 860)`、展开标称高度按 `clamp(420, 0.62 × workH, 680)` 流体钳制（均受安全区约束），折叠态顶边 `y` 直接取展开态居中顶边，展开时顶边零位移且按 Constraint Adjustment 绝不越过工作区下限；不开放缩放（`window.setResizable(false)`）；网格列数随实际逻辑宽度自适应（上限 9 列）。
+  - **插件页（`plugin`）**：按清单 `windowSize`（`compact` / `standard` / `wide` / `large` 档位或 Size Hint，兼容 `{ width, height }`）与用户保存覆盖（`config.windowSizes`，切屏受当前 Work Area 约束）动态求解尺寸，使用 **Center Window Gravity** 在单次原子几何更新中完成安全区 resize、工作区正中定位与原生玻璃表面同步；四边/四角可拖拽缩放、顶缘/标题栏可拖动；独立窗口复用同一求解器；返回宿主时原子切回 North Gravity 展开态
 - **独立窗口**：插件页 footer 的「独立窗口」经内核 `/api/window/detach` → 壳 `window.detach` 建一个
   **原生窗口**（有标题栏、可最大化、可自由缩放；不置顶、不进主窗口的失焦隐藏逻辑）。
   窗口 label = `plugin-<sid>`，销毁时壳通知内核 `window/detachedClosed` ⇒ 会话结束；
@@ -631,179 +546,12 @@ interface AuditRecord {
 
 ## 8. 插件规范
 
-### 8.1 目录与产物
+插件目录布局、清单 schema（`apiVersion: "2"`、`capabilities`、`commands[]`、`settings[]`、`windowSize`、`platforms`/`arch`）、会话与桥协议、UI/逻辑层宿主 API、`ResultItem` / `ActionDecl` 与开发自检统一由 [`docs/plugin-spec.md`](plugin-spec.md) 作为唯一真源维护；工程实操与踩坑见 [`docs/plugin-dev-guide.md`](plugin-dev-guide.md)。
 
-```
-<pluginId>/
-├── package.json          # 清单（宿主只读顶层字段）
-├── index.html            # view 命令入口（所有 view 命令共用）
-├── assets/               # 前端产物
-├── <command>             # no-view / script 命令产物（Windows 为 <command>.exe），文件名 == commands[].name
-└── data/                 # ❌ 不要放这里（数据落 appData）
-```
-宿主查找产物顺序：`<name>(.exe)` → `workers/<name>(.exe)`（可执行文件；apiVersion 2）。
-
-### 8.2 清单（`package.json`）
-
-```jsonc
-{
-  "name": "my-plugin",          // = 插件 id，`[a-z0-9-]`，全局唯一
-  "title": "我的插件",
-  "version": "0.1.0",
-  "type": "module",             // 必须
-  "description": "...",
-  "author": "...",
-  "icon": "assets/icon.png",    // 插件级默认图标
-  "apiVersion": "1",            // 协议版本，内核不认识就拒绝加载并提示升级
-  "capabilities": ["storage", "clipboard.write", "notify.show"],
-  "commands": [
-    { "name": "hello",     "title": "打个招呼", "mode": "view", "searchable": true, "placeholder": "输入后回车" },
-    { "name": "hello-job", "title": "后台任务", "mode": "no-view" },
-    { "name": "read-file", "title": "读取文件", "mode": "script" }
-  ]
-}
-```
-
-| 字段 | 必填 | 说明 |
-|---|---|---|
-| `name` | ✅ | 插件 id；也用于数据目录名 |
-| `title` | ✅ | 展示名 |
-| `version` | ✅ | semver |
-| `apiVersion` | ✅ | 当前新插件为 `"2"`（逻辑层可执行产物；`"1"` 仅兼容纯 view 插件，见 plugin-spec §3.1 / §11） |
-| `capabilities` | ✅ | 可为空数组（= 纯前端插件，只能用自己的 UI + `ctx.commands`） |
-| `commands[]` | ✅ | 至少 1 条 |
-| `icon` | ❌ | 相对路径 |
-| `platforms` / `arch` | ❌ | 支持的操作系统 / CPU 架构白名单（**省略 = 不限制**）；见 plugin-spec §3.5。内核在**扫描期**过滤，不匹配的插件整包跳过（不注册命令、不进设置页）；安装时直接报 `PLATFORM_MISMATCH` |
-
-### 8.3 命令声明
-
-```ts
-interface CommandDecl {
-  name: string           // 唯一；等于脚本产物文件名
-  title: string
-  subtitle?: string
-  icon?: string          // 内置图标字典名（兼容 lucide 命名）/ data URL / 插件内相对路径
-  mode: 'view' | 'no-view' | 'script'
-  searchable?: boolean   // 默认 false；true 时参与全局搜索并展示 placeholder
-  placeholder?: string
-  keywords?: string[]    // 别名/拼音（提高命中率）
-  capabilities?: string[]// 覆盖插件级声明（更细粒度）
-  /** searchable 为 true 时，插件要处理这个事件来提供结果 */
-  onQuery?: boolean
-}
-```
-
-### 8.4 会话与 URL 契约
-
-```
-http://127.0.0.1:<port>/index.html?sid=<uuid>&cmd=<command>&theme=dark|light&token=<perSessionToken>
-```
-- 每次打开 view 命令 = 一个新会话（同插件复用同一 listener/端口，`sid` 区分）
-- 退出：footer 最左「返回」/ `Esc` / `⌘W` 三条路径统一由宿主收口（回到搜索态）。插件页是独立文档，宿主收不到焦点在 iframe 里的按键 ⇒ `@launcher/api` 在插件侧兜底：**没有被插件消费**的 `Esc` 自动交还宿主（等价 `ctx.commands.close`）；插件消费 Esc（关自己的弹层 / 清空搜索）必须 `preventDefault()`
-- 只绑 `127.0.0.1`（**不要 0.0.0.0**，避免 macOS 防火墙弹窗）
-- 静态服务只暴露插件目录，禁止目录穿越；响应头带 CSP：`default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https:; frame-src 'none'`（`'wasm-unsafe-eval'` 只放行随包 wasm 的编译，不放行 JS 的 `eval`）
-
-### 8.5 桥协议（postMessage）
-
-**插件 → 宿主**
-```ts
-window.parent.postMessage({ __launcher: 1, token, id, method, params }, '*')
-// method: 'ctx.storage.get' | 'ctx.hostUi.setSearchContent' | 'ctx.exec.run' | ...
-```
-**宿主 → 插件**
-```ts
-{ __launcher: 1, id, ok: true, result }          // 应答
-{ __launcher: 1, event: 'search/query', payload } // 事件推送（无 id）
-```
-**校验**：token 必须匹配该会话；`event.origin` 必须等于该插件端口；`event.source` 必须是该 iframe 的 contentWindow。任一不符 → 丢弃 + 审计。
-
-### 8.6 宿主 API 全表（UI 侧）
-
-| 方法 | capability | 参数 | 返回 |
-|---|---|---|---|
-| `ctx.commands.invoke` | — | `{ command, args? }` | `ActionResult` |
-| `ctx.commands.close` | — | — | `void`（关闭插件会话） |
-| `ctx.searchResult.set` | — | `{ items: ResultItem[] }` | `void` |
-| `ctx.storage.get` | `storage` | `{ key }` | `unknown \| undefined` |
-| `ctx.storage.set` | `storage` | `{ key, value }` | `void` |
-| `ctx.storage.remove` | `storage` | `{ key }` | `void` |
-| `ctx.storage.all` | `storage` | — | `Record<string, unknown>` |
-| `ctx.storage.clear` | `storage` | — | `void` |
-| `ctx.hostUi.getSearchContent` | `hostUi` | — | `string` |
-| `ctx.hostUi.setSearchContent` | `hostUi` | `{ value }` | `boolean` |
-| `ctx.hostUi.clearSearchContent` | `hostUi` | — | `boolean` |
-| `ctx.hostUi.setFooter` | `hostUi` | `{ buttons }` | `boolean` |
-| `ctx.hostUi.hide` | `hostUi` | — | `void` |
-| `ctx.window.startDrag` | — | — | `void`（插件页在自己的标题栏 mousedown 时请求拖动窗口；iframe 里的按下事件不会到宿主） |
-| `ctx.clipboard.readText` | `clipboard.read` | — | `string` |
-| `ctx.clipboard.writeText` | `clipboard.write` | `{ text }` | `void` |
-| `ctx.shell.openUrl` | `shell.open` | `{ url }` | `void` |
-| `ctx.shell.openPath` | `shell.open` | `{ path }` | `void` |
-| `ctx.shell.reveal` | `shell.open` | `{ path }` | `void` |
-| `ctx.exec.run` | `exec.spawn` | `{ command, args?, timeoutMs? }` | `unknown`（= 脚本 `done(x)` 的 x） |
-| `ctx.notify.show` | `notify.show` | `{ title, body }` | `boolean` |
-| `ctx.screenshot.start` | `screenshot` | `{ timeoutMs? }`（SDK 调用选项） | `boolean`：成功 `true`、用户取消 `false`；超时 / 权限拒绝 / 任务冲突 / 系统调用失败以 `{ code, message }` 拒绝（`TIMEOUT` / `PERMISSION_DENIED` / `SCREENSHOT_BUSY` / `SCREENSHOT_FAILED`） |
-| `ctx.dialog.pickFile` | `dialog.pick` | `{ title?, extensions?, directory? }` | `string \| null` |
-| `ctx.dialog.saveFile` | `dialog.save` | `{ title?, fileName?, extensions?, directory? }` | `string \| null` |
-| `ctx.quicklink.all/add/edit/remove` | `quicklink` | 见 §8.8 | — |
-| `ctx.host.info` | — | — | `{ version, platform, dataRoot, pluginId, command, sid }` |
-| `ctx.log` | — | `{ level, message, data? }` | `void` |
-
-错误统一为 `{ code, message }`：`CAPABILITY_DENIED` / `NOT_FOUND` / `TIMEOUT` / `BAD_ARGS` / `INTERNAL`。
-
-### 8.7 插件运行时 API（逻辑层：`no-view` / `script`）
-
-> **2026-09-17 更新（M5）**：逻辑层载体从 Node `worker_threads`（v1，`@launcher/api-node` + `.mjs`）改为**独立子进程 + NDJSON over stdio**（v2，Rust SDK `launcher-plugin-sdk`）。API 形状与消息语义逐条对齐 v1；完整协议（上下文注入 / 双向消息表 / 生命周期与超时降级 / v1→v2 迁移）见 `docs/plugin-spec.md` §4.4。
-
-```rust
-// Rust SDK（v2）：与 v1 的 ctx / log / progress / done / fail / onError / onQuery / storage 一一对应
-fn main() {
-    launcher_plugin_sdk::run(|ctx| {
-        let args = ctx.args::<MyArgs>()?;
-        ctx.log("开始", json!({ "foo": 1 }), Level::Info);
-        ctx.progress(0.4, json!({ "step": "halfway" }));
-        ctx.done(json!({ "ok": true }))?;      // 正常结束，返回值交给 ctx.exec.run
-        Ok(())
-    });
-}
-```
-消息协议（NDJSON）：插件 → 宿主 `{type:'log'|'progress'|'result'|'done'|'rpc'}`；宿主 → 插件 `{type:'query'|'rpc-result'|'shutdown'}`。
-
-### 8.8 ResultItem 与 ActionDecl
-
-```ts
-interface ResultItem {
-  id: string                 // 插件内唯一且稳定（如 `app:/Applications/Safari.app`）
-  title: string
-  subtitle?: string
-  icon?: string
-  score?: number             // 0..1，插件自评（可选）
-  action: ActionDecl         // 默认动作
-  actions?: ActionDecl[]     // 右键菜单追加项
-  detail?: string            // 二级面板内容（纯文本/Markdown 子集；v1 只支持纯文本）
-}
-type ActionDecl =
-  | { type: 'command'; command: string; args?: unknown }     // 本插件命令
-  | { type: 'invoke'; pluginId: string; command: string; args?: unknown } // 其它插件命令
-  | { type: 'open'; target: string; targetKind?: 'url' | 'path' | 'app' }
-  | { type: 'copy'; text: string }
-  | { type: 'host'; method: 'hostUi.setSearchContent' | 'hostUi.hide' }
-```
-**注意**：`ResultItem` 里没有"应用"这个概念，只有 `id/title/action`——这是 P3 的体现。
-
-### 8.9 插件开发流程
-
-```bash
-# 插件是 pnpm workspace 成员，命令在仓库根执行
-pnpm install
-pnpm --filter <name> dev                   # 起 vite dev server，并把 dev 地址注册到运行中的内核
-pnpm --filter <name> build                 # 产出 dist/（含 index.html + assets + package.json + 各命令的可执行产物）
-pnpm build:plugins && pnpm pack:plugins    # 构建全部出厂插件 + 打 zip 供安装
-```
-- dev 注册：dev server 通过内核的本地 control 端口（仅 127.0.0.1 + 一次性 token）把 `devUrl` 挂上，内核把插件页指向 vite dev server ⇒ **热更新免重启**
-- 调试：设置里有"打开插件 DevTools"（macOS WKWebView 用 `isInspectable` + Safari 开发者菜单；开发构建可用）
-- 自测：`pnpm test`（含各插件 core·script 用例）+ `pnpm spec-check`（清单 / 产物 / 能力 / 数据目录）+ `tests/fixtures/echo-plugin` 的协议自检
-- 新建插件：`pnpm create:plugin <id> [--mode view|script|full]`（`packages/plugin-cli`：清单经真校验器把关、含逻辑层自动登记根 Cargo.toml members）；也可照抄 `plugins/totp` / `plugins/host-manager`，配置模板见 `docs/plugin-dev-guide.md` §4
+底座侧只保留三条不可突破的边界：
+- **抽象结果模型（P3）**：`ResultItem` 不包含"应用 / 文件 / 网页"等业务概念，只有 `id / title / action / actions`。
+- **能力即权限（P5）**：未在清单声明的 `capability` 在装配期裁剪；桥通信强制校验会话 `token`、`event.origin` 与 `event.source`。
+- **逻辑层零 Node（M5 起）**：`no-view` / `script` 命令为独立 Rust 可执行产物，与宿主通过 stdio NDJSON 通信。
 
 ---
 
@@ -865,121 +613,15 @@ pnpm build:plugins && pnpm pack:plugins    # 构建全部出厂插件 + 打 zip 
 
 ---
 
-## 13. 里程碑与验收
+## 13. 里程碑索引
 
-> 实现现状与差异见 `docs/architecture.md`。本节保留**计划口径**（交付物与验收标准），不随实现改动。
-> M0–M4 的交付物按当时的实现口径书写（TypeScript 内核）；**M5 起为 Rust 实现**（见 architecture §1）。
+M0–M9 基础能力均已落地；后续规划见 [`ROADMAP.md`](../ROADMAP.md)，实现差异见 [`docs/architecture.md`](architecture.md) §8。
 
-### M0 — 壳 + 启动台 UI（1–1.5 周）
-**交付**：`apps/shell`（窗口/热键/托盘）、`apps/launcher-ui`（搜索框 + 结果网格 + 键盘导航 + 固定的假数据）、`history.ts` 落盘。
-**验收**：
-- 热键唤出/`Esc` 隐藏/失焦隐藏/多屏居中正常，托盘菜单可退出
-- 输入过滤假数据、↑↓ 选择、Enter 触发（先只打日志）
-- 固定/取消固定能持久化（重启后还在），最近使用按时间倒序
-
-### M1 — 内核 + 插件运行时（3–4 周）
-**交付**：`context/registry/pipeline/plugin/audit`、`services/{storage,bridge,hostUi,exec}`、每插件 HTTP listener + token、`packages/plugin-api`、`packages/plugin-manifest`、`echo-plugin`。
-**验收**：
-- `echo-plugin` 通过 §8.6 全表契约测试（含未授权 → 方法不存在）
-- **`json-tools` 零改动跑起来**：搜索到命令 → 打开 → 内部交互 → 存储读写
-- 未声明的 capability 调用失败且审计有记录
-- 禁用/启用插件不留残留（命令消失又出现，历史项置灰）
-
-### M2 — 脚本运行时 + 第一个官方插件（1–1.5 周）
-**交付**：`services/exec.ts`（worker_threads；M5 起为 `apps/kernel/src/exec.rs`）+ `plugins/app-launcher`（macOS 扫描 + 启动）。
-**验收**：
-- **`hosts`（现 `host-manager`）跑通**（含提权脚本的确认提示）
-- `app-launcher` 能搜到 `/Applications` 下的应用并启动；历史里能出现"最近启动的应用"
-- 脚本超时/异常不拖垮内核
-
-### M3 — 补齐搜索与官方插件（1–1.5 周）
-**交付**：`file-search`、`web-open`、`internal-settings`（设置 + 插件管理 + 安装/卸载 zip）、拼音索引。
-**验收**：
-- 从 zip 装一个第三方插件；卸载后其命令与结果消失、历史项置灰
-- 拼音全拼/首字母能搜到中文标题命令
-- 搜索结果 20 条以内首屏 < 100ms（1 万条历史量级下）
-
-### M4 — 分发（2–3 周）
-**交付**：打包、签名、公证、`tauri-plugin-updater` + minisign、CI（macOS arm64 + x64）、`docs/plugin-spec.md`。
-**验收**：另一台机器下载 `.dmg` 安装 → 首次启动不报安全警告 → 装插件 → 在「关于」页确认后更新到下一版（入口也能从托盘「检查更新…」进更新页）。
-
-> 注：M4 的 `tauri-plugin-updater` / minisign / 公证计划后来由 M9 的自研通道取代（固定 tag + 自签证书 + 整包替换），交付形态见 `docs/release-channels.md`。
-
-### M5 — Rust 内核（2–3 周，2026-09-17 立项）
-**交付**：`docs/architecture.md` §1（内核语言与协议不变）、`packages/plugin-sdk-rs`（Rust 插件 SDK）、`apps/kernel`（bin `launcher-kernel`）、5 个出厂插件的逻辑层 Rust 化、构建与打包链路改造（免 Node）。
-**验收**：
-- `echo` fixture 在 v1 / v2 宿主上输出逐字段一致（协议一致性测试，作为全程回归门）
-- UI 与插件视图**零改动**（28 个 HTTP 端点 + 12 个 SSE 事件清单不变），搜索 / 启动 / 插件页全部可用
-- 从 PATH 移除 `node` 后全流程可用；`builtin-plugins/*/dist/` 内既无 `.mjs` 也无 `node_modules`
-- 现网数据副本对拍：历史 / 固定 / 设置 / 别名 / 禁用状态逐项一致（无 schema 变化）
-- `pnpm app:local` 出包并换包日常使用；常驻内存（壳 + 内核 + 常驻插件子进程）≤ 150MB
-
-### M6 — Windows 平台（3–5 周，M5 之后）
-**交付**：壳平台分支（热键默认值与回退链 / 彩色托盘图 / UIA 选中文本 / `app.usage` / 数据目录统一）、`app-launcher` 与 `file-search` 的 Windows 后端、`scripts/pack-win.mjs` + NSIS 安装包 + 便携版、README 安装说明、GitHub Actions 双平台构建与 Releases 分发。
-**验收**（Windows 10/11 实机）：
-- 双击安装 / 解压即用；首次运行无 Node 依赖报错；热键唤出、搜索（应用 / 文件 / 网页）、启动应用、选中文本带入
-- hosts 插件 UAC 提权读写、区外字节不动；托盘 / 状态条 / 设置生效；退出无残留进程
-- 三层远程更新实机跑通：壳 `swap.ps1` 整目录替换与回滚、内核「重启间隙替换」台账路径、插件 `install_prepared` 的 rename 退避（边界与不变量见 `docs/architecture.md` §11）
-- 交付给使用 Windows 的同事日常使用
-
-**进度（2026-09-18）**：上述交付物**代码已全部落地**，
-内核 / SDK / 各插件与壳均已通过 Windows 目标的交叉检查（`cargo check --target x86_64-pc-windows-msvc`）；
-`build-windows.yml` 负责真机编译 / 测试 / 打包。**尚未做的**：UWP 应用扫描、文件预览增量
-（`release.yml` 已落地，四条通道见 `docs/release-channels.md`）；
-`clipboard-history` 已落地（含壳 `clipboard.watch` 与内核新 capability），**待 Windows 实机验收**。
-文件搜索在 Windows 上**优先复用用户已装的 Everything**（按官方 IPC 协议实现，不随包分发任何第三方二进制；
-探不到则回退自建索引，带目录变化增量）。
-当前平台差异（对外可见的部分）：热键默认 `Ctrl+Shift+Space`（`Alt+Space` 是系统窗口菜单键）；
-选中文本走 UI Automation（**无需授权**，只支持实现了 TextPattern 的控件）；
-区域截图唤起系统截图（`ms-screenclip:`，等待截图完成/取消后恢复窗口）；数据目录 `%APPDATA%\Chassis`。
-
-### M7 — 插件远程更新（2026-09-18 立项）
-**交付**：内核侧三条规则（extensions 可覆盖非 essential 出厂插件 / 原子安装 + 备份 + 回滚 / `revertToBuiltin`）、
-分发链路（zip 命名带平台、`gen-plugin-registry.mjs`、`plugins-release.yml` 双平台发布到固定 tag `plugins-latest`）、
-更新器插件 `internal-store`（索引比对 + 下载校验 + 一键更新页）。
-**验收**：
-- 三个 essential 插件（app-launcher / file-search / internal-settings）不可被覆盖（内核 `ESSENTIAL_PROTECTED`）
-- 在 `internal-store` 页点更新 → 不重启 App → 新版本生效；更新后插件设置 / 别名 / 历史 / 固定项不变
-- 断网 / 坏索引 / sha256 不匹配 / 新版本加载失败各走一遍：旧版本仍在，界面给出明确提示
-- 「恢复出厂版本」能回到 App 自带的那份
-- 真 GitHub Release 走一遍完整链路（M7.2 通道可发）
-
-### M8 — 内核热更新（2026-09-18 立项，机制版本 0.1.0）
-**交付**：内核 `hot` 模块（generation 状态机 + 两阶段 + 回滚 + JSONL 日志）、`/api/hot/*` 八个接口、
-路由 / 中间件 / 事件订阅的热替换（停用内置路由、维护模式、声明式扩展路由）、
-二进制热替换（staging / 备份 / 原子替换 / 启动守卫自动回滚）、壳侧计划内重启配合（`kernel/restarting` + 重启后导航）。
-**验收**：
-- `apply` 后新路由立刻生效、在途请求不中断；`rollback` 回到上一稳定代（再回滚一次 = 恢复）
-- 非法 spec（schema / 版本 / 路由冲突 / 停用不存在的路由）被拒，且当前代不受影响；每次结果都进 `hot-update.log`
-- 二进制更新：替换 → 优雅重启（壳拉起新二进制）→ 就绪即确认（清台账）；连续两次启动未就绪 ⇒ 自动回滚备份
-- 打包版 `.app` 内核默认拒绝替换（签名保护），`hot/status` 给出说明与强制开关
-- 更新页里**内核与插件各自独立**检查 / 更新（内核通道 = 固定 tag `kernel-latest`）：内核包（内核 + UI）下载后 sha256 校验、解压（恢复可执行位 / 防路径穿越 / 结构校验），再交内核原子替换
-- 打包版内核以**数据目录外置副本**运行：更新不触碰 `.app` 签名；App 升级后外置副本被包内版本重投（热更新成果作废）
-
-### M9 — 应用（壳）自更新（2026-09-19 立项，机制版本 0.1.0）
-**交付**：`app-latest` 通道（`app-release.yml` + `gen-app-registry.mjs` + `pack-app.mjs`，CI 用 secrets 里的固定证书签名）、
-`internal-store` 的 `check-app` / `download-app`、内核更新检查守护（`spawn_app_update_check` + `config.autoUpdateCheck`；只检查提示，不自动更新）、
-壳侧自更新（`--hot-probe` 自检 / `pending.json` / 启动守卫 / 独立 helper 替换与回滚 / `shell.applyUpdate` 原语）、
-更新页「应用」区块。
-**验收**：
-- CI 发 `app-latest` 后，客户端在守护轮次内**自动检查**；托盘菜单第一项常驻（有新版带版本号，点击打开更新页），「关于」页提示同一份状态；用户确认后完成下载 / 校验 / 替换 / 重启（更新动作必须人工触发）
-- 候选包不完整 / 版本自洽性不过 / 自检跑不起来 ⇒ 拒绝安装，当前版本一动不动
-- 新包启动失败：helper 8 秒内没看到实例 ⇒ 自动换回备份；连续两次未就绪 ⇒ 启动守卫回滚（台账清理，无需人工修）
-- 开发态（非 `.app`）与只读安装位置：不检查、不提示、不记账（`canSelfUpdate=false`）
-- Windows **绿色版**可自更新：索引含 `win-x64` 资产，`swap.ps1` 在壳完全退出后整目录替换（只读位置 / NSIS 安装版不在该通道，仍走安装包。尚未在 Windows 真机验收）
-- CI 未配签名 secrets 时工作流打 warning 并回落 ad-hoc（包可用但 TCC 授权会重弹）
-
----
-
-## 14. 待拍板项（已给默认值，未反对即按默认执行）
-
-| # | 问题 | 默认取值 |
+| 里程碑 | 主题 | 详细真源 |
 |---|---|---|
-| 1 | 代码放哪 | **单仓库**（本仓库）：底座 + 出厂插件 + 插件 SDK（`packages/*`）一起维护；需求源就是 `docs/launcher-requirements.md` |
-| 2 | 是否兼容第三方旧协议 | **否**（2026-09-16 起）：底座只认原生协议 `@launcher/api` |
-| 3 | 存储后端 | **JSON 文件 + 原子写**；历史 > 2000 条再评估 SQLite |
-| 4 | 平台 | **macOS（arm64）+ Windows 10/11**（2026-09-17 更新）。Windows 由「M4 之后单独立项」提升为 **M6**（动机：分享给使用 Windows 的同事）；两端均在各自平台上原生构建 |
-| 5 | 运行时依赖 | **2026-09-17 更新：不内嵌 Node，且 M5 起不再需要 Node**（内核与逻辑层插件 Rust 化）。开发期依赖系统 Node ≥ 22 只是过渡态；交付物（macOS 换包 / Windows 安装包）不含 Node |
-| 6 | UI 框架 | **Vue 3 + Vite + Pinia + Tailwind v4**（与现有插件资产一致，可直接复用组件与设计令牌） |
-| 7 | 默认热键 | macOS `⌥Space`；**Windows `Ctrl+Shift+Space`**（`Alt+Space` 是系统窗口菜单键，永远抢不到） |
-| 8 | 插件数据目录 | `<dataRoot>/plugins/<pluginId>/`，`dataRoot` = macOS `~/Library/Application Support/<AppName>` / **Windows `%APPDATA%\<AppName>`** |
+| M0–M4 | 壳 + 启动台 UI + 插件运行时 + 首批出厂插件 + 打包分发 | 本文件 §3–§7、[`docs/plugin-spec.md`](plugin-spec.md) |
+| M5 | Rust 内核（`launcher-kernel`）与逻辑层 Rust SDK，运行时零 Node | [`docs/architecture.md`](architecture.md) §1 |
+| M6 | Windows 10/11 平台适配（默认热键 `Ctrl+Shift+Space`、UIA、Everything 互操作、`%APPDATA%\Chassis`） | [`docs/architecture.md`](architecture.md) §7 / §11 |
+| M7 | 插件远程更新（`plugins-latest`、`internal-store`、`revertToBuiltin`） | [`docs/plugin-spec.md`](plugin-spec.md) 附录 C、[`docs/release-channels.md`](release-channels.md) |
+| M8 | 内核热更新（`kernel-latest`、外置内核副本、启动守卫自动回滚） | [`docs/kernel-hot-update.md`](kernel-hot-update.md) |
+| M9 | 应用（壳）自更新（`app-latest`、`--hot-probe`、独立 helper 替换与回滚） | [`docs/shell-hot-update.md`](shell-hot-update.md) |

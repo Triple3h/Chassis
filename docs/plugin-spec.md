@@ -309,20 +309,39 @@ interface SettingDecl {
    插件不说，托盘就会一直显示「进行中」；
 4. 降级：命令拉不起来 / 状态查询失败 ⇒ 会话区消失（只记日志，不打断用户，也不影响托盘的其它项）。
 
-### 3.7 `windowSize`（插件页初始尺寸）
+### 3.7 `windowSize`（插件页体量声明 / Size Hint）
 
-插件页打开时的初始尺寸（逻辑像素）。宿主内页面与独立窗口都用它：
+插件页打开时的窗口体量声明。宿主内插件页与独立窗口共用 Rust 壳层的 Display-Aware Window Geometry Policy 求解器，按当前鼠标所在屏的 Work Area（DIP 逻辑可用区）以 `clamp(min, ratio × workArea, max)` 动态求解最终尺寸并做安全区约束与 Center Gravity 原子居中。
+
+支持三种等价声明形态：
 
 ```jsonc
-{ "windowSize": { "width": 1100, "height": 720 } }
+// 1. 推荐：Window Size Class 语义档位简写
+{ "windowSize": "wide" }
+
+// 2. 带下限 / 上限的 Size Hint 对象
+{ "windowSize": { "preset": "large", "minWidth": 760, "minHeight": 500 } }
+
+// 3. 显式标称尺寸（兼容旧清单，小屏下同样参与 Fluid Clamping 与安全区约束）
+{ "windowSize": { "width": 1100, "height": 720, "minWidth": 720, "minHeight": 480 } }
 ```
 
-- **缺省 720×560**；宽 480–2000、高 240–1400，越界 / 非数字 ⇒ `MANIFEST_INVALID`（§3.3）。
-- 只决定**初始**尺寸（默认值）：用户仍可在四边 / 四角缩放，但拖动**不跨会话记忆**；
-  用户点 footer「保存当前大小」会在 `config.windowSizes` 里留下按插件的覆盖值（优先于本声明），
-  「恢复默认大小」删除覆盖、回到这里（requirements §3.1）。
-- 独立窗口（footer「独立窗口」）打开时用同一份尺寸，宿主只移交 iframe、会话沿用不重建；之后由系统窗口自行管理，
-  独立窗口关闭或插件停用 / 卸载 / 重载时会话结束。插件不需要感知自己在宿主 iframe 还是独立窗口里。
+**四个语义档位（Window Size Classes）的 Fluid Clamping 曲线**：
+
+| 档位 | 适用场景 | 宽度 `clamp(min, ratio × workW, max)` | 高度 `clamp(min, ratio × workH, max)` |
+|---|---|---|---|
+| `compact` | 单栏轻量工具、列表、表单 | `clamp(620, 0.56 × workW, 900)` | `clamp(440, 0.66 × workH, 660)` |
+| `standard`（缺省） | 通用列表 + 预览、中等密度工作台 | `clamp(700, 0.64 × workW, 1040)` | `clamp(480, 0.72 × workH, 720)` |
+| `wide` | 双栏编辑/预览、分栏对比、主从两栏 | `clamp(780, 0.72 × workW, 1180)` | `clamp(520, 0.78 × workH, 780)` |
+| `large` | 高密度三栏、设置面板、大型工作区 | `clamp(840, 0.78 × workW, 1320)` | `clamp(560, 0.82 × workH, 860)` |
+
+**校验与运行时规则**：
+
+- **缺省**：省略 `windowSize` 等价于 `standard` 语义档位（独立/无壳测试环境回退标称 `720×560`）。
+- **字段范围**：`preset` 必须为 `compact | standard | wide | large`；`width` / `minWidth` / `maxWidth` 须在 `480–2000`，`height` / `minHeight` / `maxHeight` 须在 `240–1400`；`width` 与 `height` 若声明必须成对给出；须满足 `minWidth ≤ width ≤ maxWidth`、`minHeight ≤ height ≤ maxHeight`；对象不得为空（至少声明 `preset`、`width+height`、`minWidth` 或 `minHeight` 之一），否则报 `MANIFEST_INVALID`（§3.3）。
+- **最终安全区约束**：求解结果始终不会超过当前屏 Work Area 扣除安全区外边距后的可用尺寸（独立窗口额外扣除原生标题栏高度余量）。
+- **用户显式保存覆盖**：用户仍可在四边 / 四角拖拽缩放，拖动**不跨会话记忆**；点击 footer「保存当前大小」写入 `config.windowSizes`（优先于本声明），切到更小屏幕时由壳层按当前 Work Area 安全区约束而不覆盖原始保存值；「恢复默认大小」删除覆盖并重新按当前屏求解。
+- **独立窗口**：footer「独立窗口」复用同一套求解器与 Center Gravity 居中，宿主只移交 iframe、会话沿用不重建；插件无需感知自己在宿主 iframe 还是独立窗口里。
 
 ---
 
@@ -332,7 +351,7 @@ interface SettingDecl {
 
 - 入口固定 `index.html`，多个 view 命令共用；用 `?cmd=` 区分，**必须**按 `cmd` 做内部分支或路由
 - 会话：宿主打开命令时创建一个会话（`sid`），关闭页面即销毁；**不保证**会话跨次保留（要持久化用 `ctx.storage`）
-- 尺寸：宿主窗口宽度固定；页面高度自适应并**自滚动**，不要嵌套滚动容器。例外：**主从三栏视图**（先例 `plugins/keepass`）允许每栏各自滚动、页面本身不滚，栏间用 1px 发丝线分隔；窄窗口（<700）折叠为两栏（树/表共用左栏切换）
+- 尺寸：插件页尺寸由壳层按当前屏 Work Area 流体求解并可能在小屏缩窗；页面高度自适应并**自滚动**，不要嵌套滚动容器。多栏 / 主从视图（如设置页、密码库、JSON、Markdown、比对、OCR、Base64）允许每栏各自滚动、栏间用 1px 发丝线分隔，并**须使用 CSS Container Queries（`container-type: inline-size` + `@container`）** 在小屏缩窗时优雅收窄或纵向堆叠降级
 - 拖动：页首的 `<header>`（贴着视口顶部）与顶缘 8px 是窗口拖动区，`@launcher/api` 自动接管；
   按钮 / 输入框 / 链接等交互元素上不触发。自定义标题栏元素可加 `data-window-drag` 标成拖动区
 - 关闭：footer「返回」/ `Esc` / `⌘W` 由宿主统一收口（**回到搜索态**，不是隐藏窗口）；插件也可用 `ctx.commands.close` 主动关闭会话。
@@ -813,13 +832,9 @@ type ActionDecl =
 
 ### 10.1 视觉
 
-- **应当**引 `@launcher/ui`（工作区包 `packages/ui`：设计令牌 `theme.css` + `AppShell` / `UiIcon` / `UiDialog` + `virtual` / `clipboard` / `keys` / `theme` / `toast`），保证与启动台一致
-- 深浅色**必须**都可用；不要在白色背景上写死深色文本
-- 字号：六档 **11 / 11.5 / 12.5 / 13 / 14 / 19**（对应 `micro / caption / ui / body / title / hero`，与 `theme.css` 一致，同屏正文建议 ≤3 档）；圆角与间距用令牌变量（详见 [`design.md`](design.md)）
-- 主从视图的选中态：中性表面（`bg-active`）+ 2px 强调色竖条（`inset` 阴影），不整行染色
-- 过渡时长与缓动**应当**用 `--launcher-motion-*` / `--launcher-ease-*` 令牌（取值与规则见 [`motion.md`](motion.md)），不要写死数值；离场时长**应当**短于进场
-- 滚动条**不要**自己写样式：引了 `theme.css` 就已经是「轨道隐形 + 6px 药丸滑块、轨道颜色只由前景色推导」的统一款式（宿主与全部插件页同一套）。
-  不引 `theme.css` 的插件页会落到系统样式 —— 系统开着「始终显示滚动条」时是带边框轨道与两端箭头的经典样式，和本套扁平界面放在一起很扎眼
+- **应当**引 `@launcher/ui`（`packages/ui`），并遵守 [`docs/design.md`](design.md) 的字阶、颜色/文字三档、4px 间距、圆角与 `pnpm design:check` 校验，以及 [`docs/motion.md`](motion.md) 的 `--launcher-motion-*` / `--launcher-ease-*` 动效令牌。
+- 深浅色**必须**都可用；主从视图选中态用中性表面（`bg-active`）+ 2px 强调色竖条，不整行染色。
+- 滚动条**不要**自写样式：引入 `theme.css` 即自动获得统一的隐形轨道 + 6px 药丸滑块。
 
 ### 10.2 键盘
 
@@ -879,23 +894,10 @@ v1 只要求：所有面向用户的字符串集中在 `src/locales/zh-CN.ts`（
 
 ## 12. 开发与调试
 
-本仓库的插件都是 pnpm workspace 成员，命令在**仓库根**执行（插件自己的脚本用 `--filter`）：
+常用命令、Vite 配置、脚手架结构与踩坑清单见 [`docs/plugin-dev-guide.md`](plugin-dev-guide.md) §0 / §3–§5。
 
-```bash
-pnpm install
-pnpm --filter <name> dev        # vite dev server（浏览器直接调 UI；宿主能力走降级分支）
-pnpm --filter <name> build      # 产出 dist/（index.html + assets + 可执行产物 <name> + 裁剪后的 package.json）
-pnpm --filter <name> typecheck
-pnpm build:plugins              # 构建全部出厂插件（含各自 cargo build --release）
-pnpm spec-check [name]          # 规范自检（清单 / 产物 / 能力 / 数据目录 / N1 / N2 / N3）
-pnpm pack:plugins               # 打 zip 到 plugins/release/
-pnpm test                       # 全量测试（含各插件的 core·view 用例）；逻辑层 Rust 测试在插件目录 cargo test
-```
-
-- **dev 注册**：`pnpm dev:kernel` 起内核（本机 control 端口 + 一次性 token），插件 dev server 把 `devUrl` 挂上去，插件页直接指向 vite ⇒ 免重启热更新
-- **DevTools**：设置 → 插件 → 打开 DevTools（开发构建可用）
-- **调试日志**：`host.log('info', '...')` 会进审计日志，设置页可实时查看
-- **新建插件**：`pnpm create:plugin <id> [--mode view|script|full]` 一条命令生成工程骨架（`packages/plugin-cli`）——清单经 `@launcher/plugin-manifest` 真校验器把关，含逻辑层时自动登记根 `Cargo.toml` members。想手改就照抄现有插件：Vue 工程看 `plugins/totp`（view + script + 对话框）与 `plugins/host-manager`（提权写系统文件、只改自己的托管区），配置模板见 `docs/plugin-dev-guide.md` §4。
+- **新建插件**：运行 `pnpm create:plugin <id> [--mode view|script|full]`（`packages/plugin-cli`），直接生成合规的 `package.json`、视图骨架与 Rust `Cargo.toml` 登记；范例可参考 `plugins/totp` 与 `plugins/host-manager`。
+- **热更新与排障**：`pnpm dev:kernel` 起内核后，插件 dev server 通过本机 control 端口（127.0.0.1 + 一次性 token）挂上 `devUrl` 免重启热更新；开发构建可在「设置 → 插件」打开 DevTools；`host.log(...)` 写入审计日志可在设置页实时查看。
 
 ---
 
@@ -953,63 +955,7 @@ pnpm test                       # 全量测试（含各插件的 core·view 用�
 
 ## 附录 A：最小插件示例
 
-```
-hello/
-├── package.json
-├── index.html
-├── Cargo.toml                  → 逻辑层 crate（crate 根 = 插件目录）
-├── src/main.ts                 → 视图层（Web）
-└── src/main.rs                 → 逻辑层可执行产物 dist/greet（见 §4.4）
-```
-
-```jsonc
-// package.json
-{
-  "name": "hello",
-  "title": "你好",
-  "version": "0.1.0",
-  "type": "module",
-  "apiVersion": "2",
-  "capabilities": ["storage"],
-  "commands": [
-    { "name": "hello", "title": "打个招呼", "mode": "view", "searchable": true, "placeholder": "输入名字" },
-    { "name": "greet", "title": "问候（后台）", "mode": "no-view" },
-    { "name": "greet-script", "title": "问候（脚本）", "mode": "script" }
-  ]
-}
-```
-
-```ts
-// src/main.ts
-import { host, hostUi, storage, onCleanup, LauncherError } from '@launcher/api'
-
-if (host.isLauncher()) {
-  const { command } = await host.info()
-  const name = await storage.get<string>('lastName')
-  await hostUi.setSearchContent(name ?? '')
-  const off = hostUi.watchSearchContent((v) => { void storage.set('lastName', v) })
-  hostUi.setFooter([{ type: 'button', label: '清空', icon: 'eraser', keys: ['Mod+L'],
-    onClick: () => hostUi.clearSearchContent() }])
-  onCleanup(off)
-} else {
-  document.body.textContent = '请在启动台中使用（浏览器里仅有降级预览）'
-}
-```
-
-```rust
-// src/main.rs（逻辑层入口：[[bin]] name = greet；crate 根 = 插件目录）
-use launcher_plugin_sdk::{json, Level};
-
-fn main() {
-    launcher_plugin_sdk::run(|ctx| {
-        ctx.log("greet 开始", json!({ "dataPath": ctx.data_path() }), Level::Debug);
-        ctx.progress(0.5, json!(null));
-        let args = ctx.args::<serde_json::Value>()?;
-        ctx.done(json!({ "hello": args.get("name").and_then(|v| v.as_str()).unwrap_or("world") }))?;
-        Ok(())
-    });
-}
-```
+直接运行 `pnpm create:plugin hello --mode full` 即可生成完整可构建的最小示例（含 `package.json`、视图入口、`Cargo.toml` 与逻辑层 Rust 入口）；也可对照契约夹具 [`tests/fixtures/echo-plugin/`](../tests/fixtures/echo-plugin) 查看全部宿主 API 调用写法。
 
 ---
 

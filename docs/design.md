@@ -10,7 +10,7 @@
 > - **Spotlight `--cx-*` 令牌总表与静态页面参考稿**：[`docs/design/chassis-spotlight/DESIGN.md`](design/chassis-spotlight/DESIGN.md)。
 > - **本文件**：全仓 UI 的刻度约定、核心原则、反例与 `pnpm design:check` 验收门槛。
 
-全仓（`apps/launcher-ui`、`packages/ui` 与全部 18 个出厂插件）已完成令牌收敛，[`design/allowlist.json`](../design/allowlist.json) 已清零（0 条）。任何新增违规都会被 `pnpm design:check` 直接拦截。
+全仓（`apps/launcher-ui`、`packages/ui` 与全部出厂插件）已完成令牌收敛，[`design/allowlist.json`](../design/allowlist.json) 已清零（0 条）。任何新增违规都会被 `pnpm design:check` 直接拦截。
 
 ---
 
@@ -32,9 +32,11 @@
 - **同屏正文 ≤ 3 档**：日常页面只用 `text-body` / `text-ui` / `text-caption` 三档，不再新增 `12px` / `13.5px` 夹缝档。
 - **等宽数字**：版本号、计数、时间与列表数字列一律加 `tabular-nums`；对比版本列（「当前 → 最新」）需为当前版本设固定宽度（如 `w-14`），防止箭头左右跳动。
 
-### 1.2 颜色与局部令牌
+### 1.2 颜色、文字三档与局部令牌
 
 - 语义颜色仅用桥接类：`text-fg` / `text-muted` / `text-faint` / `text-accentink` / `text-danger`、背景与边框 `bg-panel` / `bg-accent` / `bg-hover` / `border-line`。
+- 文字三档职责明确（浅色对比度）：`--launcher-fg`（正文/数字/标题，16:1）、`--launcher-muted`（需要阅读的次要信息，如页脚快捷键、元信息、说明段，4.5:1）、`--launcher-faint`（仅做装饰，如图标、占位符、分隔符，3.6:1）。
+- 强调色分色块与文字：`--launcher-accent` 用于按钮底、选中底、焦点环；当文字使用时一律用 `--launcher-accent-ink`（`text-accentink`，`packages/ui/lib/theme.ts` 按当前底色压到 ≥ 4.5:1）。
 - 插件专有色（如语法高亮、块色号、头像散列色、取色器预设）必须定义为 CSS 自定义属性（`--*:`），并用 `--launcher-if-light` / `--launcher-if-dark` 成对声明（`design:check` R1 豁免 `--*:` 声明行与 `theme.css`，拦截使用处的裸色值 `#hex` / `rgb()` / `hsl()`）。
 
 ### 1.3 圆角、间距与尺寸
@@ -51,6 +53,20 @@
   - `.launcher-kbd` 指令键帽保持 `11px`。
   - 代码编辑器/diff 行号 gutter 保持 `10.5px`。
   - TOTP 倒计时环内秒数 `10px`、服务头像字母 `14px`、验证码本体 `22px`。
+
+### 1.5 页面骨架与 CSS 分层
+
+- 插件页的顶栏、页脚、空状态、分栏标签统一复用 `@launcher/ui` 组件（顶栏统一 `40px`，避免换页跳动）：
+
+| 件 | 落点 | 几何 |
+|---|---|---|
+| 顶栏 | `PageHeader.vue` | `min-h-10`、`px-3`、底部发丝线 |
+| 页脚 | `PageFooter.vue` | `py-1.5`、`px-3`、11.5px `muted` |
+| 空状态 | `EmptyState.vue` | 图标 24 / 标题 12.5 `muted` / 可选 hint 与主按钮 |
+| 分栏标签 | `.launcher-tabbar` + `.launcher-tab` + `.launcher-tab-n` | 行高 36、项高 26、选中一层浅表面 |
+| 主从三栏 | 自建（先例 `plugins/keepass`） | 树 152 / 176 · 表 `flex-1` · 详情 264 / 336；每栏各自滚动，栏间发丝线 |
+
+- **组件类必须放在 `@layer components`**：Tailwind v4 未分层 CSS 优先级高于 `@layer utilities`，`theme.css` 中的 `.launcher-*` 统一写在 `@layer components` 内，避免覆盖模板上的宽度或内距工具类。
 
 ---
 

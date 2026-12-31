@@ -156,23 +156,7 @@ internal-store「内核更新」区
 台账 `kernel.json` 记「投放时的 App 版本」：App 升级 ⇒ 重投包内版本（热更新成果作废，保证内核不落后于 App）；
 开发态（从 `target/{release,debug}` 启动）不做外置，作者的重新 build 立刻生效。
 
-**版本门槛**：索引里的 `minHotVersion` 与客户端 `host.info().hotVersion` 比对 —— 不满足时更新页提示但不给「更新」按钮
-（避免装上一个本客户端应用不了的内核）。
-
-**单独发内核（不动 App、不动插件）**：
-
-```bash
-pnpm ship kernel                                            # 日常发版：bump → verify → commit → tag → 推送
-# 手动改版本用根 version.json 的 kernel 键（pnpm version:set kernel 0.2.0，自动同步 apps/kernel/Cargo.toml；
-# 唯一维护点见 scripts/version.mjs）。只有机制变了才动 HOT_UPDATE_VERSION：spec 必须声明同值
-gh workflow run kernel-release.yml --ref main -f notes="修复…" -f min_hot_version=0.1.0
-# 或推一次性 tag（名字必须新：同名 tag 不能重复推）
-git tag kernel/0.2.0 && git push origin kernel/0.2.0
-```
-
-- 触发口径、可见性与门槛（`workflow_dispatch` / 默认分支 / `minHotVersion` / 无灰度）见 [`release-channels.md`](release-channels.md) §1–§4。
-- 内核通道只有一份产物 ⇒ 没有插件侧那个「索引要合并」的问题（插件侧的坑见 `docs/plugin-spec.md` 附录 C）。
-- App 升级会把外置内核重投成包内版本（台账 `sourceAppVersion`）：内核热更新是「两次 App 发版之间的领先」，不是替代。
+**版本门槛与单独发版**：索引里的 `minHotVersion` 与客户端 `host.info().hotVersion` 比对，不满足时更新页仅提示、不提供「更新」按钮。日常单独发内核运行 `pnpm ship kernel`（版本策略、触发口径、`workflow_dispatch` 与资产清理统一见 [`release-channels.md`](release-channels.md) §1–§6）。内核通道只有一份产物，不存在插件索引合并问题。
 
 ## 8. 壳侧配合（已实现）
 
