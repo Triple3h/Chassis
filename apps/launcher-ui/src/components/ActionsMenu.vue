@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../lib/locale'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import IconGlyph from './IconGlyph.vue'
 import { createInPlaceConfirm } from '../lib/inPlaceConfirm'
@@ -169,13 +170,13 @@ const primaryItems = computed<MenuItem[]>(() => {
   const list: MenuItem[] = []
   if (props.canPin) list.push({
     id: 'pin',
-    label: props.pinned ? '取消固定' : '固定',
+    label: props.pinned ? t('取消固定', 'Unpin') : t('固定', 'Pin'),
     icon: props.pinned ? 'pin-off' : 'pin',
     run: () => emit('togglePin'),
   })
-  list.push({ id: 'copy', label: '复制标题', icon: 'copy', run: () => emit('copyTitle') })
+  list.push({ id: 'copy', label: t('复制标题', 'Copy title'), icon: 'copy', run: () => emit('copyTitle') })
   if (props.fromHistory) {
-    list.push({ id: 'remove', label: '移出最近使用', icon: 'trash', run: () => emit('removeHistory') })
+    list.push({ id: 'remove', label: t('移出最近使用', 'Remove from recent'), icon: 'trash', run: () => emit('removeHistory') })
   }
   for (const [index, item] of props.extra.entries()) {
     list.push({
@@ -191,14 +192,14 @@ const primaryItems = computed<MenuItem[]>(() => {
 const pluginItems = computed<MenuItem[]>(() => {
   const list: MenuItem[] = []
   if (props.canReveal) {
-    list.push({ id: 'reveal', label: '打开插件所在目录', icon: 'folder', run: () => emit('reveal') })
+    list.push({ id: 'reveal', label: t('打开插件所在目录', 'Show plugin folder'), icon: 'folder', run: () => emit('reveal') })
   }
   if (props.canDisable) {
-    list.push({ id: 'disable', label: `禁用插件「${props.pluginTitle}」`, icon: 'puzzle', run: () => emit('disable') })
+    list.push({ id: 'disable', label: t(`禁用插件「${props.pluginTitle}」`, `Disable “${props.pluginTitle}”`), icon: 'puzzle', run: () => emit('disable') })
     list.push({
       id: 'uninstall',
-      label: `卸载插件「${props.pluginTitle}」`,
-      armedLabel: `确认卸载「${props.pluginTitle}」`,
+      label: t(`卸载插件「${props.pluginTitle}」`, `Uninstall “${props.pluginTitle}”`),
+      armedLabel: t(`确认卸载「${props.pluginTitle}」`, `Confirm uninstall “${props.pluginTitle}”`),
       icon: 'trash',
       run: () => emit('uninstall'),
       danger: true,
@@ -213,7 +214,7 @@ const pluginItems = computed<MenuItem[]>(() => {
     ref="el"
     role="menu"
     tabindex="-1"
-    aria-label="结果操作"
+    :aria-label="t('结果操作', 'Actions')"
     class="menu fixed z-50 min-w-60 max-w-80 max-h-80 overflow-y-auto"
     :style="{ left: `${pos.left}px`, top: `${pos.top}px`, '--motion-origin': origin }"
   >
@@ -256,7 +257,7 @@ const pluginItems = computed<MenuItem[]>(() => {
         aria-live="polite"
       >
         <div class="menu-confirm-inner">
-          <div class="menu-confirm-hint">再次点击确认，4 秒后取消</div>
+          <div class="menu-confirm-hint">{{ t('再次点击确认，4 秒后取消', 'Click again to confirm. Cancels in 4 seconds.') }}</div>
         </div>
       </div>
     </template>

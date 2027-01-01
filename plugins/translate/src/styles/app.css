@@ -170,9 +170,45 @@ button:focus-visible {
   color: var(--launcher-faint);
 }
 
+.tr-target { width: 152px; }
+.tr-provider { width: 190px; }
+
+@container plugin-shell (max-width: 640px) {
+  .tr-target { width: 118px; }
+  .tr-provider { width: 136px; }
+  .launcher-page-header .launcher-chip { display: none; }
+}
+@container plugin-shell (max-width: 460px) {
+  .tr-title, .launcher-page-header > svg { display: none; }
+}
 @container plugin-shell (max-width: 580px) {
   .tr-variants-grid,
   .tr-history-variants {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 高度不足时把译文放在原文旁边，两栏各自滚动，不依赖宿主尺寸记忆。 */
+@media (max-height: 380px) {
+  .tr-workspace { padding: 6px 12px; }
+  .tr-workspace > section { margin-top: 0; min-width: 0; }
+  .tr-tools { padding-block: 3px; margin-bottom: 0; }
+  .tr-result { padding: 3px 12px; }
+  .tr-input { display: block; padding: 6px 12px; min-height: 0; }
+  @container plugin-shell (min-width: 581px) {
+    .tr-workspace {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 1fr);
+      gap: 10px;
+    }
+    .tr-source { display: flex; flex-direction: column; }
+    .tr-input { flex: 1; max-height: none; }
+    .tr-workspace > section:not(.tr-source) { overflow: auto; }
+    .tr-variants-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container plugin-shell (max-width: 580px) {
+    .tr-input { height: clamp(36px, 18vh, 64px); }
+    .tr-workspace > section + section { margin-top: 6px; }
   }
 }

@@ -9,6 +9,71 @@
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
+/// 唤出时只查看格式，文件复制有时也带路径文本，不将它当成普通文字。
+pub fn suggest(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    let kinds = imp::clipboard_kinds();
+    #[cfg(target_os = "macos")]
+    let kinds = pasteboard_kinds();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let kinds = Vec::new();
+    let kind = suggestion_kind(&kinds);
+    let _ = window.eval(&format!(
+        "window.dispatchEvent(new CustomEvent('chassis:clipboard-kind',{{detail:'{kind}'}}))"
+    ));
+}
+
+fn suggestion_kind(kinds: &[&str]) -> &'static str {
+    if kinds.contains(&"file") {
+        ""
+    } else if kinds.contains(&"image") {
+        "image"
+    } else if kinds.contains(&"text") {
+        "text"
+    } else {
+        ""
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn pasteboard_kinds() -> Vec<&'static str> {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    let mut kinds = Vec::new();
+    let (Some(board), Some(string)) = (AnyClass::get(c"NSPasteboard"), AnyClass::get(c"NSString")) else {
+        return kinds;
+    };
+    unsafe {
+        let pasteboard: *mut AnyObject = msg_send![board, generalPasteboard];
+        let types: *mut AnyObject = msg_send![pasteboard, types];
+        if types.is_null() {
+            return kinds;
+        }
+        for (uti, kind) in [
+            (c"public.file-url", "file"),
+            (c"public.png", "image"),
+            (c"public.tiff", "image"),
+            (c"public.jpeg", "image"),
+            (c"public.utf8-plain-text", "text"),
+        ] {
+            let name: *mut AnyObject = msg_send![string, stringWithUTF8String: uti.as_ptr()];
+            let found: Bool = msg_send![types, containsObject: name];
+            if found.as_bool() {
+                kinds.push(kind);
+            }
+        }
+    }
+    kinds
+}
+
+#[test]
+fn clipboard_hint_prioritizes_pictures_and_ignores_files() {
+    assert_eq!(suggestion_kind(&["image", "text"]), "image");
+    assert_eq!(suggestion_kind(&["text"]), "text");
+    assert_eq!(suggestion_kind(&["file", "text"]), "");
+    assert_eq!(suggestion_kind(&["unknown"]), "");
+}
+
 pub fn read_text(app: &AppHandle) -> Result<Value, String> {
     if let Ok(text) = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
         return Ok(json!({ "text": text }));
@@ -188,7 +253,7 @@ mod imp {
 
     /// 枚举剪贴板里现在有哪些**我们关心的**格式。
     /// `OpenClipboard` 被别的程序占着时读不到 —— 那就通报 `unknown`，由插件自己再试一次。
-    fn clipboard_kinds() -> Vec<&'static str> {
+    pub(super) fn clipboard_kinds() -> Vec<&'static str> {
         let mut kinds: Vec<&'static str> = Vec::new();
         unsafe {
             if OpenClipboard(None).is_err() {

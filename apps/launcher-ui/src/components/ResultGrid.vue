@@ -5,6 +5,7 @@ import SectionHeader from './SectionHeader.vue'
 import { GRID_HEADER_HEIGHT, GRID_PADDING_Y, displayRowIndex, type GridMetrics, type GridRow } from '../lib/grid'
 import { useVirtualRows } from '../lib/virtual'
 import type { RankedResult } from '../lib/types'
+import { pluginName, resultName } from '../lib/locale'
 
 const props = defineProps<{
   rows: GridRow[]
@@ -213,7 +214,7 @@ const introStyle = computed<Record<string, string>>(() => {
 })
 
 function introTitleOf(result: RankedResult, group: GridRow['group']): string {
-  return group === 'plugins' ? result.pluginTitle : result.item.title
+  return group === 'plugins' ? pluginName(result.pluginId, result.pluginTitle) : resultName(result)
 }
 
 function introTextOf(result: RankedResult, group: GridRow['group']): string {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../lib/locale'
 import IconGlyph from './IconGlyph.vue'
 
 /**
@@ -17,11 +18,11 @@ const emit = defineEmits<{ (e: 'reset'): void }>()
     class="reset-size"
     :class="{ 'reset-size-labeled': label }"
     :disabled="disabled"
-    :title="disabled ? '已经是插件默认尺寸' : '恢复默认大小（清掉保存的尺寸，回到插件声明的尺寸）'"
+    :title="disabled ? t('已经是插件默认尺寸', 'Already at default size') : t('恢复默认大小（清掉保存的尺寸，回到插件声明的尺寸）', 'Clear saved size and restore the default')"
     @click="emit('reset')"
   >
     <IconGlyph name="maximize" :size="13" />
-    <span v-if="label">恢复</span>
+    <span v-if="label">{{ t('恢复', 'Reset') }}</span>
   </button>
 </template>
 

@@ -4,6 +4,8 @@
  */
 import { assert, assertEqual, run, test } from '../helpers/assert'
 import { isSpringAtRest, stepCriticallyDampedSpring } from '../../apps/launcher-ui/src/lib/spring'
+import { api } from '../../apps/launcher-ui/src/lib/api'
+import { finishHostResize, setWindowHeight } from '../../apps/launcher-ui/src/lib/windowMotion'
 
 function simulate(
   startX: number,
@@ -90,6 +92,50 @@ test('isSpringAtRest 同时约束位置与速度阈值', () => {
   assert(!isSpringAtRest(200.6, 0, 200), '位置超出 posEps 不算静止')
   assert(!isSpringAtRest(200, 8.5, 200), '速度超出 velEps 不算静止')
   assert(isSpringAtRest(201, 10, 200, 1.5, 12), '自定义阈值生效')
+})
+
+test('进入插件时等待已发送的搜索高度，并取消尚未发出的动画帧', async () => {
+  const original = api.setWindowHeight
+  const frames: FrameRequestCallback[] = []
+  const events: string[] = []
+  let complete!: () => void
+  const pending = new Promise<void>(resolve => { complete = resolve })
+  const mock = {
+    innerHeight: 252,
+    matchMedia: () => ({ matches: false }),
+    requestAnimationFrame: (frame: FrameRequestCallback) => frames.push(frame),
+  }
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const raf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')
+  Object.defineProperty(globalThis, 'window', { value: mock, configurable: true })
+  globalThis.requestAnimationFrame = mock.requestAnimationFrame
+  api.setWindowHeight = async height => {
+    events.push('send ' + height)
+    await pending
+    events.push('done')
+    return { ok: true }
+  }
+  try {
+    setWindowHeight(252, { immediate: true })
+    setWindowHeight(220, { animateLarge: true })
+    assertEqual(frames.length, 1)
+    const opening = finishHostResize().then(() => events.push('plugin'))
+    const frame = frames.shift()
+    assert(frame, '应当排入一个搜索栏动画帧')
+    frame(performance.now() + 30)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assertEqual(events.join(','), 'send 252')
+    complete()
+    await opening
+    assertEqual(events.join(','), 'send 252,done,plugin')
+  } finally {
+    complete()
+    api.setWindowHeight = original
+    if (raf) Object.defineProperty(globalThis, 'requestAnimationFrame', raf)
+    else Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
 })
 
 const failed = await run('窗口临界阻尼弹簧')

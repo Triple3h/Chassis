@@ -16,6 +16,7 @@
     "./changelog": "./lib/changelog.ts",
     "./clipboard": "./lib/clipboard.ts",
     "./icons": "./lib/icons.ts",
+    "./locale": "./lib/locale.ts",
     "./keys": "./lib/keys.ts",
     "./theme": "./lib/theme.ts",
     "./toast": "./lib/toast.ts",

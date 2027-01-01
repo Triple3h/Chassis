@@ -2,6 +2,7 @@
  * 设置 + 插件管理（管理面 view 插件）。
  * 用原生 DOM 渲染（体积小、无需框架），所有数据来自 `ctx.settings`（仅 internal 插件可用）。
  */
+import { english } from './english'
 import { host, settings } from '@launcher/api'
 import type { LogExportResult } from '@launcher/api'
 import { changelogHtml } from '@launcher/ui/changelog'
@@ -95,30 +96,34 @@ interface NavItem {
   subtitle: string
 }
 
-const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+function t(text: keyof typeof english, ...values: Array<string | number>): string {
+  const message = config?.language === 'en-US' ? english[text] : text
+  return message.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]))
+}
+
+const navGroups = (): Array<{ title: string; items: NavItem[] }> => [
   {
-    title: '偏好设置',
+    title: t('偏好设置'),
     items: [
-      { id: 'general', label: '常规', icon: 'sliders-horizontal', subtitle: '全局热键、窗口唤出行为与系统偏好' },
-      { id: 'appearance', label: '外观', icon: 'sun', subtitle: '主题外观、强调色与结果网格密度' },
-      { id: 'shortcuts', label: '快捷入口', icon: 'zap', subtitle: '配置搜索栏右侧的插件圆钮与显示顺序' },
-      { id: 'history', label: '搜索与历史', icon: 'history', subtitle: '管理最近使用记录、本地启动入口与数据目录' },
+      { id: 'general', label: t('常规'), icon: 'sliders-horizontal', subtitle: t('全局热键、窗口唤出行为与系统偏好') },
+      { id: 'appearance', label: t('外观'), icon: 'sun', subtitle: t('主题外观、强调色与结果网格密度') },
+      { id: 'shortcuts', label: t('快捷入口'), icon: 'zap', subtitle: t('配置搜索栏右侧的插件圆钮与显示顺序') },
+      { id: 'history', label: t('搜索与历史'), icon: 'history', subtitle: t('管理最近使用记录、本地启动入口与数据目录') },
     ],
   },
   {
-    title: '扩展与系统',
+    title: t('扩展与系统'),
     items: [
-      { id: 'plugins', label: '插件管理', icon: 'puzzle', subtitle: '管理已安装插件的启停、设置、别名与能力权限' },
-      { id: 'diagnostics', label: '审计与诊断', icon: 'shield-check', subtitle: '导出排错日志并查看插件 API 权限调用记录' },
-      { id: 'about', label: '关于与更新', icon: 'info', subtitle: '版本信息、应用自更新与底座安全原则' },
+      { id: 'plugins', label: t('插件管理'), icon: 'puzzle', subtitle: t('管理已安装插件的启停、设置、别名与能力权限') },
+      { id: 'diagnostics', label: t('审计与诊断'), icon: 'shield-check', subtitle: t('导出排错日志并查看插件 API 权限调用记录') },
+      { id: 'about', label: t('关于与更新'), icon: 'info', subtitle: t('版本信息、应用自更新与底座安全原则') },
     ],
   },
 ]
 
-const ALL_NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items)
-
 function navItemOf(id: TabId): NavItem {
-  return ALL_NAV_ITEMS.find((item) => item.id === id) ?? ALL_NAV_ITEMS[0]!
+  const items = navGroups().flatMap(group => group.items)
+  return items.find(item => item.id === id) ?? items[0]!
 }
 
 const tabsEl = document.getElementById('tabs') as HTMLElement
@@ -190,13 +195,13 @@ function toast(message: string): void {
   window.setTimeout(() => el.remove(), 1800)
 }
 
-async function copyText(text: string, label = '已复制'): Promise<void> {
+async function copyText(text: string, label = t('已复制')): Promise<void> {
   if (!text) return
   try {
     await navigator.clipboard.writeText(text)
     toast(label)
   } catch {
-    toast('复制失败，请手动选中复制')
+    toast(t('复制失败，请手动选中复制'))
   }
 }
 
@@ -204,7 +209,7 @@ async function guard<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    toast(err instanceof Error ? err.message : '操作失败')
+    toast(err instanceof Error ? err.message : t('操作失败'))
     return fallback
   }
 }
@@ -229,7 +234,15 @@ function applyAppearance(): void {
 window.addEventListener('message', (event) => {
   if (window.parent === window || event.source !== window.parent) return
   const data = event.data
-  if (data?.__launcher !== 1 || data.event !== 'theme/changed') return
+  if (data?.__launcher !== 1) return
+  if (data.event === 'language/changed') {
+    const language = data.payload?.language
+    if (!config || config.language === language || (language !== 'zh-CN' && language !== 'en-US')) return
+    config.language = language
+    renderLanguage()
+    return
+  }
+  if (data.event !== 'theme/changed') return
   const theme = data.payload?.theme
   if (theme !== 'light' && theme !== 'dark') return
   urlTheme = theme
@@ -238,12 +251,12 @@ window.addEventListener('message', (event) => {
 
 function stateBadge(plugin: PluginLike): string {
   const map: Record<string, [string, string]> = {
-    active: ['已启用', 'ok'],
-    degraded: ['降级', 'warn'],
-    disabled: ['已禁用', ''],
-    error: ['加载失败', 'err'],
-    crashed: ['已崩溃', 'err'],
-    discovered: ['待加载', ''],
+    active: [t('已启用'), 'ok'],
+    degraded: [t('降级'), 'warn'],
+    disabled: [t('已禁用'), ''],
+    error: [t('加载失败'), 'err'],
+    crashed: [t('已崩溃'), 'err'],
+    discovered: [t('待加载'), ''],
   }
   const [label, cls] = map[plugin.state] ?? [plugin.state, '']
   return `<span class="badge ${cls}">${label}</span>`
@@ -300,28 +313,28 @@ function segmentedHtml(key: string, current: string, options: Array<{ value: str
 // ── 1. 常规页 ──────────────────────────────────────────────────
 function renderGeneral(): string {
   const c = config
-  if (!c) return '<div class="panel-inner"><p class="muted">加载中…</p></div>'
+  if (!c) return `<div class="panel-inner"><p class="muted">${t('加载中…')}</p></div>`
   return `
     <div class="panel-inner">
       ${renderPageIntro(navItemOf('general'))}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">唤出与窗口</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('唤出与窗口')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">全局热键</div>
-              <div class="hint">形如 Alt+Space、Cmd+Shift+Space（回车或点应用生效；被占用时会提示换键）</div>
+              <div class="label-title">${t('全局热键')}</div>
+              <div class="hint">${t('形如 Alt+Space、Cmd+Shift+Space（回车或点应用生效；被占用时会提示换键）')}</div>
             </div>
             <div class="row-control">
               <input id="hotkey" class="mono" type="text" value="${escapeHtml(c.hotkey.accelerator)}" spellcheck="false" />
-              <button type="button" class="btn primary" id="apply-hotkey">应用</button>
+              <button type="button" class="btn primary" id="apply-hotkey">${t('应用')}</button>
             </div>
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">失焦自动隐藏</div>
-              <div class="hint">点击其他应用或桌面空白处时自动收起启动台窗口</div>
+              <div class="label-title">${t('失焦自动隐藏')}</div>
+              <div class="hint">${t('点击其他应用或桌面空白处时自动收起启动台窗口')}</div>
             </div>
             <div class="row-control">
               <input id="hideOnBlur" type="checkbox" ${c.hideOnBlur ? 'checked' : ''} />
@@ -329,8 +342,8 @@ function renderGeneral(): string {
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">唤出时保留上次输入</div>
-              <div class="hint">再次唤出启动台时保留并选中上一次的搜索词，关闭则每次清空</div>
+              <div class="label-title">${t('唤出时保留上次输入')}</div>
+              <div class="hint">${t('再次唤出启动台时保留并选中上一次的搜索词，关闭则每次清空')}</div>
             </div>
             <div class="row-control">
               <input id="keepQuery" type="checkbox" ${c.keepQuery ? 'checked' : ''} />
@@ -340,12 +353,12 @@ function renderGeneral(): string {
       </section>
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">系统与语言</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('系统与语言')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">开机自启</div>
-              <div class="hint">登录系统后自动在后台启动 Chassis</div>
+              <div class="label-title">${t('开机自启')}</div>
+              <div class="hint">${t('登录系统后自动在后台启动 Chassis')}</div>
             </div>
             <div class="row-control">
               <input id="autostart" type="checkbox" ${c.autostart ? 'checked' : ''} />
@@ -353,8 +366,8 @@ function renderGeneral(): string {
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">界面语言</div>
-              <div class="hint">控制启动台主界面与内置页面的显示语言</div>
+              <div class="label-title">${t('界面语言')}</div>
+              <div class="hint">${t('控制启动台主界面与内置页面的显示语言')}</div>
             </div>
             <div class="row-control">
               ${selectHtml('language', c.language, [
@@ -375,12 +388,12 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
-const ACCENT_PRESETS: Array<{ value: string; label: string }> = [
-  { value: cssVar('--preset-blue'), label: '系统蓝' },
-  { value: cssVar('--preset-graphite'), label: '石墨' },
-  { value: cssVar('--preset-green'), label: '青绿' },
-  { value: cssVar('--preset-pink'), label: '莓红' },
-  { value: cssVar('--preset-orange'), label: '琥珀' },
+const accentPresets = (): Array<{ value: string; label: string }> => [
+  { value: cssVar('--preset-blue'), label: t('系统蓝') },
+  { value: cssVar('--preset-graphite'), label: t('石墨') },
+  { value: cssVar('--preset-green'), label: t('青绿') },
+  { value: cssVar('--preset-pink'), label: t('莓红') },
+  { value: cssVar('--preset-orange'), label: t('琥珀') },
 ]
 
 const CHECK_ICON = iconSvg('check', 12, 2.4) ?? ''
@@ -388,8 +401,9 @@ const CHECK_ICON = iconSvg('check', 12, 2.4) ?? ''
 /** 主题色板：5 个预设 + 一个自定义取色器（当前值不在预设里时落在自定义上） */
 function renderAccentSwatches(current: string): string {
   const value = current.toUpperCase()
-  const preset = ACCENT_PRESETS.some((item) => item.value.toUpperCase() === value)
-  const presets = ACCENT_PRESETS.map(
+  const colors = accentPresets()
+  const preset = colors.some((item) => item.value.toUpperCase() === value)
+  const presets = colors.map(
     (item) => `<div class="swatch-item">
       <button type="button" class="swatch" role="radio" aria-checked="${
         item.value.toUpperCase() === value
@@ -399,47 +413,47 @@ function renderAccentSwatches(current: string): string {
       <span class="swatch-name">${escapeHtml(item.label)}</span>
     </div>`,
   ).join('')
-  return `<div class="swatches" role="radiogroup" aria-label="主题色">${presets}
+  return `<div class="swatches" role="radiogroup" aria-label="${t('主题色')}">${presets}
     <div class="swatch-item">
-      <label class="swatch swatch--custom" aria-checked="${!preset}" title="自定义颜色" style="${
+      <label class="swatch swatch--custom" aria-checked="${!preset}" title="${t('自定义颜色')}" style="${
         !preset ? `background:${escapeHtml(current)}` : ''
       }">
         <span class="swatch-plus" ${!preset ? 'hidden' : ''}>+</span>
         <span class="swatch-check">${CHECK_ICON}</span>
-        <input id="accent" type="color" value="${escapeHtml(current)}" aria-label="自定义主题色" />
+        <input id="accent" type="color" value="${escapeHtml(current)}" aria-label="${t('自定义主题色')}" />
       </label>
-      <span class="swatch-name">自定义</span>
+      <span class="swatch-name">${t('自定义')}</span>
     </div>
   </div>`
 }
 
 function renderAppearance(): string {
   const c = config
-  if (!c) return '<div class="panel-inner"><p class="muted">加载中…</p></div>'
+  if (!c) return `<div class="panel-inner"><p class="muted">${t('加载中…')}</p></div>`
   return `
     <div class="panel-inner">
       ${renderPageIntro(navItemOf('appearance'))}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">主题与色彩</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('主题与色彩')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">外观模式</div>
-              <div class="hint">跟随系统自动切换明暗，或固定使用浅色 / 深色界面</div>
+              <div class="label-title">${t('外观模式')}</div>
+              <div class="hint">${t('跟随系统自动切换明暗，或固定使用浅色 / 深色界面')}</div>
             </div>
             <div class="row-control">
               ${segmentedHtml('theme', c.theme, [
-                { value: 'system', label: '跟随系统' },
-                { value: 'light', label: '浅色' },
-                { value: 'dark', label: '深色' },
+                { value: 'system', label: t('跟随系统') },
+                { value: 'light', label: t('浅色') },
+                { value: 'dark', label: t('深色') },
               ])}
             </div>
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">主题色</div>
-              <div class="hint">用于键盘焦点环、开关、选中描边与主要操作按钮</div>
+              <div class="label-title">${t('主题色')}</div>
+              <div class="hint">${t('用于键盘焦点环、开关、选中描边与主要操作按钮')}</div>
             </div>
             <div class="row-control">
               ${renderAccentSwatches(c.accent)}
@@ -449,17 +463,17 @@ function renderAppearance(): string {
       </section>
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">布局密度</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('布局密度')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">结果网格密度</div>
-              <div class="hint">宽松模式保留更大图标与呼吸留白，紧凑模式同屏展示更多条目</div>
+              <div class="label-title">${t('结果网格密度')}</div>
+              <div class="hint">${t('宽松模式保留更大图标与呼吸留白，紧凑模式同屏展示更多条目')}</div>
             </div>
             <div class="row-control">
               ${segmentedHtml('density', c.density, [
-                { value: 'comfortable', label: '宽松' },
-                { value: 'compact', label: '紧凑' },
+                { value: 'comfortable', label: t('宽松') },
+                { value: 'compact', label: t('紧凑') },
               ])}
             </div>
           </div>
@@ -487,7 +501,7 @@ function normalizeShortcuts(ids: string[]): string[] {
   return out
 }
 
-function saveShortcuts(ids: string[], message = '快捷入口已更新'): void {
+function saveShortcuts(ids: string[], message = t('快捷入口已更新')): void {
   void patch({ pinnedShortcuts: normalizeShortcuts(ids) }, message)
 }
 
@@ -521,18 +535,18 @@ function renderShortcutPreview(ids: string[]): string {
     })
     .join('')
   return `
-    <div class="shortcut-preview" aria-label="搜索栏快捷入口预览">
+    <div class="shortcut-preview" aria-label="${t('搜索栏快捷入口预览')}">
       <div class="preview-head">
-        <span class="preview-label">搜索栏实时预览</span>
-        <span class="preview-meta">${ids.length} / ${MAX_SHORTCUTS} 个插件入口</span>
+        <span class="preview-label">${t('搜索栏实时预览')}</span>
+        <span class="preview-meta">${ids.length} / ${MAX_SHORTCUTS} ${t('个插件入口')}</span>
       </div>
       <div class="preview-stage">
         <div class="preview-search">
           ${iconSvg('search', 15, 1.65) ?? ''}
-          <span>聚焦搜索</span>
+          <span>${t('聚焦搜索')}</span>
         </div>
         ${circles}
-        <span class="preview-circle is-settings" title="设置">${iconSvg('settings', 15, 1.65) ?? ''}</span>
+        <span class="preview-circle is-settings" title="${t('设置')}">${iconSvg('settings', 15, 1.65) ?? ''}</span>
       </div>
     </div>
   `
@@ -541,21 +555,21 @@ function renderShortcutPreview(ids: string[]): string {
 function renderShortcutSlots(): string {
   const ids = shortcutIds()
   if (ids.length === 0) {
-    return '<p class="slot-empty">还没有默认插件快捷入口；没有固定项时搜索框将占满整行。</p>'
+    return `<p class="slot-empty">${t('还没有默认插件快捷入口；没有固定项时搜索框将占满整行。')}</p>`
   }
   return ids
     .map((id, index) => {
       const plugin = plugins.find((item) => item.id === id)
       const title = plugin?.title ?? id
-      const note = !plugin ? '已卸载（槽位保留）' : plugin.state === 'disabled' ? '已禁用（槽位保留）' : plugin.description ?? ''
+      const note = !plugin ? t('已卸载（槽位保留）') : plugin.state === 'disabled' ? t('已禁用（槽位保留）') : plugin.description ?? ''
       return `<div class="slot-row" role="listitem" data-slot-id="${escapeHtml(id)}" data-slot-index="${index}">
-        <span class="slot-handle" role="button" tabindex="0" aria-label="拖动或按上下方向键调整${escapeHtml(title)}的顺序" data-slot-handle="${escapeHtml(id)}">${SLOT_HANDLE_ICON}</span>
+        <span class="slot-handle" role="button" tabindex="0" aria-label="${t('拖动或按上下方向键调整{0}的顺序', escapeHtml(title))}" data-slot-handle="${escapeHtml(id)}">${SLOT_HANDLE_ICON}</span>
         ${shortcutLogo(plugin, 26)}
         <span class="slot-text">
           <span class="slot-name">${escapeHtml(title)}</span>
           ${note ? `<span class="slot-sub">${escapeHtml(note)}</span>` : ''}
         </span>
-        <button type="button" class="slot-remove" data-slot-remove="${escapeHtml(id)}" aria-label="移除${escapeHtml(title)}">${SLOT_REMOVE_ICON}</button>
+        <button type="button" class="slot-remove" data-slot-remove="${escapeHtml(id)}" aria-label="${t('移除{0}', escapeHtml(title))}">${SLOT_REMOVE_ICON}</button>
       </div>`
     })
     .join('')
@@ -570,7 +584,7 @@ function renderShortcutAddList(): string {
     if (!query) return true
     return `${plugin.title} ${plugin.id} ${plugin.description ?? ''}`.toLowerCase().includes(query)
   })
-  if (addable.length === 0) return '<p class="muted shortcut-empty">没有可添加的已启用插件</p>'
+  if (addable.length === 0) return `<p class="muted shortcut-empty">${t('没有可添加的已启用插件')}</p>`
   return addable
     .map(
       (plugin) =>
@@ -583,14 +597,14 @@ function renderShortcutAddList(): string {
 
 function renderShortcutAdd(): string {
   return `<div class="shortcut-add">
-    <input id="shortcut-add-search" type="text" placeholder="搜索已启用插件…" value="${escapeHtml(shortcutQuery)}" />
+    <input id="shortcut-add-search" type="text" placeholder="${t('搜索已启用插件…')}" value="${escapeHtml(shortcutQuery)}" />
     <div class="shortcut-add-list">${renderShortcutAddList()}</div>
   </div>`
 }
 
 function renderShortcutsPage(): string {
   const c = config
-  if (!c) return '<div class="panel-inner"><p class="muted">加载中…</p></div>'
+  if (!c) return `<div class="panel-inner"><p class="muted">${t('加载中…')}</p></div>`
   const ids = shortcutIds()
   const atMax = ids.length >= MAX_SHORTCUTS
   return `
@@ -600,19 +614,19 @@ function renderShortcutsPage(): string {
 
       <section class="section">
         <div class="section-head">
-          <h3 class="section-title">默认插件圆钮</h3>
+          <h3 class="section-title">${t('默认插件圆钮')}</h3>
           <div class="section-actions">
-            <button type="button" class="btn-text" id="shortcuts-reset">恢复推荐</button>
+            <button type="button" class="btn-text" id="shortcuts-reset">${t('恢复推荐')}</button>
           </div>
         </div>
         <div class="section-card">
           <div class="section-note">
-            面板里「已固定」的结果项会自动成为搜索栏圆钮（最多 ${MAX_SHORTCUTS} 个，按固定顺序，点击直接执行）。这里配置的插件入口仅在还没有任何固定项时作为默认回退显示；支持拖动左侧把手或使用 ↑ / ↓ 键排序。
+            ${t('面板里「已固定」的结果项会自动成为搜索栏圆钮（最多 {0} 个，按固定顺序，点击直接执行）。这里配置的插件入口仅在还没有任何固定项时作为默认回退显示；支持拖动左侧把手或使用 ↑ / ↓ 键排序。', MAX_SHORTCUTS)}
           </div>
-          <div class="slot-list" role="list" aria-label="插件快捷入口">${renderShortcutSlots()}</div>
+          <div class="slot-list" role="list" aria-label="${t('插件快捷入口')}">${renderShortcutSlots()}</div>
           <div class="slot-footer">
-            <button type="button" class="btn" id="addShortcut" ${atMax ? 'disabled' : ''}>${SHORTCUT_ADD_ICON}<span>添加插件</span></button>
-            <span class="slot-limit">${atMax ? `已达上限（最多 ${MAX_SHORTCUTS} 个）` : `已选 ${ids.length} / ${MAX_SHORTCUTS}`}</span>
+            <button type="button" class="btn" id="addShortcut" ${atMax ? 'disabled' : ''}>${SHORTCUT_ADD_ICON}<span>${t('添加插件')}</span></button>
+            <span class="slot-limit">${atMax ? t('已达上限（最多 {0} 个）', MAX_SHORTCUTS) : t('已选 {0} / {1}', ids.length, MAX_SHORTCUTS)}</span>
           </div>
           ${shortcutsAddOpen && !atMax ? renderShortcutAdd() : ''}
         </div>
@@ -624,11 +638,11 @@ function renderShortcutsPage(): string {
 function addShortcut(id: string): void {
   const ids = shortcutIds()
   if (ids.includes(id)) {
-    toast('该插件已在快捷入口中')
+    toast(t('该插件已在快捷入口中'))
     return
   }
   if (ids.length >= MAX_SHORTCUTS) {
-    toast(`最多 ${MAX_SHORTCUTS} 个快捷入口`)
+    toast(t('最多 {0} 个快捷入口', MAX_SHORTCUTS))
     return
   }
   shortcutsAddOpen = false
@@ -702,7 +716,7 @@ function onSlotPointerUp(): void {
   const next = [...ids]
   next.splice(from, 1)
   next.splice(to, 0, drag.id)
-  saveShortcuts(next, '顺序已更新')
+  saveShortcuts(next, t('顺序已更新'))
 }
 
 function moveShortcut(id: string, delta: number): void {
@@ -713,7 +727,7 @@ function moveShortcut(id: string, delta: number): void {
   const next = [...ids]
   next.splice(from, 1)
   next.splice(to, 0, id)
-  saveShortcuts(next, '顺序已更新')
+  saveShortcuts(next, t('顺序已更新'))
 }
 
 // ── 4. 搜索与历史页 ────────────────────────────────────────────
@@ -728,7 +742,7 @@ function historyFillPercent(value: number): string {
 
 function renderHistoryPage(): string {
   const c = config
-  if (!c) return '<div class="panel-inner"><p class="muted">加载中…</p></div>'
+  if (!c) return `<div class="panel-inner"><p class="muted">${t('加载中…')}</p></div>`
   const limit = Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, c.historyLimit ?? 500))
   const dataRoot = aboutInfo.dataRoot || '—'
   return `
@@ -736,12 +750,12 @@ function renderHistoryPage(): string {
       ${renderPageIntro(navItemOf('history'))}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">主搜索范围</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('主搜索范围')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">扩展搜索</div>
-              <div class="hint">默认只搜应用和插件。开启后加入网页、翻译、计算和剪贴板等建议。文件和文件夹请在「文件搜索」中查找。</div>
+              <div class="label-title">${t('扩展搜索')}</div>
+              <div class="hint">${t('默认只搜应用和插件。开启后加入网页、翻译、计算和剪贴板等建议。文件和文件夹请在「文件搜索」中查找。')}</div>
             </div>
             <div class="row-control">
               <input id="extendedSearch" type="checkbox" ${c.extendedSearch ? 'checked' : ''} />
@@ -749,8 +763,8 @@ function renderHistoryPage(): string {
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">最近使用参与搜索</div>
-              <div class="hint">仅在扩展搜索中显示最近使用的匹配项</div>
+              <div class="label-title">${t('最近使用参与搜索')}</div>
+              <div class="hint">${t('仅在扩展搜索中显示最近使用的匹配项')}</div>
             </div>
             <div class="row-control">
               <input id="historyInSearch" type="checkbox" ${c.extendedSearch && c.historyInSearch ? 'checked' : ''} ${c.extendedSearch ? '' : 'disabled'} />
@@ -758,8 +772,8 @@ function renderHistoryPage(): string {
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">历史条数上限</div>
-              <div class="hint">本地保留的最大最近使用记录数（100–2000 条）</div>
+              <div class="label-title">${t('历史条数上限')}</div>
+              <div class="hint">${t('本地保留的最大最近使用记录数（100–2000 条）')}</div>
             </div>
             <div class="row-control">
               <div class="range-wrap">
@@ -771,9 +785,9 @@ function renderHistoryPage(): string {
                   step="50"
                   value="${limit}"
                   style="--fill:${historyFillPercent(limit)}"
-                  aria-label="历史条数上限"
+                  aria-label="${t('历史条数上限')}"
                 />
-                <output class="range-value" id="historyLimitVal" for="historyLimit">${limit} 条</output>
+                <output class="range-value" id="historyLimitVal" for="historyLimit">${limit} ${t('条')}</output>
               </div>
             </div>
           </div>
@@ -781,40 +795,40 @@ function renderHistoryPage(): string {
       </section>
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">本地启动</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('本地启动')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">自定义本地启动项</div>
-              <div class="hint">添加免安装程序、快捷方式、文件和文件夹，支持别名搜索与目录扫描</div>
+              <div class="label-title">${t('自定义本地启动项')}</div>
+              <div class="hint">${t('添加免安装程序、快捷方式、文件和文件夹，支持别名搜索与目录扫描')}</div>
             </div>
             <div class="row-control">
-              <button type="button" class="btn" id="open-local-launch">打开管理页 ${iconSvg('external-link', 13, 1.7) ?? ''}</button>
+              <button type="button" class="btn" id="open-local-launch">${t('打开管理页')} ${iconSvg('external-link', 13, 1.7) ?? ''}</button>
             </div>
           </div>
         </div>
       </section>
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">本地存储与清理</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('本地存储与清理')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">数据目录</div>
+              <div class="label-title">${t('数据目录')}</div>
               <div class="hint path" id="dataRoot">${escapeHtml(dataRoot)}</div>
             </div>
             <div class="row-control">
-              <button type="button" class="icon-btn" id="copy-data-dir" title="复制路径" aria-label="复制数据目录路径">${iconSvg('copy', 14, 1.65) ?? ''}</button>
-              <button type="button" class="btn" id="open-data">打开目录</button>
+              <button type="button" class="icon-btn" id="copy-data-dir" title="${t('复制路径')}" aria-label="${t('复制数据目录路径')}">${iconSvg('copy', 14, 1.65) ?? ''}</button>
+              <button type="button" class="btn" id="open-data">${t('打开目录')}</button>
             </div>
           </div>
           <div class="row">
             <div class="label">
-              <div class="label-title">清空最近使用</div>
-              <div class="hint">清除全部搜索历史与最近使用记录，已固定的项目会完整保留</div>
+              <div class="label-title">${t('清空最近使用')}</div>
+              <div class="hint">${t('清除全部搜索历史与最近使用记录，已固定的项目会完整保留')}</div>
             </div>
             <div class="row-control">
-              <button type="button" class="btn danger" id="clear-history">清空历史</button>
+              <button type="button" class="btn danger" id="clear-history">${t('清空历史')}</button>
             </div>
           </div>
         </div>
@@ -928,20 +942,20 @@ function renderPluginList(): string {
         const toggle = plugin.essential
           ? ''
           : `<span class="mtoggle${enabled ? ' on' : ''}" data-toggle="${escapeHtml(plugin.id)}" role="switch" aria-checked="${enabled}" tabindex="0" title="${
-              enabled ? '禁用' : '启用'
+              enabled ? t('禁用') : t('启用')
             }"></span>`
         return `
         <button type="button" class="mitem${active}" data-select="${escapeHtml(plugin.id)}">
           ${pluginLogoWithState(plugin, 22)}
           <span class="mname">${escapeHtml(plugin.title)}</span>
-          ${plugin.essential ? '<span class="tag">基础</span>' : ''}
-          ${custom ? '<span class="mdot" title="别名被改过"></span>' : ''}
+          ${plugin.essential ? `<span class="tag">${t('基础')}</span>` : ''}
+          ${custom ? `<span class="mdot" title="${t('别名被改过')}"></span>` : ''}
           ${toggle}
           <span class="mmeta">${plugin.commands.length}</span>
         </button>
       `
       })
-      .join('') || '<p class="muted" style="padding:16px;text-align:center;font-size:12px">没有匹配的插件</p>'
+      .join('') || `<p class="muted" style="padding:16px;text-align:center;font-size:12px">${t('没有匹配的插件')}</p>`
   )
 }
 
@@ -959,7 +973,7 @@ function renderSettingRows(plugin: PluginLike): string {
         control = `<input type="text" data-setting="${id}" value="${escapeHtml(value ?? '')}" />`
       }
       const reset = setting.customized
-        ? `<button type="button" class="btn tiny" data-setting-reset="${id}">恢复默认</button>`
+        ? `<button type="button" class="btn tiny" data-setting-reset="${id}">${t('恢复默认')}</button>`
         : ''
       return `
         <div class="srow">
@@ -984,16 +998,16 @@ type DetailTab = 'overview' | 'settings' | 'keywords' | 'commands'
 let detailTab: DetailTab = 'overview'
 
 function detailTabsOf(plugin: PluginLike): Array<{ id: DetailTab; label: string; dot: boolean }> {
-  const tabs: Array<{ id: DetailTab; label: string; dot: boolean }> = [{ id: 'overview', label: '概览', dot: false }]
+  const tabs: Array<{ id: DetailTab; label: string; dot: boolean }> = [{ id: 'overview', label: t('概览'), dot: false }]
   if (plugin.settings.length > 0) {
-    tabs.push({ id: 'settings', label: '设置', dot: plugin.settings.some((setting) => setting.customized) })
+    tabs.push({ id: 'settings', label: t('设置'), dot: plugin.settings.some((setting) => setting.customized) })
   }
   tabs.push({
     id: 'keywords',
-    label: '别名',
+    label: t('别名'),
     dot: plugin.keywordsCustomized || plugin.commands.some((command) => command.keywordsCustomized),
   })
-  tabs.push({ id: 'commands', label: `命令 ${plugin.commands.length}`, dot: false })
+  tabs.push({ id: 'commands', label: `${t('命令')} ${plugin.commands.length}`, dot: false })
   return tabs
 }
 
@@ -1009,9 +1023,9 @@ function renderDetailHead(plugin: PluginLike): string {
             ${stateBadge(plugin)}
             ${
               plugin.essential
-                ? '<span class="badge accent">基础能力</span>'
+                ? `<span class="badge accent">${t('基础能力')}</span>`
                 : plugin.builtin
-                  ? '<span class="badge">出厂自带</span>'
+                  ? `<span class="badge">${t('出厂自带')}</span>`
                   : ''
             }
           </div>
@@ -1025,54 +1039,54 @@ function renderDetailHead(plugin: PluginLike): string {
 
 function renderOverviewTab(plugin: PluginLike): string {
   const capabilities = plugin.capabilities
-    .map((cap) => `<button type="button" class="cap" data-cap="${escapeHtml(cap)}" title="点击拒绝该能力">${escapeHtml(cap)}</button>`)
+    .map((cap) => `<button type="button" class="cap" data-cap="${escapeHtml(cap)}" title="${t('点击拒绝该能力')}">${escapeHtml(cap)}</button>`)
     .join('')
   const denied = plugin.deniedCapabilities
     .map(
       (cap) =>
-        `<button type="button" class="cap denied" data-cap="${escapeHtml(cap)}" title="点击恢复该能力">${escapeHtml(cap)}（已拒绝）</button>`,
+        `<button type="button" class="cap denied" data-cap="${escapeHtml(cap)}" title="${t('点击恢复该能力')}">${escapeHtml(cap)}${t('（已拒绝）')}</button>`,
     )
     .join('')
-  const capabilityHtml = capabilities || denied ? `${capabilities}${denied}` : '<span class="muted">无</span>'
+  const capabilityHtml = capabilities || denied ? `${capabilities}${denied}` : `<span class="muted">${t('无')}</span>`
 
   const actions = [
     plugin.essential
       ? ''
       : plugin.state === 'disabled'
-        ? `<button type="button" class="btn primary" data-action="enable" data-id="${escapeHtml(plugin.id)}">启用</button>`
-        : `<button type="button" class="btn" data-action="disable" data-id="${escapeHtml(plugin.id)}">禁用</button>`,
-    `<button type="button" class="btn" data-action="reload" data-id="${escapeHtml(plugin.id)}">重载</button>`,
-    `<button type="button" class="btn" data-action="reveal" data-id="${escapeHtml(plugin.id)}">安装目录</button>`,
-    `<button type="button" class="btn" data-action="openData" data-id="${escapeHtml(plugin.id)}">数据目录</button>`,
+        ? `<button type="button" class="btn primary" data-action="enable" data-id="${escapeHtml(plugin.id)}">${t('启用')}</button>`
+        : `<button type="button" class="btn" data-action="disable" data-id="${escapeHtml(plugin.id)}">${t('禁用')}</button>`,
+    `<button type="button" class="btn" data-action="reload" data-id="${escapeHtml(plugin.id)}">${t('重载')}</button>`,
+    `<button type="button" class="btn" data-action="reveal" data-id="${escapeHtml(plugin.id)}">${t('安装目录')}</button>`,
+    `<button type="button" class="btn" data-action="openData" data-id="${escapeHtml(plugin.id)}">${t('数据目录')}</button>`,
     plugin.builtin
       ? ''
-      : `<button type="button" class="btn danger" data-action="uninstall" data-id="${escapeHtml(plugin.id)}">卸载</button>`,
+      : `<button type="button" class="btn danger" data-action="uninstall" data-id="${escapeHtml(plugin.id)}">${t('卸载')}</button>`,
   ].join('')
 
   return `
     <section class="dcard">
-      <h3>插件信息</h3>
+      <h3>${t('插件信息')}</h3>
       <div class="kv">
-        <div class="k">插件 ID</div>
+        <div class="k">${t('插件 ID')}</div>
         <div class="v mono">${escapeHtml(plugin.id)}</div>
-        <div class="k">API 版本</div>
+        <div class="k">${t('API 版本')}</div>
         <div class="v mono">${escapeHtml(plugin.apiVersion)}</div>
-        ${plugin.author ? `<div class="k">作者</div><div class="v">${escapeHtml(plugin.author)}</div>` : ''}
-        <div class="k">安装目录</div>
+        ${plugin.author ? `<div class="k">${t('作者')}</div><div class="v">${escapeHtml(plugin.author)}</div>` : ''}
+        <div class="k">${t('安装目录')}</div>
         <div class="v mono path">${escapeHtml(plugin.dir)}</div>
       </div>
     </section>
 
     <section class="dcard">
-      <h3>能力权限 <span class="hint">点击任意能力即可拒绝 / 恢复（会重载该插件）</span></h3>
+      <h3>${t('能力权限')} <span class="hint">${t('点击任意能力即可拒绝 / 恢复（会重载该插件）')}</span></h3>
       <div class="caps">${capabilityHtml}</div>
     </section>
 
     <section class="dcard">
-      <h3>管理操作</h3>
+      <h3>${t('管理操作')}</h3>
       ${
         plugin.essential
-          ? '<div class="hint" style="margin-bottom:8px;color:var(--muted);font-size:11.5px">底座基础能力不可禁用或卸载，以保障启动台核心运行与设置可恢复。</div>'
+          ? `<div class="hint" style="margin-bottom:8px;color:var(--muted);font-size:11.5px">${t('底座基础能力不可禁用或卸载，以保障启动台核心运行与设置可恢复。')}</div>`
           : ''
       }
       <div class="dactions">${actions}</div>
@@ -1083,7 +1097,7 @@ function renderOverviewTab(plugin: PluginLike): string {
 function renderSettingsTab(plugin: PluginLike): string {
   return `
     <section class="dcard">
-      <h3>插件设置 <span class="hint">改完立即保存并重载插件</span></h3>
+      <h3>${t('插件设置')} <span class="hint">${t('改完立即保存并重载插件')}</span></h3>
       ${renderSettingRows(plugin)}
     </section>
   `
@@ -1092,7 +1106,7 @@ function renderSettingsTab(plugin: PluginLike): string {
 function renderKeywordsTab(plugin: PluginLike): string {
   return `
     <section class="dcard">
-      <h3>插件别名 <span class="hint">兜底给该插件的全部入口命令；单条命令别名请在「命令」页配置</span></h3>
+      <h3>${t('插件别名')} <span class="hint">${t('兜底给该插件的全部入口命令；单条命令别名请在「命令」页配置')}</span></h3>
       ${renderChips(plugin)}
     </section>
   `
@@ -1103,9 +1117,9 @@ function renderCommandsTab(plugin: PluginLike): string {
     plugin.commands
       .map((command) => {
         const badges = [`<span class="badge mono">${escapeHtml(command.mode)}</span>`]
-        if (command.searchable) badges.push('<span class="badge ok">可搜索</span>')
-        if (command.contributes) badges.push('<span class="badge ok">贡献结果</span>')
-        if (command.hidden) badges.push('<span class="badge">隐藏</span>')
+        if (command.searchable) badges.push(`<span class="badge ok">${t('可搜索')}</span>`)
+        if (command.contributes) badges.push(`<span class="badge ok">${t('贡献结果')}</span>`)
+        if (command.hidden) badges.push(`<span class="badge">${t('隐藏')}</span>`)
         const editable = command.searchable || command.contributes
         return `
         <div class="cmd">
@@ -1117,16 +1131,16 @@ function renderCommandsTab(plugin: PluginLike): string {
           ${
             editable
               ? renderChips(plugin, command.name)
-              : '<div class="hint" style="font-size:11.5px;color:var(--muted)">该命令不参与搜索，不需要别名</div>'
+              : `<div class="hint" style="font-size:11.5px;color:var(--muted)">${t('该命令不参与搜索，不需要别名')}</div>`
           }
           ${command.error ? `<div class="hint danger-text" style="font-size:11.5px;margin-top:4px">${escapeHtml(command.error)}</div>` : ''}
         </div>
       `
       })
-      .join('') || '<p class="muted">没有命令</p>'
+      .join('') || `<p class="muted">${t('没有命令')}</p>`
   return `
     <section class="dcard">
-      <h3>命令列表 <span class="hint">共 ${plugin.commands.length} 条</span></h3>
+      <h3>${t('命令列表')} <span class="hint">${t('共 {0} 条', plugin.commands.length)}</span></h3>
       ${commands}
     </section>
   `
@@ -1141,7 +1155,7 @@ function renderDetailTab(plugin: PluginLike, tab: DetailTab): string {
 
 function renderPluginDetail(): string {
   const plugin = pluginById(selectedPluginId)
-  if (!plugin) return '<div class="dempty muted">选择左侧的插件查看详情</div>'
+  if (!plugin) return `<div class="dempty muted">${t('选择左侧的插件查看详情')}</div>`
   const tabs = detailTabsOf(plugin)
   const active = tabs.some((tab) => tab.id === detailTab) ? detailTab : 'overview'
 
@@ -1153,7 +1167,7 @@ function renderPluginDetail(): string {
           (tab) =>
             `<button type="button" class="dtab${tab.id === active ? ' active' : ''}" role="tab" aria-selected="${
               tab.id === active
-            }" data-dtab="${tab.id}">${escapeHtml(tab.label)}${tab.dot ? '<i title="有改动过的项"></i>' : ''}</button>`,
+            }" data-dtab="${tab.id}">${escapeHtml(tab.label)}${tab.dot ? `<i title="${t('有改动过的项')}"></i>` : ''}</button>`,
         )
         .join('')}
     </nav>
@@ -1162,7 +1176,7 @@ function renderPluginDetail(): string {
 }
 
 function renderPlugins(): string {
-  if (plugins.length === 0) return '<div class="dempty muted">没有已安装的插件</div>'
+  if (plugins.length === 0) return `<div class="dempty muted">${t('没有已安装的插件')}</div>`
   const counts: Record<PluginFilter, number> = {
     all: plugins.length,
     active: plugins.filter((plugin) => pluginBucket(plugin) === 'active').length,
@@ -1171,10 +1185,10 @@ function renderPlugins(): string {
   }
   const filters = (
     [
-      ['all', '全部'],
-      ['active', '启用'],
-      ['disabled', '禁用'],
-      ['error', '异常'],
+      ['all', t('全部')],
+      ['active', t('已启用')],
+      ['disabled', t('已禁用')],
+      ['error', t('异常')],
     ] as Array<[PluginFilter, string]>
   )
     .map(
@@ -1187,22 +1201,22 @@ function renderPlugins(): string {
     <div class="manage">
       <aside class="mlist">
         <div class="msearch">
-          <input id="plugin-search" type="text" placeholder="搜索插件 / 命令…" value="${escapeHtml(pluginQuery)}" />
+          <input id="plugin-search" type="text" placeholder="${t('搜索插件 / 命令…')}" value="${escapeHtml(pluginQuery)}" />
           <div class="filters">${filters}</div>
         </div>
         <div class="mitems">${renderPluginList()}</div>
         <div class="mfoot">
           <div class="mfoot-row">
-            <button type="button" class="btn" id="installToggle">${installOpen ? '收起安装' : '+ 安装插件'}</button>
-            <button type="button" class="btn" id="reloadAll">全部重载</button>
+            <button type="button" class="btn" id="installToggle">${installOpen ? t('收起安装') : t('+ 安装插件')}</button>
+            <button type="button" class="btn" id="reloadAll">${t('全部重载')}</button>
           </div>
-          <button type="button" class="btn" id="open-updates-from-plugins">${iconSvg('refresh', 13, 1.75) ?? ''}<span>检查插件与底座更新</span></button>
+          <button type="button" class="btn" id="open-updates-from-plugins">${iconSvg('refresh', 13, 1.75) ?? ''}<span>${t('检查插件与底座更新')}</span></button>
           ${
             installOpen
               ? `<div class="install-box">
                    <input id="installPath" type="text" placeholder="/Users/me/Downloads/my-plugin.zip" />
-                   <button type="button" class="btn primary" id="install">安装</button>
-                   <span class="hint">支持 zip 与目录；也可把 zip 直接拖进启动台窗口</span>
+                   <button type="button" class="btn primary" id="install">${t('安装')}</button>
+                   <span class="hint">${t('支持 zip 与目录；也可把 zip 直接拖进启动台窗口')}</span>
                  </div>`
               : ''
           }
@@ -1215,19 +1229,19 @@ function renderPlugins(): string {
 
 // ── 6. 审计与诊断页 ────────────────────────────────────────────
 /** method 第二段（如 ctx.clipboard.writeText 的 clipboard）的中文注解 */
-const DOMAIN_LABEL: Record<string, string> = {
-  settings: '管理设置',
-  host: '宿主信息',
-  hostUi: '宿主界面',
-  storage: '插件数据',
-  clipboard: '剪贴板',
-  shell: '系统打开',
-  exec: '执行命令',
-  notify: '系统通知',
-  screenshot: '屏幕截图',
-  quicklink: '快捷链接',
-  log: '插件日志',
-}
+const domainLabels = (): Record<string, string> => ({
+  settings: t('管理设置'),
+  host: t('宿主信息'),
+  hostUi: t('宿主界面'),
+  storage: t('插件数据'),
+  clipboard: t('剪贴板'),
+  shell: t('系统打开'),
+  exec: t('执行命令'),
+  notify: t('系统通知'),
+  screenshot: t('屏幕截图'),
+  quicklink: t('快捷链接'),
+  log: t('插件日志'),
+})
 
 function splitMethod(method: string): { domain: string; sep: string; rest: string } | null {
   const match = /^ctx\.([A-Za-z][\w-]*)([.:])?([\s\S]*)$/.exec(method)
@@ -1250,7 +1264,7 @@ function renderAuditRow(record: AuditLike): string {
   const plugin = pluginById(record.pluginId)
   const label = plugin?.title || record.pluginId
   const parts = splitMethod(record.method)
-  const domainLabel = parts ? (DOMAIN_LABEL[parts.domain] ?? parts.domain) : ''
+  const domainLabel = parts ? (domainLabels()[parts.domain] ?? parts.domain) : ''
   return `
     <div class="audit-row">
       <div class="audit-main">
@@ -1264,7 +1278,7 @@ function renderAuditRow(record: AuditLike): string {
           }
           ${
             record.capability
-              ? `<span class="badge cap" title="调用该 API 需要声明的能力">${escapeHtml(record.capability)}</span>`
+              ? `<span class="badge cap" title="${t('调用该 API 需要声明的能力')}">${escapeHtml(record.capability)}</span>`
               : ''
           }
           ${record.ok ? '<span class="badge ok">ok</span>' : `<span class="badge err">${escapeHtml(record.error?.code ?? 'ERR')}</span>`}
@@ -1282,7 +1296,7 @@ function renderAuditRow(record: AuditLike): string {
 function renderAuditListInner(): string {
   const list = filteredAudit().slice(0, 80)
   if (list.length === 0) {
-    return `<div class="audit-empty">${audit.length === 0 ? '暂无 API 调用审计记录' : '没有符合当前筛选条件的审计记录'}</div>`
+    return `<div class="audit-empty">${audit.length === 0 ? t('暂无 API 调用审计记录') : t('没有符合当前筛选条件的审计记录')}</div>`
   }
   return list.map(renderAuditRow).join('')
 }
@@ -1291,7 +1305,7 @@ function renderDiagnosticsPage(): string {
   const errorCount = audit.filter((item) => !item.ok).length
   const exported = lastExport
     ? `<div class="export-result">
-         <div>上次导出：${escapeHtml(lastExport.summary)}</div>
+         <div>${t('上次导出：')}${escapeHtml(lastExport.summary)}</div>
          <div class="path">${escapeHtml(lastExport.path)}</div>
        </div>`
     : ''
@@ -1301,40 +1315,40 @@ function renderDiagnosticsPage(): string {
       ${renderPageIntro(navItemOf('diagnostics'))}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">诊断日志导出</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('诊断日志导出')}</h3></div>
         <div class="section-card">
           <div class="row">
             <div class="label">
-              <div class="label-title">导出诊断包</div>
-              <div class="hint">汇总插件加载状态、内核运行日志、错误与审计摘要，导出后会在文件管理器中自动显示</div>
+              <div class="label-title">${t('导出诊断包')}</div>
+              <div class="hint">${t('汇总插件加载状态、内核运行日志、错误与审计摘要，导出后会在文件管理器中自动显示')}</div>
             </div>
             <div class="row-control">
-              <button type="button" class="btn" id="export-logs-session" title="本次内核运行期（内存缓冲，最多 2000 条）">最近一次会话</button>
-              <button type="button" class="btn primary" id="export-logs-all" title="kernel.log 全量（跨运行）+ 审计文件（滚动 7 天）">全部日志</button>
+              <button type="button" class="btn" id="export-logs-session" title="${t('本次内核运行期（内存缓冲，最多 2000 条）')}">${t('最近一次会话')}</button>
+              <button type="button" class="btn primary" id="export-logs-all" title="${t('kernel.log 全量（跨运行）+ 审计文件（滚动 7 天）')}">${t('全部日志')}</button>
             </div>
           </div>
           ${exported}
         </div>
-        <div class="section-foot-note">日志文件可能包含本机目录路径与插件运行输出，请仅发送给可信的开发者或排错助手。</div>
+        <div class="section-foot-note">${t('日志文件可能包含本机目录路径与插件运行输出，请仅发送给可信的开发者或排错助手。')}</div>
       </section>
 
       <section class="section">
         <div class="section-head">
           <h3 class="section-title">
-            API 权限审计
-            <span class="section-title-count">${audit.length} 条</span>
+            ${t('API 权限审计')}
+            <span class="section-title-count">${audit.length} ${t('条')}</span>
           </h3>
           <div class="section-actions">
-            <button type="button" class="btn-text" id="refresh-audit">刷新</button>
-            <button type="button" class="btn-text danger" id="clear-audit">清空审计</button>
+            <button type="button" class="btn-text" id="refresh-audit">${t('刷新')}</button>
+            <button type="button" class="btn-text danger" id="clear-audit">${t('清空审计')}</button>
           </div>
         </div>
         <div class="section-card clipped">
           <div class="audit-toolbar">
-            <input id="audit-search" type="text" placeholder="过滤插件、方法或能力…" value="${escapeHtml(auditQuery)}" />
-            <div class="segmented" role="group" aria-label="审计状态筛选">
-              <button type="button" data-audit-filter="all" aria-pressed="${auditFilter === 'all'}">全部 ${audit.length}</button>
-              <button type="button" data-audit-filter="error" aria-pressed="${auditFilter === 'error'}">失败 ${errorCount}</button>
+            <input id="audit-search" type="text" placeholder="${t('过滤插件、方法或能力…')}" value="${escapeHtml(auditQuery)}" />
+            <div class="segmented" role="group" aria-label="${t('审计状态筛选')}">
+              <button type="button" data-audit-filter="all" aria-pressed="${auditFilter === 'all'}">${t('全部')} ${audit.length}</button>
+              <button type="button" data-audit-filter="error" aria-pressed="${auditFilter === 'error'}">${t('失败')} ${errorCount}</button>
             </div>
           </div>
           <div class="audit-list" id="audit-list">${renderAuditListInner()}</div>
@@ -1347,16 +1361,16 @@ function renderDiagnosticsPage(): string {
 // ── 7. 关于与更新页 ────────────────────────────────────────────
 async function openUpdateCenter(): Promise<void> {
   const result = await guard(() => settings.pluginAction('openView', { command: 'internal-store:updates' }), null)
-  if (!result) toast('无法打开更新中心，请确认内置更新插件已启用')
+  if (!result) toast(t('无法打开更新中心，请确认内置更新插件已启用'))
 }
 
 function formatCheckedTime(ts?: number): string {
-  if (!ts) return '尚未检查'
+  if (!ts) return t('尚未检查')
   const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60_000))
-  if (diffMin < 1) return '刚刚检查'
-  if (diffMin < 60) return `${diffMin} 分钟前`
+  if (diffMin < 1) return t('刚刚检查')
+  if (diffMin < 60) return `${diffMin} ${t('分钟前')}`
   const diffHour = Math.floor(diffMin / 60)
-  if (diffHour < 24) return `${diffHour} 小时前`
+  if (diffHour < 24) return `${diffHour} ${t('小时前')}`
   return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
@@ -1370,16 +1384,16 @@ function renderAboutUpdate(): string {
   const checkedLabel = formatCheckedTime(summary?.checkedAt || aboutUpdate?.checkedAt)
 
   const breakdownParts: string[] = []
-  if (appAvail?.latest) breakdownParts.push(`应用 v${escapeHtml(appAvail.latest)}`)
-  if (kernelNew?.latest) breakdownParts.push(`内核 v${escapeHtml(kernelNew.latest)}`)
-  if (pluginUpdates.length > 0) breakdownParts.push(`${pluginUpdates.length} 个插件`)
+  if (appAvail?.latest) breakdownParts.push(`${t('应用 v')}${escapeHtml(appAvail.latest)}`)
+  if (kernelNew?.latest) breakdownParts.push(`${t('内核 v')}${escapeHtml(kernelNew.latest)}`)
+  if (pluginUpdates.length > 0) breakdownParts.push(t('{0} 个插件', pluginUpdates.length))
 
   const summaryBox = (() => {
     if (totalCount > 0) {
       const notes = appAvail?.notes ? `<div class="cl-notes">${changelogHtml(appAvail.notes)}</div>` : ''
       const blocked =
         appAvail && appAvail.hotOk === false
-          ? '<div class="hint" style="margin-top:8px;color:var(--warn)">当前壳的自更新机制版本过低，请手动下载安装包升级（App 通道 v*）。</div>'
+          ? `<div class="hint" style="margin-top:8px;color:var(--warn)">${t('当前壳的自更新机制版本过低，请手动下载安装包升级（App 通道 v*）。')}</div>`
           : ''
       const busy = aboutUpdate?.busy === true || summary?.busy === true
       const canApplyApp = Boolean(aboutInfo.canSelfUpdate && appAvail && appAvail.hotOk !== false)
@@ -1387,34 +1401,34 @@ function renderAboutUpdate(): string {
         <div class="update-box is-available">
           <div class="update-head">
             <div>
-              <div class="update-title">发现 ${totalCount} 项可用更新</div>
-              <div class="update-sub">${breakdownParts.join(' · ')} · 点击进入更新中心查看详情并按需更新</div>
+              <div class="update-title">${t('发现 {0} 项可用更新', totalCount)}</div>
+              <div class="update-sub">${breakdownParts.join(' · ')} ${t('· 点击进入更新中心查看详情并按需更新')}</div>
             </div>
             <div class="update-actions">
               ${
                 canApplyApp
-                  ? `<button type="button" class="btn" id="about-apply-update" ${busy ? 'disabled' : ''}>${busy ? '更新中…' : '立即更新应用'}</button>`
+                  ? `<button type="button" class="btn" id="about-apply-update" ${busy ? 'disabled' : ''}>${busy ? t('更新中…') : t('立即更新应用')}</button>`
                   : ''
               }
-              <button type="button" class="btn primary" id="about-open-updates">${iconSvg('refresh', 13, 1.75) ?? ''}<span>打开更新中心</span></button>
+              <button type="button" class="btn primary" id="about-open-updates">${iconSvg('refresh', 13, 1.75) ?? ''}<span>${t('打开更新中心')}</span></button>
             </div>
           </div>
           ${notes}${blocked}
         </div>`
     }
     const subText = !aboutInfo.canSelfUpdate
-      ? '可在更新中心统一检查内核与全部出厂插件；当前为开发态或只读安装位置，应用壳需手动换包。'
-      : '应用、内核与出厂插件均为最新；也可随时进入更新中心手动检查。'
+      ? t('可在更新中心统一检查内核与全部出厂插件；当前为开发态或只读安装位置，应用壳需手动换包。')
+      : t('应用、内核与出厂插件均为最新；也可随时进入更新中心手动检查。')
     return `
       <div class="update-box">
         <div class="update-head">
           <div>
-            <div class="update-title">所有组件已是最新</div>
+            <div class="update-title">${t('所有组件已是最新')}</div>
             <div class="update-sub">${subText}</div>
           </div>
           <div class="update-actions">
-            ${aboutInfo.canSelfUpdate ? '<button type="button" class="btn" id="about-check-update">仅检查应用</button>' : ''}
-            <button type="button" class="btn primary" id="about-open-updates">${iconSvg('refresh', 13, 1.75) ?? ''}<span>打开更新中心</span></button>
+            ${aboutInfo.canSelfUpdate ? `<button type="button" class="btn" id="about-check-update">${t('仅检查应用')}</button>` : ''}
+            <button type="button" class="btn primary" id="about-open-updates">${iconSvg('refresh', 13, 1.75) ?? ''}<span>${t('打开更新中心')}</span></button>
           </div>
         </div>
       </div>`
@@ -1423,15 +1437,15 @@ function renderAboutUpdate(): string {
   return `
     <section class="section">
       <div class="section-head">
-        <h3 class="section-title">软件与扩展更新</h3>
+        <h3 class="section-title">${t('软件与扩展更新')}</h3>
         <span class="section-meta">${escapeHtml(checkedLabel)}</span>
       </div>
       ${summaryBox}
       <div class="section-card" style="margin-top:10px">
         <div class="row">
           <div class="label">
-            <div class="label-title">自动检查更新</div>
-            <div class="hint">每 12 小时后台静默检查应用、内核与出厂插件；仅提示不自动下载或重启</div>
+            <div class="label-title">${t('自动检查更新')}</div>
+            <div class="hint">${t('每 12 小时后台静默检查应用、内核与出厂插件；仅提示不自动下载或重启')}</div>
           </div>
           <div class="row-control">
             <label class="switch">
@@ -1453,41 +1467,41 @@ function renderAbout(): string {
         <div class="about-mark" aria-hidden="true">${brandMarkSvg(26)}</div>
         <div class="about-meta">
           <h2 class="about-name">Chassis</h2>
-          <p class="about-desc">跨平台插件化启动台 · 运行时零 Node 依赖</p>
+          <p class="about-desc">${t('跨平台插件化启动台 · 运行时零 Node 依赖')}</p>
         </div>
         <div class="about-versions">
-          <span class="badge mono accent">应用 v${escapeHtml(info.version || '未知')}</span>
-          <span class="badge mono">内核 v${escapeHtml(info.kernelVersion || '未知')}</span>
+          <span class="badge mono accent">${t('应用 v')}${escapeHtml(info.version || t('未知'))}</span>
+          <span class="badge mono">${t('内核 v')}${escapeHtml(info.kernelVersion || t('未知'))}</span>
         </div>
       </div>
 
       ${renderAboutUpdate()}
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">环境信息</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('环境信息')}</h3></div>
         <div class="section-card">
           <div class="row">
-            <div class="label"><div class="label-title">应用版本</div></div>
+            <div class="label"><div class="label-title">${t('应用版本')}</div></div>
             <div class="row-control">
-              <span class="row-value">v${escapeHtml(info.version || '未知')}${info.canSelfUpdate ? '' : ' · 手动更新'}</span>
+              <span class="row-value">v${escapeHtml(info.version || t('未知'))}${info.canSelfUpdate ? '' : ` ${t('· 手动更新')}`}</span>
             </div>
           </div>
           <div class="row">
-            <div class="label"><div class="label-title">内核版本</div></div>
+            <div class="label"><div class="label-title">${t('内核版本')}</div></div>
             <div class="row-control">
-              <span class="row-value">Rust · v${escapeHtml(info.kernelVersion || '未知')}</span>
+              <span class="row-value">Rust · v${escapeHtml(info.kernelVersion || t('未知'))}</span>
             </div>
           </div>
           <div class="row">
-            <div class="label"><div class="label-title">运行平台</div></div>
+            <div class="label"><div class="label-title">${t('运行平台')}</div></div>
             <div class="row-control">
-              <span class="row-value">${escapeHtml(info.platform || '未知')}</span>
+              <span class="row-value">${escapeHtml(info.platform || t('未知'))}</span>
             </div>
           </div>
           ${
             info.bundlePath
               ? `<div class="row">
-                   <div class="label"><div class="label-title">安装位置</div></div>
+                   <div class="label"><div class="label-title">${t('安装位置')}</div></div>
                    <div class="row-control">
                      <span class="row-value truncate" title="${escapeHtml(info.bundlePath)}">${escapeHtml(info.bundlePath)}</span>
                    </div>
@@ -1496,31 +1510,31 @@ function renderAbout(): string {
           }
           <div class="row">
             <div class="label">
-              <div class="label-title">数据目录</div>
+              <div class="label-title">${t('数据目录')}</div>
               <div class="hint path">${escapeHtml(info.dataRoot || '—')}</div>
             </div>
             <div class="row-control">
-              <button type="button" class="icon-btn" id="copy-data-dir" title="复制路径" aria-label="复制数据目录路径">${iconSvg('copy', 14, 1.65) ?? ''}</button>
-              <button type="button" class="btn" id="open-data">打开目录</button>
+              <button type="button" class="icon-btn" id="copy-data-dir" title="${t('复制路径')}" aria-label="${t('复制数据目录路径')}">${iconSvg('copy', 14, 1.65) ?? ''}</button>
+              <button type="button" class="btn" id="open-data">${t('打开目录')}</button>
             </div>
           </div>
         </div>
       </section>
 
       <section class="section">
-        <div class="section-head"><h3 class="section-title">底座原则与许可</h3></div>
+        <div class="section-head"><h3 class="section-title">${t('底座原则与许可')}</h3></div>
         <div class="section-card principle-list">
           <div class="principle-item">
-            <div class="principle-title">底座零能力</div>
-            <div class="principle-desc">内核不内置任何具体业务能力，应用启动、文件搜索、剪贴板等全部以插件形式解耦集成。</div>
+            <div class="principle-title">${t('底座零能力')}</div>
+            <div class="principle-desc">${t('内核不内置任何具体业务能力，应用启动、文件搜索、剪贴板等全部以插件形式解耦集成。')}</div>
           </div>
           <div class="principle-item">
-            <div class="principle-title">能力即权限</div>
-            <div class="principle-desc">未在插件清单声明的能力在装配期直接裁剪，所有敏感 API 调用均受审计记录追踪。</div>
+            <div class="principle-title">${t('能力即权限')}</div>
+            <div class="principle-desc">${t('未在插件清单声明的能力在装配期直接裁剪，所有敏感 API 调用均受审计记录追踪。')}</div>
           </div>
           <div class="principle-item">
-            <div class="principle-title">开源许可</div>
-            <div class="principle-desc">本项目采用 MIT 许可证发布；第三方组件与许可证清单详见 docs/THIRD-PARTY.md。</div>
+            <div class="principle-title">${t('开源许可')}</div>
+            <div class="principle-desc">${t('本项目采用 MIT 许可证发布；第三方组件与许可证清单详见 docs/THIRD-PARTY.md。')}</div>
           </div>
         </div>
       </section>
@@ -1530,18 +1544,18 @@ function renderAbout(): string {
 
 /** 「检查更新」：手动触发一次内核检查（结果同时刷新托盘菜单的提示）。 */
 async function checkAppUpdate(): Promise<void> {
-  toast('正在检查更新…')
+  toast(t('正在检查更新…'))
   const status = (await guard(() => settings.pluginAction('checkAppUpdate', {}), null)) as AppUpdateHint | null
   if (status) aboutUpdate = status
   updateSummary = (await guard(() => settings.pluginAction('updateSummary', {}), null)) as UpdateSummaryLike | null
-  toast(status?.available ? `发现新版本 v${status.latest}` : '已是最新版本')
+  toast(status?.available ? `${t('发现新版本 v')}${status.latest}` : t('已是最新版本'))
   render()
 }
 
 /** 「立即更新」：下载 → 交壳替换 → 重启整个应用；失败留在当前版本，可再试。 */
 async function applyAppUpdate(): Promise<void> {
-  if (!window.confirm('更新会重启整个应用（含内核），现在执行？')) return
-  toast('正在下载更新…完成后应用会自动重启')
+  if (!window.confirm(t('更新会重启整个应用（含内核），现在执行？'))) return
+  toast(t('正在下载更新…完成后应用会自动重启'))
   const result = (await guard(() => settings.pluginAction('applyAppUpdate', {}), null)) as
     | { ok?: boolean }
     | null
@@ -1604,19 +1618,19 @@ async function exportLogs(scope: 'session' | 'all'): Promise<void> {
     .map((id) => document.getElementById(id))
     .filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement)
   for (const button of buttons) button.disabled = true
-  toast('正在导出日志…')
+  toast(t('正在导出日志…'))
   try {
     const result: LogExportResult = await settings.exportLogs(scope)
     lastExport = {
       path: result.path,
-      summary: `${result.filename} · ${formatBytes(result.bytes)} · 内核日志 ${result.entries} 条 · 审计 ${result.auditEntries} 条${
-        result.truncated ? '（有截断）' : ''
+      summary: `${result.filename} · ${formatBytes(result.bytes)} ${t('· 内核日志')} ${result.entries} ${t('条 · 审计')} ${result.auditEntries} ${t('条')}${
+        result.truncated ? t('（有截断）') : ''
       }`,
     }
-    toast(result.revealed ? '已导出，并已在文件管理器中显示' : `已导出：${result.filename}`)
+    toast(result.revealed ? t('已导出，并已在文件管理器中显示') : `${t('已导出：')}${result.filename}`)
     render()
   } catch (err) {
-    toast(err instanceof Error ? err.message : '导出失败')
+    toast(err instanceof Error ? err.message : t('导出失败'))
   } finally {
     for (const button of buttons) if (button.isConnected) button.disabled = false
   }
@@ -1627,17 +1641,17 @@ function renderHeader(): void {
   const item = navItemOf(activeTab)
   pageIconEl.innerHTML = iconSvg(activeTab === 'plugins' ? 'puzzle' : 'settings', 16, 1.65) ?? ''
   if (activeTab === 'plugins') {
-    pageTitleEl.textContent = '插件管理'
+    pageTitleEl.textContent = t('插件管理')
     pageSepEl.hidden = false
     const activeCount = plugins.filter((plugin) => pluginBucket(plugin) === 'active').length
-    pageSubEl.textContent = `已启用 ${activeCount} / 共 ${plugins.length} 个`
-    quickNavBtn.innerHTML = `${iconSvg('sliders-horizontal', 13, 1.75) ?? ''}<span>偏好设置</span>`
+    pageSubEl.textContent = t('已启用 {0} / 共 {1} 个', activeCount, plugins.length)
+    quickNavBtn.innerHTML = `${iconSvg('sliders-horizontal', 13, 1.75) ?? ''}<span>${t('偏好设置')}</span>`
     quickNavBtn.dataset.quick = lastPreferenceTab
   } else {
-    pageTitleEl.textContent = '设置'
+    pageTitleEl.textContent = t('设置')
     pageSepEl.hidden = false
     pageSubEl.textContent = item.label
-    quickNavBtn.innerHTML = `${iconSvg('puzzle', 13, 1.75) ?? ''}<span>插件管理</span>`
+    quickNavBtn.innerHTML = `${iconSvg('puzzle', 13, 1.75) ?? ''}<span>${t('插件管理')}</span>`
     quickNavBtn.dataset.quick = 'plugins'
   }
 }
@@ -1645,20 +1659,20 @@ function renderHeader(): void {
 function navBadgeHtml(id: TabId): string {
   if (id === 'plugins') {
     const errCount = plugins.filter((plugin) => pluginBucket(plugin) === 'error').length
-    if (errCount > 0) return `<span class="tab-pill danger" title="${errCount} 个插件异常">${errCount}</span>`
+    if (errCount > 0) return `<span class="tab-pill danger" title="${t('{0} 个插件异常', errCount)}">${errCount}</span>`
     const pluginUpdatable = updateSummary?.plugins.length ?? 0
-    if (pluginUpdatable > 0) return `<span class="tab-pill accent" title="${pluginUpdatable} 个插件可更新">${pluginUpdatable}</span>`
+    if (pluginUpdatable > 0) return `<span class="tab-pill accent" title="${t('{0} 个插件可更新', pluginUpdatable)}">${pluginUpdatable}</span>`
     if (plugins.length > 0) return `<span class="tab-count">${plugins.length}</span>`
   }
   if (id === 'about') {
     const total = updateSummary?.totalCount ?? (aboutUpdate?.available ? 1 : 0)
-    if (total > 0) return `<span class="tab-pill accent" title="发现 ${total} 项可用更新">${total}</span>`
+    if (total > 0) return `<span class="tab-pill accent" title="${t('发现 {0} 项可用更新', total)}">${total}</span>`
   }
   return ''
 }
 
 function renderSidebar(): void {
-  tabsEl.innerHTML = NAV_GROUPS.map(
+  tabsEl.innerHTML = navGroups().map(
     (group) => `
       <div class="nav-group" role="group" aria-label="${escapeHtml(group.title)}">
         <div class="nav-group-title">${escapeHtml(group.title)}</div>
@@ -1698,7 +1712,37 @@ function switchTab(next: TabId): void {
   if (activeTab === 'diagnostics') void refreshAudit()
 }
 
+/** 只切换界面文案，不提交或丢弃正在编辑的别名、路径和插件配置。 */
+function renderLanguage(): void {
+  const fields = () => Array.from(panelEl.querySelectorAll<HTMLInputElement>('input[type="text"], input.chip-input'))
+  const drafts = fields().map(input => ({
+    value: input.value,
+    focused: document.activeElement === input,
+    start: input.selectionStart,
+    end: input.selectionEnd,
+  }))
+  closeSelect()
+  panelEl.removeEventListener('focusout', onPanelFocusOut)
+  try {
+    render()
+  } finally {
+    panelEl.addEventListener('focusout', onPanelFocusOut)
+  }
+  fields().forEach((input, index) => {
+    const draft = drafts[index]
+    if (!draft) return
+    input.value = draft.value
+    if (draft.focused) {
+      input.focus({ preventScroll: true })
+      input.setSelectionRange(draft.start, draft.end)
+    }
+  })
+}
+
 function render(): void {
+  document.documentElement.lang = config?.language === 'en-US' ? 'en-US' : 'zh-CN'
+  document.title = activeTab === 'plugins' ? t('插件管理') : t('设置')
+  tabsEl.setAttribute('aria-label', t('设置分类'))
   renderHeader()
   renderSidebar()
 
@@ -1741,20 +1785,24 @@ function on<K extends keyof HTMLElementEventMap>(
   if (el) el.addEventListener(event, (ev) => handler(el, ev))
 }
 
-async function patch(patchValue: Record<string, unknown>, message = '已保存'): Promise<void> {
+async function patch(patchValue: Record<string, unknown>, message?: string): Promise<void> {
   const result = await guard(() => settings.patch(patchValue), null)
-  if (!result) return
+  if (!result) {
+    if ('language' in patchValue) renderLanguage()
+    return
+  }
   config = result.config as ConfigLike
   applyAppearance()
-  if (result.hotkey && !result.hotkey.ok) toast(`热键注册失败：${result.hotkey.reason ?? '可能被占用'}`)
-  else toast(message)
-  render()
+  if (result.hotkey && !result.hotkey.ok) toast(`${t('热键注册失败：')}${result.hotkey.reason ?? t('可能被占用')}`)
+  else toast(message ?? t('已保存'))
+  if ('language' in patchValue) renderLanguage()
+  else render()
 }
 
 function applyHotkeyInput(): void {
   const value = (document.getElementById('hotkey') as HTMLInputElement | null)?.value?.trim()
   if (!value) return
-  void patch({ hotkey: { accelerator: value } }, '热键已更新')
+  void patch({ hotkey: { accelerator: value } }, t('热键已更新'))
 }
 
 function bind(): void {
@@ -1794,34 +1842,34 @@ function bind(): void {
     if (!Number.isFinite(value)) return
     input.style.setProperty('--fill', historyFillPercent(value))
     const out = document.getElementById('historyLimitVal')
-    if (out) out.textContent = `${value} 条`
+    if (out) out.textContent = `${value} ${t('条')}`
   })
   on('historyLimit', 'change', (el) => {
     const value = Number((el as HTMLInputElement).value)
     if (!Number.isFinite(value)) return
-    void patch({ historyLimit: value }, '历史上限已更新')
+    void patch({ historyLimit: value }, t('历史上限已更新'))
   })
   on('clear-history', 'click', async () => {
-    if (!window.confirm('确定清空所有最近使用记录？已固定的项目会保留。')) return
+    if (!window.confirm(t('确定清空所有最近使用记录？已固定的项目会保留。'))) return
     await guard(() => settings.clearHistory(), undefined)
-    toast('最近使用已清空')
+    toast(t('最近使用已清空'))
   })
   on('open-local-launch', 'click', () => {
     void guard(() => settings.pluginAction('openView', { command: 'app-launcher:local' }), null)
-      .then(result => { if (!result) toast('本地启动暂时不可用，请检查应用启动器') })
+      .then(result => { if (!result) toast(t('本地启动暂时不可用，请检查应用启动器')) })
   })
   on('open-data', 'click', () => void guard(() => settings.openDataDir(), undefined))
-  on('copy-data-dir', 'click', () => void copyText(aboutInfo.dataRoot, '数据目录路径已复制'))
+  on('copy-data-dir', 'click', () => void copyText(aboutInfo.dataRoot, t('数据目录路径已复制')))
 
   // 审计与诊断页
   on('refresh-audit', 'click', () => {
-    void refreshAudit().then(() => toast('审计记录已刷新'))
+    void refreshAudit().then(() => toast(t('审计记录已刷新')))
   })
   on('clear-audit', 'click', async () => {
-    if (!window.confirm('确定清空所有审计日志记录？')) return
+    if (!window.confirm(t('确定清空所有审计日志记录？'))) return
     await guard(() => settings.clearAudit(), undefined)
     audit = []
-    toast('审计日志已清空')
+    toast(t('审计日志已清空'))
     render()
   })
   on('export-logs-session', 'click', () => void exportLogs('session'))
@@ -1841,19 +1889,19 @@ function chipsInnerHtml(plugin: PluginLike, command?: string): string {
   const chips = keywordsOf(plugin, command)
     .map(
       (word) =>
-        `<span class="chip" data-word="${escapeHtml(word)}">${escapeHtml(word)}<button type="button" class="chip-x" data-chip-del title="删除">×</button></span>`,
+        `<span class="chip" data-word="${escapeHtml(word)}">${escapeHtml(word)}<button type="button" class="chip-x" data-chip-del title="${t('删除')}">×</button></span>`,
     )
     .join('')
   const reset = customizedOf(plugin, command)
-    ? `<button type="button" class="btn tiny" data-reset="${escapeHtml(key)}">恢复默认</button>`
+    ? `<button type="button" class="btn tiny" data-reset="${escapeHtml(key)}">${t('恢复默认')}</button>`
     : ''
   return `
     <div class="chips">
       ${chips}
-      <input class="chip-input" data-chip-input="${escapeHtml(key)}" placeholder="+ 添加别名" />
+      <input class="chip-input" data-chip-input="${escapeHtml(key)}" placeholder="${t('+ 添加别名')}" />
     </div>
     <div class="chips-bar">
-      <span class="hint">回车或逗号添加；改动自动保存，搜索立即生效</span>
+      <span class="hint">${t('回车或逗号添加；改动自动保存，搜索立即生效')}</span>
       ${reset}
     </div>
   `
@@ -1898,7 +1946,7 @@ async function saveKeywords(pluginId: string, command?: string): Promise<void> {
     plugins = result.plugins
     pluginsDigest = digestOf(plugins)
   }
-  toast('已保存，搜索立即生效')
+  toast(t('已保存，搜索立即生效'))
 }
 
 async function resetKeywords(pluginId: string, command?: string): Promise<void> {
@@ -1920,7 +1968,7 @@ async function resetKeywords(pluginId: string, command?: string): Promise<void> 
     plugins = result.plugins
     pluginsDigest = digestOf(plugins)
   }
-  toast('已恢复默认')
+  toast(t('已恢复默认'))
   render()
 }
 
@@ -1970,7 +2018,7 @@ async function savePluginSetting(id: string, value: string | boolean): Promise<v
   )
   if (!result) return
   applyPluginsSnapshot(result)
-  toast('已保存')
+  toast(t('已保存'))
   rerenderPluginDetail()
 }
 
@@ -1983,7 +2031,7 @@ async function resetPluginSetting(id: string): Promise<void> {
   )
   if (!result) return
   applyPluginsSnapshot(result)
-  toast('已恢复默认')
+  toast(t('已恢复默认'))
   rerenderPluginDetail()
 }
 
@@ -2008,7 +2056,7 @@ function commitKeywordInput(input: HTMLInputElement): void {
     next.push(word)
   }
   if (next.length > MAX_KEYWORDS) {
-    toast(`最多 ${MAX_KEYWORDS} 个别名`)
+    toast(t('最多 {0} 个别名', MAX_KEYWORDS))
     next.length = MAX_KEYWORDS
   }
   keywordEdits.set(key, next)
@@ -2033,23 +2081,23 @@ async function toggleCapability(pluginId: string, capability: string): Promise<v
   const plugin = pluginById(pluginId)
   if (!plugin) return
   const denied = plugin.deniedCapabilities.includes(capability)
-  const verb = denied ? '恢复' : '拒绝'
-  if (!window.confirm(`${verb}能力「${capability}」？插件会立即重载，正在打开的插件页会重开。`)) return
+  const verb = denied ? t('恢复') : t('拒绝')
+  if (!window.confirm(t('{0}能力「{1}」？插件会立即重载，正在打开的插件页会重开。', verb, capability))) return
   const result = await guard(
     () => settings.pluginAction('setCapability', { id: pluginId, capability, denied: !denied }),
     null,
   )
   if (!result) return
-  toast(`已${verb}：${capability}`)
+  toast(t('已{0}：{1}', verb, capability))
   await loadPlugins()
   render()
 }
 
 async function runPluginAction(action: string, id: string): Promise<void> {
-  if (action === 'uninstall' && !window.confirm(`确定卸载插件「${id}」？其数据目录会保留。`)) return
+  if (action === 'uninstall' && !window.confirm(t('确定卸载插件「{0}」？其数据目录会保留。', id))) return
   const result = await guard(() => settings.pluginAction(action, { id }), null)
   if (!result) return
-  toast(action === 'disable' ? '已禁用' : action === 'enable' ? '已启用' : '已执行')
+  toast(action === 'disable' ? t('已禁用') : action === 'enable' ? t('已启用') : t('已执行'))
   await loadPlugins()
   render()
 }
@@ -2081,7 +2129,7 @@ async function installPlugin(): Promise<void> {
   const action = target.toLowerCase().endsWith('.zip') ? 'installZip' : 'installDir'
   const result = await guard(() => settings.pluginAction(action, { path: target, overwrite: false }), null)
   if (!result) return
-  toast('安装完成')
+  toast(t('安装完成'))
   installOpen = false
   await loadPlugins()
   render()
@@ -2090,7 +2138,7 @@ async function installPlugin(): Promise<void> {
 async function reloadAllPlugins(): Promise<void> {
   const result = await guard(() => settings.pluginAction('reloadAll'), null)
   if (!result) return
-  toast('已重载全部插件')
+  toast(t('已重载全部插件'))
   await loadPlugins()
   render()
 }
@@ -2231,7 +2279,7 @@ function onPanelClick(event: Event): void {
   if (node.closest('#shortcuts-reset')) {
     shortcutsAddOpen = false
     shortcutQuery = ''
-    saveShortcuts([...RECOMMENDED_SHORTCUTS], '已恢复推荐快捷入口')
+    saveShortcuts([...RECOMMENDED_SHORTCUTS], t('已恢复推荐快捷入口'))
     return
   }
   if (node.closest('#addShortcut')) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { language, t, pluginName } from '../lib/locale'
 import IconGlyph from './IconGlyph.vue'
 import { api } from '../lib/api'
 import type { PluginViewState } from '../stores/ui'
@@ -85,16 +86,23 @@ function clearVeil(): void {
   veilVisible.value = false
 }
 
+function sendLanguage(): void {
+  if (loaded.value) postEvent('language/changed', { language: language.value })
+}
+
+watch(language, sendLanguage)
+
 function onLoad(): void {
   clearVeil()
   loaded.value = true
+  sendLanguage()
   emit('loaded')
 }
 
 function onError(): void {
   clearVeil()
   failed.value = true
-  emit('crash', '插件页加载失败')
+  emit('crash', t('插件页加载失败', 'Could not load plugin'))
 }
 
 function postEvent(name: string, payload: unknown): void {
@@ -136,17 +144,17 @@ onUnmounted(() => {
       @error="onError"
     />
     <div v-else class="flex-1 flex flex-col items-center justify-center gap-3 text-muted">
-      <p class="text-body">插件页加载失败：{{ state.title }}</p>
+      <p class="text-body">{{ t('插件页加载失败：', 'Could not load plugin: ') }}{{ pluginName(state.pluginId, state.title) }}</p>
       <div class="flex gap-2">
-        <button class="plugin-retry" @click="failed = false">重试</button>
-        <button class="plugin-retry" @click="emit('fatal', '已放弃加载')">关闭</button>
+        <button class="plugin-retry" @click="failed = false">{{ t('重试', 'Retry') }}</button>
+        <button class="plugin-retry" @click="emit('fatal', t('已放弃加载', 'Loading canceled'))">{{ t('关闭', 'Close') }}</button>
       </div>
     </div>
 
     <Transition name="motion-fade" :duration="{ enter: 200, leave: 140 }">
       <div v-if="veilVisible && !failed" class="plugin-veil">
         <span class="plugin-veil-spin"><IconGlyph name="loader" :size="18" /></span>
-        <span class="text-ui">正在打开「{{ state.title }}」…</span>
+        <span class="text-ui">{{ t(`正在打开「${state.title}」…`, `Opening ${pluginName(state.pluginId, state.title)}…`) }}</span>
       </div>
     </Transition>
   </div>

@@ -377,6 +377,7 @@ pub fn show(app: &AppHandle, params: &Value) -> Result<Value, String> {
     let host = place_on_show(app, &window);
     // 选中文本**必须在窗口上屏之前**读：窗口一显示，前台 App 就成了自己（见 selection.rs）
     let selection = crate::primitives::selection::read_for_show(app);
+    crate::primitives::clipboard::suggest(&window);
     window.show().map_err(|err| err.to_string())?;
     crate::primitives::surface::on_visibility_changed(&window, true);
     let (w, h, scale) = match (window.inner_size(), window.scale_factor()) {

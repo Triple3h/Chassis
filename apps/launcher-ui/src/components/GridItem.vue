@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import IconGlyph from './IconGlyph.vue'
 import type { GridMetrics } from '../lib/grid'
 import type { RankedResult } from '../lib/types'
+import { resultName, t } from '../lib/locale'
 
 const props = defineProps<{
   result: RankedResult
@@ -97,8 +98,8 @@ interface Segment {
 
 /** 标题命中高亮（内核已算好 span） */
 const segments = computed<Segment[]>(() => {
-  const title = props.result.item.title ?? ''
-  const span = props.result.titleMatch
+  const title = resultName(props.result)
+  const span = title === props.result.item.title ? props.result.titleMatch : undefined
   if (!span || span.length <= 0 || span.start < 0 || span.start + span.length > title.length) {
     return [{ text: title, hit: false }]
   }
@@ -149,10 +150,10 @@ const nameStyle = computed(() => {
   >
     <span class="grid-icon" :style="boxStyle">
       <IconGlyph :name="result.item.icon ?? 'app-window'" :size="metrics.icon" tile />
-      <span v-if="showPin && result.pinned" class="grid-badge pin" title="已固定">
+      <span v-if="showPin && result.pinned" class="grid-badge pin" :title="t('已固定', 'Pinned')">
         <IconGlyph name="pin" :size="10" variant="fill" />
       </span>
-      <span v-else-if="result.stale" class="grid-badge warn" title="插件不可用">!</span>
+      <span v-else-if="result.stale" class="grid-badge warn" :title="t('插件不可用', 'Plugin unavailable')">!</span>
     </span>
     <span class="grid-name" :style="nameStyle">
       <template v-for="(seg, i) in segments" :key="i">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../lib/locale'
 import IconGlyph from './IconGlyph.vue'
 
 /**
@@ -16,11 +17,11 @@ const emit = defineEmits<{ (e: 'save'): void }>()
     class="save-size"
     :class="{ 'save-size-labeled': label }"
     :disabled="disabled"
-    :title="disabled ? '大小没有变化（保存只记宽高，不记位置）' : '保存当前大小（只记宽高、覆盖插件默认值，下次沿用）'"
+    :title="disabled ? t('大小没有变化（保存只记宽高，不记位置）', 'Window size unchanged') : t('保存当前大小（只记宽高、覆盖插件默认值，下次沿用）', 'Use this width and height next time')"
     @click="emit('save')"
   >
     <IconGlyph name="save" :size="13" />
-    <span v-if="label">保存</span>
+    <span v-if="label">{{ t('保存', 'Save') }}</span>
   </button>
 </template>
 

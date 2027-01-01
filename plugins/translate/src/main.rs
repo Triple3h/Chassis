@@ -12,6 +12,25 @@ use launcher_plugin_sdk::{json, Context, Level, Mode, Result, Value};
 
 use launcher_plugin_translate as logic;
 use logic::{Credentials, Intent};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
+
+// 系统 DNS 解析可能不受 HTTP 超时约束。每次翻译都在独立的一次性进程中执行，
+// 等待截止即返回错误并退出，避免挂起的调用触发宿主的插件熔断。
+fn with_deadline<T: Send + 'static>(
+    timeout: Duration,
+    work: impl FnOnce() -> std::result::Result<T, String> + Send + 'static,
+) -> std::result::Result<T, String> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    match rx.recv_timeout(timeout) {
+        Ok(reply) => reply,
+        Err(RecvTimeoutError::Timeout) => Err(logic::providers::TIMEOUT_MESSAGE.to_string()),
+        Err(RecvTimeoutError::Disconnected) => Err("翻译请求未完成，请重试".to_string()),
+    }
+}
 
 fn main() {
     launcher_plugin_sdk::run(dispatch);
@@ -124,7 +143,13 @@ fn run_once(
     let to = logic::resolve_target(&text, target);
 
     let started = std::time::Instant::now();
-    match logic::providers::run(active, &text, to, creds, Some(reference)) {
+    let input = text.clone();
+    let creds = creds.clone();
+    let reference = reference.to_owned();
+    let result = with_deadline(Duration::from_secs(7), move || {
+        logic::providers::run(active, &input, to, &creds, Some(&reference))
+    });
+    match result {
         Ok(translation) => {
             ctx.log(
                 &format!(
@@ -158,6 +183,19 @@ fn run_once(
             }))
         }
     }
+}
+
+#[test]
+fn stalled_request_does_not_block_the_next_translation() {
+    let (release, blocker) = mpsc::channel();
+    let failure = with_deadline(Duration::from_millis(40), move || {
+        blocker.recv().unwrap();
+        Ok("late reply")
+    });
+    assert_eq!(failure.unwrap_err(), logic::providers::TIMEOUT_MESSAGE);
+    let next = with_deadline(Duration::from_secs(1), || Ok("好"));
+    assert_eq!(next.unwrap(), "好");
+    release.send(()).unwrap();
 }
 
 /// 命名风格变体的 JSON 形态（翻译成功与 `variantsOnly` 两条路共用）
