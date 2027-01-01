@@ -148,9 +148,13 @@ async function initHost(): Promise<void> {
   setStatus(statusResult)
   endInit()
   syncFooter()
-  if (statusResult.clipboardRead && prefsRaw !== storageUnavailable && autoClipboard.value && !failure.value &&
+  let manual = false
+  try {
+    manual = JSON.parse(new URLSearchParams(location.search).get('args') ?? '{}')?.source === 'clipboard'
+  } catch { /* 普通打开按用户偏好处理 */ }
+  if (statusResult.clipboardRead && (manual || (prefsRaw !== storageUnavailable && autoClipboard.value)) && !failure.value &&
       !current.value && !historyOpen.value && !settingsOpen.value) {
-    await takeClipboard('auto')
+    await takeClipboard(manual ? 'manual' : 'auto')
   }
 }
 

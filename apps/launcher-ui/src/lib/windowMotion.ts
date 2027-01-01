@@ -49,17 +49,26 @@ export function cancelWindowHeightAnimation(): void {
 
 let currentDetent: 'collapsed' | 'expanded' | undefined
 let hostMetricsListener: ((host: HostGeometry) => void) | undefined
+const pendingHeights = new Set<Promise<void>>()
+
+/** 插件接管窗口前，等已发往壳的最后几帧落定。 */
+export async function finishHostResize(): Promise<void> {
+  cancelWindowHeightAnimation()
+  await Promise.all(pendingHeights)
+}
 
 function sendHeight(
   height: number,
   options: { detent?: 'collapsed' | 'expanded'; reposition?: boolean; onHost?: (host: HostGeometry) => void },
 ): Promise<void> {
-  return api
+  const sent = api
     .setWindowHeight(height, { detent: options.detent, reposition: options.reposition })
     .then((res) => {
       if (res?.host) options.onHost?.(res.host)
     })
     .catch(() => undefined)
+  pendingHeights.add(sent)
+  return sent.finally(() => pendingHeights.delete(sent))
 }
 
 /**

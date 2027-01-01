@@ -4,6 +4,7 @@ import IconGlyph from './IconGlyph.vue'
 import { SHORTCUT_BTN_GAP, SHORTCUT_BTN_SIZE, SHORTCUT_CLUSTER_GAP } from '../lib/grid'
 import { computeWaveWeights } from '../lib/hoverWave'
 import type { ShortcutView } from '../lib/types'
+import { t } from '../lib/locale'
 
 const props = defineProps<{
   modelValue: string
@@ -16,10 +17,12 @@ const props = defineProps<{
   /** 焦点来自 Tab 键盘导航：才画搜索胶囊的外环 */
   keyboardNav?: boolean
   shortcuts?: ShortcutView[]
+  clipboardKind?: 'text' | 'image' | ''
 }>()
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'settings'): void
+  (e: 'clipboard', kind: 'text' | 'image'): void
   (e: 'open-shortcut', shortcut: ShortcutView): void
 }>()
 
@@ -28,10 +31,13 @@ const searchEl = ref<HTMLElement | null>(null)
 const clusterInnerEl = ref<HTMLElement | null>(null)
 /** 输入框本身是否持有焦点：Tab 到胶囊里的按钮时，环该落在按钮上，不是整条胶囊 */
 const inputFocused = ref(false)
-/** 结果面板展开时快捷圆钮退场，只保留右上角设置钮 */
+/** 展开时保留设置和可用的剪贴板操作。 */
 const shortcuts = computed(() => (props.expanded ? [] : (props.shortcuts ?? [])))
 const clusterOpen = computed(() => Boolean(props.expanded) || Boolean(props.revealed))
-const placeholderText = computed(() => props.placeholder || '聚焦搜索')
+const placeholderText = computed(() => props.placeholder || t('聚焦搜索', 'Search apps and plugins'))
+const clipboardLabel = computed(() => props.clipboardKind === 'image'
+  ? t('图片识字', 'Read image')
+  : t('粘贴搜索', 'Paste to search'))
 const showClear = computed(() => props.modelValue.length > 0 && !props.busy)
 
 /** 展开态设置钮用 40px 平面圆钮；折叠态全组圆钮用 52px 等量级大圆钮（对标 Spotlight 比例） */
@@ -39,7 +45,7 @@ const buttonSize = computed(() => (props.expanded ? 40 : SHORTCUT_BTN_SIZE))
 
 /** 揭示组内部按钮总宽度（不含与搜索胶囊之间的间距） */
 const clusterWidth = computed(() => {
-  const total = shortcuts.value.length + 1
+  const total = pinCount.value
   return total * buttonSize.value + Math.max(0, total - 1) * SHORTCUT_BTN_GAP
 })
 
@@ -89,7 +95,7 @@ let pendingWaveX: number | null = null
 let staggerTimer = 0
 
 const waveActive = computed(() => !props.expanded && clusterOpen.value && wavePointerX.value !== null)
-const pinCount = computed(() => shortcuts.value.length + 1)
+const pinCount = computed(() => shortcuts.value.length + 1 + Number(Boolean(props.clipboardKind)))
 
 const waveEntries = computed(() => {
   const count = pinCount.value
@@ -189,6 +195,14 @@ function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLInputElement).value)
 }
 
+function onPaste(event: ClipboardEvent): void {
+  if (props.modelValue || !event.clipboardData) return
+  if (Array.from(event.clipboardData.items).some(item => item.type.startsWith('image/'))) {
+    event.preventDefault()
+    emit('clipboard', 'image')
+  }
+}
+
 function clear(): void {
   emit('update:modelValue', '')
   input.value?.focus()
@@ -224,15 +238,16 @@ defineExpose({ focus, input })
         :value="modelValue"
         :placeholder="placeholderText"
         class="search-input"
-        aria-label="搜索"
+        :aria-label="t('搜索', 'Search')"
         spellcheck="false"
         autocomplete="off"
         autocapitalize="off"
         @input="onInput"
+        @paste="onPaste"
         @focus="inputFocused = true"
         @blur="inputFocused = false"
       />
-      <button v-if="showClear" type="button" class="search-clear" aria-label="清空搜索" @click="clear">
+      <button v-if="showClear" type="button" class="search-clear" :aria-label="t('清空搜索', 'Clear search')" @click="clear">
         <IconGlyph name="x" :size="14" />
       </button>
       <span v-if="busy" class="search-busy" aria-hidden="true"><IconGlyph name="loader" :size="16" /></span>
@@ -248,7 +263,7 @@ defineExpose({ focus, input })
         '--pin-size': `${buttonSize}px`,
       }"
       role="group"
-      :aria-label="expanded ? '设置' : '固定快捷入口'"
+      :aria-label="t('快捷操作', 'Quick actions')"
     >
       <div
         ref="clusterInnerEl"
@@ -265,7 +280,7 @@ defineExpose({ focus, input })
           :class="{ 'is-unavailable': shortcut.unavailable }"
           :style="pinStyle(idx)"
           :aria-label="shortcut.title"
-          :title="shortcut.unavailable ? `${shortcut.title}（${shortcut.reason ?? '不可用'}）` : shortcut.title"
+          :title="shortcut.unavailable ? `${shortcut.title} (${shortcut.reason ?? t('不可用', 'Unavailable')})` : shortcut.title"
           data-shortcut
           @pointerdown.stop
           @click="emit('open-shortcut', shortcut)"
@@ -274,11 +289,24 @@ defineExpose({ focus, input })
           <span v-if="shortcut.unavailable" class="pin-slash" aria-hidden="true" />
         </button>
         <button
+          v-if="clipboardKind"
+          type="button"
+          class="pin-btn clipboard-hint"
+          :style="pinStyle(shortcuts.length)"
+          :aria-label="clipboardLabel"
+          :title="clipboardLabel"
+          data-shortcut
+          @pointerdown.stop
+          @click="emit('clipboard', clipboardKind)"
+        >
+          <IconGlyph :name="clipboardKind === 'image' ? 'image' : 'clipboard'" :size="expanded ? 18 : 22" />
+        </button>
+        <button
           type="button"
           class="pin-btn settings-btn"
-          :style="pinStyle(shortcuts.length)"
-          aria-label="设置"
-          title="设置 (⌘,)"
+          :style="pinStyle(pinCount - 1)"
+          :aria-label="t('设置', 'Settings')"
+          :title="t('设置', 'Settings')"
           @pointerdown.stop
           @click="emit('settings')"
         >

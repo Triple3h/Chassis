@@ -2,6 +2,12 @@
 
 本文件由 `pnpm ship` 维护，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- 更新中心跟随启动台界面语言切换中英文。
+
 ## [0.1.12] - 2026-12-17
 
 ### Changed

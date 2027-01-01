@@ -39,8 +39,9 @@ import { formatKeys, matchChord } from './lib/keys'
 import { createHoverGate } from './lib/pointerGate'
 import { buildShortcutViews } from './lib/shortcuts'
 import { fileSearchArgs, isFileQuery, suggestPlugins } from './lib/suggestions'
-import { cancelWindowHeightAnimation, setWindowHeight } from './lib/windowMotion'
+import { cancelWindowHeightAnimation, finishHostResize, setWindowHeight } from './lib/windowMotion'
 import { useDataStore } from './stores/data'
+import { t, pluginName, shortcutLabel, setLanguage } from './lib/locale'
 import { useUiStore, type FooterButtonView, type PluginViewState } from './stores/ui'
 import type { ActionResult, ResultItem } from '@launcher/plugin-manifest'
 import type { RankedResult, ShortcutView } from './lib/types'
@@ -49,6 +50,46 @@ const data = useDataStore()
 const ui = useUiStore()
 
 const searchBox = ref<InstanceType<typeof SearchBox> | null>(null)
+const clipboardKind = ref<'text' | 'image' | ''>('')
+const canReadImage = computed(() => data.plugins.some(plugin =>
+  plugin.id === 'ocr' && plugin.builtin && plugin.state === 'active' &&
+  plugin.capabilities.includes('clipboard.read') && !plugin.deniedCapabilities.includes('clipboard.read'),
+))
+
+function onClipboardKind(event: Event): void {
+  const kind: unknown = (event as CustomEvent).detail
+  clipboardKind.value = kind === 'text' || kind === 'image' ? kind : ''
+}
+
+async function useClipboard(kind: 'text' | 'image'): Promise<void> {
+  if (ui.query || ui.inPluginView) return
+  const token = visibilityToken
+  try {
+    if (kind === 'image') {
+      if (!canReadImage.value) {
+        ui.showToast(t('请启用文字识别并允许读取剪贴板', 'Enable OCR and allow clipboard access'))
+        return
+      }
+      const { result } = await api.invoke('ocr:ocr', { source: 'clipboard' })
+      if (token === visibilityToken && !ui.query && !ui.inPluginView) handleResult(result)
+      else if (result.kind === 'view') {
+        const view = result.data as PluginViewState
+        await api.closeSession(view.sid)
+      }
+      return
+    }
+    const text = (await navigator.clipboard.readText()).trim().replace(/[\r\n]+/g, ' ')
+    if (token !== visibilityToken || ui.query || ui.inPluginView) return
+    if (!text || text.length > 4096) {
+      ui.showToast(t('请复制 1 至 4096 个字符后重试', 'Copy 1 to 4096 characters and try again'))
+      return
+    }
+    ui.setQuery(text)
+    searchBox.value?.focus()
+  } catch {
+    ui.showToast(t('无法读取剪贴板，请重新复制后再试', 'Clipboard unavailable. Copy and try again.'))
+  }
+}
 type PluginViewExposed = InstanceType<typeof PluginView>
 const pluginRef = ref<PluginViewExposed | null>(null)
 const keptPluginRefs = new Map<string, PluginViewExposed>()
@@ -161,7 +202,9 @@ function setHostWindowHeight(
 }
 
 /** 进入、切换或恢复插件页时调用壳层 Center Gravity 原子居中（先按安全区 resize 再居中 + 同步原生表面） */
-function applyPluginWindowBounds(view: PluginViewState, useOverride = true): void {
+async function applyPluginWindowBounds(view: PluginViewState, useOverride = true): Promise<void> {
+  await finishHostResize()
+  if (ui.pluginView?.sid !== view.sid || windowHidden.value) return
   const fallback: WindowSizePair = { width: view.width ?? 720, height: view.height ?? 560 }
   pluginDefaultSize.value = fallback
   const override = useOverride ? data.config?.windowSizes?.[view.pluginId] : undefined
@@ -307,6 +350,7 @@ function setWindowVisible(visible: boolean): void {
   window.clearTimeout(exitAckTimer)
   exitAckTimer = 0
   if (!visible) {
+    clipboardKind.value = ''
     windowHidden.value = true
     resetOnHidden = false
     cancelWindowHeightAnimation()
@@ -539,8 +583,16 @@ const shortcuts = computed<ShortcutView[]>(() =>
     pinned: data.pinnedResults,
     shortcutIds: data.config?.pinnedShortcuts,
     plugins: data.plugins,
-  }),
+  }).map(shortcutLabel),
 )
+const clipboardAction = computed(() => {
+  if (ui.query || (clipboardKind.value === 'image' && !canReadImage.value)) return ''
+  // 窄屏优先保留用户固定项，展开面板后再提供剪贴板按钮。
+  const count = shortcuts.value.length + 2
+  const required = 240 + 2 * SEARCH_ROW_PADDING_X + SHORTCUT_CLUSTER_GAP +
+    count * SHORTCUT_BTN_SIZE + (count - 1) * SHORTCUT_BTN_GAP
+  return ui.expanded || hostWidth.value >= required ? clipboardKind.value : ''
+})
 /** 固定项拖拽重排：只在「空输入 + 已展开 + 不止一条」时开放 */
 const pinDraggable = computed(
   () => !ui.query.trim() && pinnedSection.value?.expanded === true && data.pinnedResults.length > 1,
@@ -643,7 +695,7 @@ function computeSurfaceRegions(): SurfaceRegion[] {
   // 从宽插件页隐藏复位时 window.innerWidth 可能尚未收到 resize，按 hostWidth 算胶囊宽度避免原生玻璃过宽。
   const targetW = hostWidth.value || winW
   const innerW = Math.max(240, targetW - SEARCH_ROW_PADDING_X * 2)
-  const btnCount = revealed.value ? shortcuts.value.length + 1 : 0
+  const btnCount = revealed.value ? shortcuts.value.length + 1 + Number(Boolean(clipboardAction.value)) : 0
   const clusterTotal =
     btnCount > 0
       ? SHORTCUT_CLUSTER_GAP + btnCount * SHORTCUT_BTN_SIZE + (btnCount - 1) * SHORTCUT_BTN_GAP
@@ -750,7 +802,7 @@ function onSearchActivate(): void {
 async function openShortcut(shortcut: ShortcutView): Promise<void> {
   keyboardNav.value = false
   if (shortcut.unavailable) {
-    ui.showToast(shortcut.reason ?? '该插件当前不可用')
+    ui.showToast(shortcut.reason ?? t('该插件当前不可用', 'This plugin is unavailable'))
     return
   }
   if (shortcut.result) {
@@ -764,7 +816,7 @@ async function openShortcut(shortcut: ShortcutView): Promise<void> {
       const res = await api.invoke(`${plugin.id}:${view.name}`, fileSearchArgs(plugin, view.name, ui.query))
       handleResult(res.result)
     } catch (err) {
-      ui.showToast(err instanceof Error ? err.message : '打开插件失败')
+      ui.showToast(err instanceof Error ? err.message : t('打开插件失败', 'Could not open plugin'))
     }
     return
   }
@@ -820,6 +872,7 @@ function onNativeDragLeave(): void {
 
 // ── 初始化 ───────────────────────────────────────────────────
 onMounted(async () => {
+  window.addEventListener('chassis:clipboard-kind', onClipboardKind)
   systemScheme.addEventListener('change', onSystemSchemeChange)
   window.addEventListener('chassis:drop', onNativeDrop)
   window.addEventListener('chassis:drag-enter', onNativeDragEnter)
@@ -829,7 +882,7 @@ onMounted(async () => {
     await data.init()
     await data.runSearch('')
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '内核未连接')
+    ui.showToast(err instanceof Error ? err.message : t('内核未连接', 'Kernel disconnected'))
   }
   disposeEvents = subscribeAll()
   window.addEventListener('keydown', onKeydown, true)
@@ -873,6 +926,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('chassis:clipboard-kind', onClipboardKind)
   systemScheme.removeEventListener('change', onSystemSchemeChange)
   window.removeEventListener('chassis:drop', onNativeDrop)
   window.removeEventListener('chassis:drag-enter', onNativeDragEnter)
@@ -940,9 +994,9 @@ async function saveWindowSize(): Promise<void> {
     await api.patchConfig({ windowSizes: { ...known, [view.pluginId]: size } })
     await data.loadConfig()
     pluginSolvedEffectiveSize.value = size
-    ui.showToast('已保存当前大小')
+    ui.showToast(t('已保存当前大小', 'Window size saved'))
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '保存失败')
+    ui.showToast(err instanceof Error ? err.message : t('保存失败', 'Could not save'))
   }
 }
 
@@ -1006,6 +1060,8 @@ function onPanelPointerUp(): void {
   if (press) onSearchActivate()
 }
 
+watch(() => data.config?.language, setLanguage, { immediate: true })
+
 // 外观三项都要盯住：设置页改主题色 / 密度后内核会广播 `config/changed`，
 // 只监听 theme 的话另外两项要等下次重载才生效（用户看到的就是「改了没反应」）。
 watch(
@@ -1064,7 +1120,7 @@ watch(revealed, (isRevealed) => {
 })
 
 watch(
-  () => shortcuts.value.length,
+  [() => shortcuts.value.length, clipboardAction],
   () => {
     if (!isCollapsed.value || !revealed.value || windowHidden.value) return
     syncNativeSurface(180)
@@ -1200,7 +1256,7 @@ function handleKernelEvent(event: string, payload: unknown): void {
     }
     ui.destroyViewBySid(info.sid, false)
     restoreHostGeometry()
-    const notice = info.reason === 'uninstall' ? '插件已卸载，页面已关闭' : info.reason === 'disable' ? '插件已停用，页面已关闭' : ''
+    const notice = info.reason === 'uninstall' ? t('插件已卸载，页面已关闭', 'Plugin uninstalled. Page closed.') : info.reason === 'disable' ? t('插件已停用，页面已关闭', 'Plugin disabled. Page closed.') : ''
     if (notice) ui.showToast(notice)
     return
   }
@@ -1219,13 +1275,13 @@ function handleKernelEvent(event: string, payload: unknown): void {
     if (info.ok === false) {
       ui.destroyViewBySid(view.sid, false)
       restoreHostGeometry()
-      ui.showToast('插件重载失败，页面已关闭')
+      ui.showToast(t('插件重载失败，页面已关闭', 'Could not reload plugin. Page closed.'))
       return
     }
     if (Array.isArray(info.commands) && !info.commands.includes(view.command)) {
       ui.destroyViewBySid(view.sid, false)
       restoreHostGeometry()
-      ui.showToast('插件已重载，但该页面命令已不存在')
+      ui.showToast(t('插件已重载，但该页面命令已不存在', 'This command is no longer available after reload.'))
       return
     }
     void reopenPluginView(view)
@@ -1234,6 +1290,7 @@ function handleKernelEvent(event: string, payload: unknown): void {
 
 // ── 键盘 ─────────────────────────────────────────────────────
 function onKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Tab') keyboardNav.value = true
   if (ui.inPluginView) {
     if (matchChord(event, 'Escape') || matchChord(event, 'Mod+W')) {
@@ -1401,7 +1458,7 @@ async function executeResult(result: RankedResult): Promise<void> {
   // 已经显式执行了一格：挂起的回车作废，别在结果回来后再开一次
   activatePending.value = false
   if (result.stale) {
-    ui.showToast('该插件已不可用')
+    ui.showToast(t('该插件已不可用', 'Plugin unavailable'))
     return
   }
   const plugin = data.plugins.find(item => item.id === result.pluginId)
@@ -1443,7 +1500,7 @@ async function runSecondary(): Promise<void> {
   if (!result) return
   const action = result.item.actions?.[0]
   if (!action) {
-    ui.showToast('该项没有第二动作')
+    ui.showToast(t('该项没有第二动作', 'No secondary action'))
     return
   }
   const res = await api.exec({ pluginId: result.pluginId, command: result.command, action })
@@ -1453,7 +1510,7 @@ async function runSecondary(): Promise<void> {
 function handleResult(result?: ActionResult): void {
   if (!result) return
   if (!result.ok) {
-    ui.showToast(result.error?.message ?? '执行失败')
+    ui.showToast(result.error?.message ?? t('执行失败', 'Command failed'))
     return
   }
   if (result.kind === 'view' && result.data) {
@@ -1511,7 +1568,7 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
   try {
     result = (await api.invoke(`${view.pluginId}:${view.command}`)).result
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '插件页重开失败')
+    ui.showToast(err instanceof Error ? err.message : t('插件页重开失败', 'Could not reopen plugin'))
     ui.destroyViewBySid(view.sid, false)
     return
   }
@@ -1526,7 +1583,7 @@ async function reopenPluginView(view: PluginViewState): Promise<void> {
     openViewWithSize(result.data as PluginViewState)
     return
   }
-  ui.showToast(result?.error?.message ?? '插件页重开失败')
+  ui.showToast(result?.error?.message ?? t('插件页重开失败', 'Could not reopen plugin'))
   ui.destroyViewBySid(view.sid, false)
   restoreHostGeometry()
 }
@@ -1569,7 +1626,7 @@ async function detachPluginView(): Promise<void> {
   try {
     await api.detachView(view.sid)
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '无法移到独立窗口')
+    ui.showToast(err instanceof Error ? err.message : t('无法移到独立窗口', 'Could not open a separate window'))
     return
   }
   cancelPluginFocusRetries()
@@ -1596,10 +1653,10 @@ const updateNoticeLabel = computed(() => {
   const summary = data.updateSummary
   if (!summary || summary.totalCount <= 0 || summary.busy) return ''
   if (summary.signature && summary.signature === dismissedUpdateSignature.value) return ''
-  if (summary.totalCount === 1 && summary.app?.latest) return `发现应用 v${summary.app.latest}`
-  if (summary.totalCount === 1 && summary.kernel?.latest) return `发现内核 v${summary.kernel.latest}`
-  if (summary.totalCount === summary.plugins.length) return `${summary.plugins.length} 个插件可更新`
-  return `发现 ${summary.totalCount} 项更新`
+  if (summary.totalCount === 1 && summary.app?.latest) return t(`发现应用 v${summary.app.latest}`, `Chassis v${summary.app.latest} available`)
+  if (summary.totalCount === 1 && summary.kernel?.latest) return t(`发现内核 v${summary.kernel.latest}`, `Kernel v${summary.kernel.latest} available`)
+  if (summary.totalCount === summary.plugins.length) return t(`${summary.plugins.length} 个插件可更新`, `${summary.plugins.length} plugin update${summary.plugins.length === 1 ? "" : "s"}`)
+  return t(`发现 ${summary.totalCount} 项更新`, `${summary.totalCount} updates`)
 })
 
 function dismissUpdateNotice(): void {
@@ -1619,7 +1676,7 @@ async function openSettings(): Promise<void> {
     const res = await api.invoke('internal-settings:settings')
     handleResult(res.result)
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '无法打开设置')
+    ui.showToast(err instanceof Error ? err.message : t('无法打开设置', 'Could not open settings'))
   }
 }
 
@@ -1629,7 +1686,7 @@ async function openUpdateCenter(): Promise<void> {
     const res = await api.invoke('internal-store:updates')
     handleResult(res.result)
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '无法打开更新中心')
+    ui.showToast(err instanceof Error ? err.message : t('无法打开更新中心', 'Could not open Updates'))
   }
 }
 
@@ -1672,7 +1729,7 @@ async function onReorder(payload: { from: RankedResult; to: RankedResult }): Pro
     await data.runSearch(ui.query)
     ui.selected = to
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '排序失败')
+    ui.showToast(err instanceof Error ? err.message : t('排序失败', 'Could not reorder items'))
   }
 }
 
@@ -1684,7 +1741,7 @@ async function togglePin(): Promise<void> {
     await data.refreshLists()
     await data.runSearch(ui.query)
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '操作失败')
+    ui.showToast(err instanceof Error ? err.message : t('操作失败', 'Action failed'))
   }
 }
 
@@ -1693,9 +1750,9 @@ async function copyTitle(): Promise<void> {
   if (!result) return
   try {
     await navigator.clipboard.writeText(result.item.title)
-    ui.showToast('已复制标题')
+    ui.showToast(t('已复制标题', 'Title copied'))
   } catch {
-    ui.showToast('复制失败')
+    ui.showToast(t('复制失败', 'Copy failed'))
   }
 }
 
@@ -1727,7 +1784,7 @@ async function uninstallPlugin(): Promise<void> {
     await api.pluginAction({ action: 'uninstall', id: result.pluginId })
     await data.loadConfig()
   } catch (err) {
-    ui.showToast(err instanceof Error ? err.message : '卸载失败')
+    ui.showToast(err instanceof Error ? err.message : t('卸载失败', 'Could not uninstall plugin'))
   }
 }
 
@@ -1757,15 +1814,15 @@ function actionLabel(action: { type: string; title?: string }, index: number): s
   if (typeof action.title === 'string' && action.title.trim()) return action.title.trim()
   switch (action.type) {
     case 'copy':
-      return '复制'
+      return t('复制', 'Copy')
     case 'open':
-      return '打开'
+      return t('打开', 'Open')
     case 'command':
-      return '执行命令'
+      return t('执行命令', 'Run command')
     case 'invoke':
-      return '调用其它插件命令'
+      return t('调用其它插件命令', 'Run plugin command')
     default:
-      return `动作 ${index + 1}`
+      return t(`动作 ${index + 1}`, `Action ${index + 1}`)
   }
 }
 
@@ -1776,12 +1833,12 @@ const defaultHints = computed(() => {
     return []
   }
   const hints = [
-    { keys: ['↑', '↓', '←', '→'], label: '选择' },
-    { keys: ['↵'], label: '执行' },
+    { keys: ['↑', '↓', '←', '→'], label: t('选择', 'Select') },
+    { keys: ['↵'], label: t('执行', 'Run') },
   ]
-  if (selectedResult.value?.item.detail) hints.push({ keys: formatKeys(['Mod+I']), label: '详情' })
-  if (selectedResult.value?.item.actions?.length) hints.push({ keys: formatKeys(['Shift+Enter']), label: '次动作' })
-  hints.push({ keys: formatKeys(['Mod+K']), label: '更多' })
+  if (selectedResult.value?.item.detail) hints.push({ keys: formatKeys(['Mod+I']), label: t('详情', 'Details') })
+  if (selectedResult.value?.item.actions?.length) hints.push({ keys: formatKeys(['Shift+Enter']), label: t('次动作', 'Alternate') })
+  hints.push({ keys: formatKeys(['Mod+K']), label: t('更多', 'More') })
   return hints
 })
 
@@ -1851,6 +1908,8 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
         :keyboard-nav="keyboardNav"
         :shortcuts="shortcuts"
         :placeholder="scopeHint || undefined"
+        :clipboard-kind="clipboardAction"
+        @clipboard="useClipboard"
         @update:model-value="ui.setQuery"
         @settings="openSettings"
         @open-shortcut="openShortcut"
@@ -1880,9 +1939,9 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
                 <IconGlyph name="search" :size="40" variant="duotone" />
               </span>
               <span class="empty-state-title">{{
-                ui.query ? `没有匹配「${ui.query}」的结果` : '还没有安装任何插件'
+                ui.query ? t(`没有匹配「${ui.query}」的结果`, `No results for “${ui.query}”`) : t('还没有安装任何插件', 'No plugins installed')
               }}</span>
-              <span v-if="ui.query" class="empty-state-text">换个关键词，或检查插件是否已启用</span>
+              <span v-if="ui.query" class="empty-state-text">{{ t('换个关键词，或检查插件是否已启用', 'Try another keyword or check that the plugin is enabled.') }}</span>
             </div>
 
             <Transition name="motion-slide-right" :css="!windowHidden" :duration="{ enter: 220, leave: 140 }">
@@ -1908,7 +1967,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
                 <button
                   type="button"
                   class="update-pill-main"
-                  title="打开更新中心查看详情"
+                  :title="t('打开更新中心查看详情', 'View available updates')"
                   @click="openUpdateCenter"
                 >
                   <span class="update-pill-dot" aria-hidden="true" />
@@ -1917,8 +1976,8 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
                 <button
                   type="button"
                   class="update-pill-close"
-                  title="忽略此版本提醒"
-                  aria-label="忽略此版本提醒"
+                  :title="t('忽略此版本提醒', 'Dismiss this update')"
+                  :aria-label="t('忽略此版本提醒', 'Dismiss this update')"
                   @click.stop="dismissUpdateNotice"
                 >
                   <IconGlyph name="x" :size="10" />
@@ -1945,7 +2004,7 @@ const panelHints = computed(() => (items.value.length > 0 ? defaultHints.value :
         :can-reveal="!selectedResult.stale"
         :can-disable="!selectedResult.stale"
         :plugin-id="selectedResult.pluginId"
-        :plugin-title="selectedResult.pluginTitle"
+        :plugin-title="pluginName(selectedResult.pluginId, selectedResult.pluginTitle)"
         :extra="extraActions"
         @close="ui.actionsOpen = false"
         @toggle-pin="togglePin"

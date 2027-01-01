@@ -71,6 +71,8 @@ const providerOptions = ref<Option[]>([{ value: 'auto', label: '自动' }])
 const configured = ref(true)
 const reply = ref<TranslateReply | null>(null)
 const pending = ref(false)
+let requestId = 0
+let preferencesReady = false
 const errorText = ref('')
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 const history = ref<HistoryEntry[]>([])
@@ -90,23 +92,31 @@ const metaLine = computed(() => {
 })
 
 /** 逻辑层调用：空 args = 问状态，带 text = 翻一次（返回译文 + 命名风格变体） */
-async function call(args: Record<string, unknown>, timeoutMs = 9000): Promise<TranslateReply | null> {
+async function call(args: Record<string, unknown>, timeoutMs = 9000): Promise<TranslateReply> {
   try {
     return (await exec.run({ command: 'translate', args, timeoutMs })) as TranslateReply
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '翻译不可用'
-    return null
+    const message = err instanceof Error ? err.message : '翻译不可用'
+    return { ok: false, error: /超时|timed?\s*out/i.test(message) ? '翻译服务响应超时，请检查网络后重试。' : message }
   }
+}
+
+function invalidateReply(): void {
+  requestId++
+  pending.value = false
+  reply.value = null
+  errorText.value = ''
 }
 
 async function translate(text = source.value): Promise<void> {
   const value = text.trim()
   if (!value || pending.value) return
+  const id = ++requestId
   pending.value = true
   errorText.value = ''
   const data = await call({ text: value, target: target.value, provider: provider.value })
+  if (id !== requestId) return
   pending.value = false
-  if (!data) return
   if (!data.ok) {
     reply.value = null
     errorText.value = data.error ?? '翻译失败'
@@ -149,6 +159,7 @@ function saveHistory(): void {
 /** 点历史项 = 把原文放回输入框，按**当前**引擎 / 目标重新翻一次（用户可能已换过设置） */
 function loadHistory(item: HistoryEntry): void {
   historyOpen.value = false
+  invalidateReply()
   source.value = item.text
   void translate(item.text)
 }
@@ -176,7 +187,8 @@ async function toggleHistoryVariants(key: string, translation: string): Promise<
   expandedHistory.value = key
   if (historyVariants.value[key]) return
   const data = await call({ text: translation, variantsOnly: true }, 4000)
-  if (data?.variants) historyVariants.value = { ...historyVariants.value, [key]: data.variants }
+  if (!data.ok) toast.err(data.error ?? '无法加载命名风格')
+  if (data.variants) historyVariants.value = { ...historyVariants.value, [key]: data.variants }
 }
 
 /** 历史项的元信息行：方向 · 引擎 · 时间 */
@@ -230,8 +242,7 @@ async function copyValue(label: string, value: string): Promise<void> {
 
 function clearAll(): void {
   source.value = ''
-  reply.value = null
-  errorText.value = ''
+  invalidateReply()
   inputEl.value?.focus()
 }
 
@@ -262,6 +273,7 @@ function onPaste(event: ClipboardEvent): void {
   const text = textFromDataTransfer(event.clipboardData).trim()
   if (!text) return
   event.preventDefault()
+  invalidateReply()
   source.value = text
   void translate(text)
 }
@@ -283,19 +295,20 @@ onMounted(async () => {
     .catch(() => undefined)
 
   const status = await call({}, 4000)
-  if (status) {
+  if (status.ok) {
     if (status.targets?.length) targetOptions.value = status.targets
     if (status.providers?.length) providerOptions.value = status.providers
     if (status.target) target.value = status.target
     if (status.provider) provider.value = status.provider
     configured.value = Boolean(status.configured)
-  }
+  } else errorText.value = status.error ?? '翻译不可用'
   // 上次用过的目标语言 / 引擎（本页记忆，不写设置 —— 设置页才是默认值的真源）
   const prefs = await storage.get<{ target?: string; provider?: string }>('panel-prefs').catch(() => null)
   if (prefs && typeof prefs === 'object') {
     if (typeof prefs.target === 'string') target.value = prefs.target
     if (typeof prefs.provider === 'string') provider.value = prefs.provider
   }
+  preferencesReady = true
   // 历史翻译（跨会话保留，最近 50 条）
   history.value = sanitizeHistory(await storage.get<unknown>(HISTORY_KEY).catch(() => null))
 
@@ -309,7 +322,7 @@ onMounted(async () => {
     }
   })()
   const seed = argsText.trim() || (await hostUi.getSearchContent().catch(() => '')).trim()
-  if (seed) {
+  if (seed && !source.value) {
     source.value = seed
     void translate(seed)
   } else {
@@ -317,14 +330,21 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+onUnmounted(() => {
+  requestId++
+  window.removeEventListener('keydown', onKeydown)
+})
 
 watch([target, provider], () => {
+  if (!preferencesReady) return
   void storage
     .set('panel-prefs', { target: target.value, provider: provider.value })
     .catch(() => undefined)
-  if (source.value.trim() && reply.value) void translate()
-})
+  if (source.value.trim() && (pending.value || reply.value || errorText.value)) {
+    invalidateReply()
+    void translate()
+  }
+}, { flush: 'sync' })
 </script>
 
 <template>
@@ -333,11 +353,10 @@ watch([target, provider], () => {
       <!-- 顶栏：标题 + 引擎/语言（改了就重译；下拉用 UiSelect，原生 select 的菜单是系统绘制的） -->
     <PageHeader>
         <UiIcon name="languages" :size="15" class="text-accentink" />
-        <span class="text-body font-semibold">聚合翻译</span>
+        <span class="tr-title shrink-0 text-body font-semibold">聚合翻译</span>
         <span v-if="!configured" class="launcher-chip text-warn">未配置 API</span>
         <span v-else-if="metaLine" class="launcher-chip truncate">{{ metaLine }}</span>
         <span class="flex-1" />
-        <!-- 两个下拉各让出 40px：原来 160+176 把顶栏塞满，标题都快挤没了 -->
         <button
           class="launcher-btn ghost"
           :title="history.length ? `历史翻译（${history.length}）` : '历史翻译'"
@@ -347,26 +366,27 @@ watch([target, provider], () => {
           历史
           <span v-if="history.length" class="launcher-tab-n">{{ history.length }}</span>
         </button>
-        <div class="w-28">
+        <div class="tr-target">
           <UiSelect v-model="target" :options="targetOptions" />
         </div>
-        <div class="w-35">
+        <div class="tr-provider">
           <UiSelect v-model="provider" :options="providerOptions" />
         </div>
     </PageHeader>
 
-      <div class="launcher-scroll min-h-0 flex-1 px-4 py-3">
+      <div class="tr-workspace launcher-scroll min-h-0 flex-1 px-4 py-3">
         <!-- 输入 -->
-        <section class="overflow-hidden rounded-xl border border-line bg-panel">
+        <section class="tr-source overflow-hidden rounded-xl border border-line bg-panel">
           <textarea
             ref="inputEl"
             v-model="source"
             class="tr-input launcher-scroll"
             spellcheck="false"
             placeholder="粘贴或输入要翻译的文本（选中文本按热键唤出启动台也能带进来）"
+            @input="invalidateReply"
             @paste="onPaste"
           />
-          <div class="flex items-center gap-2 border-t border-line px-3 py-2">
+          <div class="tr-tools flex items-center gap-2 border-t border-line px-3 py-2">
             <span class="text-caption text-muted">{{ source.length }} 字</span>
             <span class="flex-1" />
             <button
@@ -386,14 +406,15 @@ watch([target, provider], () => {
         </section>
 
         <!-- 出错 / 未配置 -->
-        <section v-if="errorText" class="tr-notice mt-3 rounded-xl px-3 py-3 text-ui">
-          {{ errorText }}
+        <section v-if="errorText" role="alert" class="tr-notice mt-3 flex items-center gap-3 rounded-xl px-3 py-3 text-ui">
+          <span class="min-w-0 flex-1 break-words">{{ errorText }}</span>
+          <button v-if="source.trim()" class="launcher-btn shrink-0" :disabled="pending" @click="translate()">重试</button>
         </section>
 
         <!-- 译文 -->
-        <section v-if="reply?.translation" class="mt-3 rounded-xl border border-line bg-panel px-4 py-3">
-          <div class="mb-2 flex items-center gap-2">
-            <span class="text-caption text-muted">{{ metaLine }}</span>
+        <section v-if="reply?.translation" class="tr-result mt-3 rounded-xl border border-line bg-panel px-4 py-3">
+          <div class="tr-tools mb-2 flex items-center gap-2">
+            <span class="truncate text-caption text-muted">{{ metaLine }}</span>
             <span class="flex-1" />
             <button class="launcher-btn" @click="copyValue('译文', reply.translation)">
               <UiIcon name="copy" :size="14" />

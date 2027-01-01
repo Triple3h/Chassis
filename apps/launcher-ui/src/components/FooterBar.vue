@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../lib/locale'
 import IconGlyph from './IconGlyph.vue'
 import ResetSizeButton from './ResetSizeButton.vue'
 import SaveSizeButton from './SaveSizeButton.vue'
@@ -42,14 +43,14 @@ const emit = defineEmits<{
 <template>
   <div class="footer-bar flex flex-nowrap items-center gap-2" :class="{ 'is-plugin': back || detached }">
     <div v-if="back" class="footer-group flex shrink-0 items-center gap-2">
-      <button type="button" class="footer-back" title="返回启动台" @click="emit('back')">
+      <button type="button" class="footer-back" :title="t('返回启动台', 'Back to launcher')" @click="emit('back')">
         <IconGlyph name="chevron-left" :size="13" />
-        <span>返回</span>
+        <span>{{ t('返回', 'Back') }}</span>
       </button>
       <span v-for="key in backKeys" :key="key" class="kbd">{{ key }}</span>
-      <button type="button" class="footer-back" title="移到独立窗口（可自由拖动 / 缩放）" @click="emit('detach')">
+      <button type="button" class="footer-back" :title="t('移到独立窗口（可自由拖动 / 缩放）', 'Open a movable, resizable window')" @click="emit('detach')">
         <IconGlyph name="external" :size="12" />
-        <span>独立窗口</span>
+        <span>{{ t('独立窗口', 'Pop out') }}</span>
       </button>
     </div>
 

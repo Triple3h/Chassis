@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import FooterBar from './components/FooterBar.vue'
 import PluginView from './components/PluginView.vue'
 import { api, subscribeEvents } from './lib/api'
+import { setLanguage, t } from './lib/locale'
 import type { FooterButtonView, PluginViewState } from './stores/ui'
 
 /**
@@ -19,6 +20,7 @@ const title = params.get('title') ?? 'Chassis'
 let theme = params.get('theme') === 'dark' ? 'dark' : 'light'
 let accent = ''
 let themeRevision = 0
+let languageRevision = 0
 const initialUrl = params.get('view') ?? ''
 
 const view = ref<PluginViewState>({ sid, url: initialUrl, pluginId, command, title })
@@ -36,8 +38,10 @@ function syncAppearance(): void {
 
 function onConnection(connected: boolean): void {
   const revision = ++themeRevision
+  const languageAtConnect = ++languageRevision
   if (!connected) return
   void api.bootstrap().then((state) => {
+    if (languageAtConnect === languageRevision) setLanguage(state.config.language)
     if (revision === themeRevision) {
       theme = state.theme
       accent = state.config.accent
@@ -91,10 +95,18 @@ onMounted(() => {
   window.addEventListener('chassis:drag-enter', onNativeDragEnter)
   window.addEventListener('chassis:drag-leave', onNativeDragLeave)
   if (!initialUrl) {
-    notice.value = '插件页地址缺失'
+    notice.value = t('插件页地址缺失', 'Missing plugin URL')
     return
   }
   disposeEvents = subscribeEvents((event, payload) => {
+    if (event === 'config/changed') {
+      const next = (payload as { config?: { language?: string } } | null)?.config?.language
+      if (next) {
+        languageRevision++
+        setLanguage(next)
+      }
+      return
+    }
     if (event === 'ui/theme') {
       const next = payload as { theme?: string; accent?: string } | null
       if (next?.theme !== 'light' && next?.theme !== 'dark') return
@@ -134,7 +146,7 @@ onUnmounted(() => {
       @loaded="syncAppearance"
       @crash="(reason) => (notice = reason)"
     />
-    <div v-else class="detached-notice">{{ notice || '插件页加载失败' }}</div>
+    <div v-else class="detached-notice">{{ notice || t('插件页加载失败', 'Could not load plugin') }}</div>
     <FooterBar v-if="!notice && footer.length" detached :buttons="footer" :default-hints="[]" @action="onFooter" />
   </div>
 </template>

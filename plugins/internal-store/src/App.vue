@@ -8,7 +8,7 @@
  *   - 每次检查或更新完成后即时回写内核摘要（`syncUpdateSummary`），联动底栏轻胶囊、托盘与设置页徽标；
  *   - 应用更新会重启整个进程，执行前通过对话框二次确认；内核与插件支持热更新。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AppShell from '@launcher/ui/AppShell.vue'
 import PageHeader from '@launcher/ui/PageHeader.vue'
 import ChangelogNotes from '@launcher/ui/ChangelogNotes.vue'
@@ -16,6 +16,20 @@ import UiDialog from '@launcher/ui/UiDialog.vue'
 import UiIcon from '@launcher/ui/UiIcon.vue'
 import { brandMarkSvg, iconTone } from '@launcher/ui/icons'
 import { exec, host, hostUi, settings } from '@launcher/api'
+
+import { language, pluginName, setLanguage, t } from '@launcher/ui/locale'
+
+let languageReceived = false
+
+function onLanguage(event: MessageEvent): void {
+  if (window.parent === window || event.source !== window.parent) return
+  const data = event.data
+  if (data?.__launcher !== 1 || data.event !== 'language/changed') return
+  const next = data.payload?.language
+  if (next !== 'zh-CN' && next !== 'en-US') return
+  languageReceived = true
+  setLanguage(next)
+}
 
 const brandLogoMarkup = brandMarkSvg(17)
 
@@ -138,7 +152,7 @@ const filteredPluginRows = computed(() => {
   const q = pluginQuery.value.trim().toLowerCase()
   if (!q) return pluginRows.value
   return pluginRows.value.filter(
-    (item) => item.title.toLowerCase().includes(q) || item.id.toLowerCase().includes(q),
+    (item) => item.title.toLowerCase().includes(q) || item.id.toLowerCase().includes(q) || pluginName(item.id, item.title).toLowerCase().includes(q),
   )
 })
 
@@ -160,27 +174,27 @@ const totalUpdateCount = computed(() => {
 })
 
 const heroHeadline = computed(() => {
-  if (isInitialChecking.value || checkingAll.value) return '正在检查更新…'
-  if (allChannelsFailed.value) return '无法检查更新'
-  if (totalUpdateCount.value > 0) return `发现 ${totalUpdateCount.value} 项可用更新`
-  return '所有组件已是最新'
+  if (isInitialChecking.value || checkingAll.value) return t('正在检查更新…', 'Checking for updates…')
+  if (allChannelsFailed.value) return t('无法检查更新', 'Unable to check for updates')
+  if (totalUpdateCount.value > 0) return t(`发现 ${totalUpdateCount.value} 项可用更新`, `Available updates (${totalUpdateCount.value})`)
+  return t('所有组件已是最新', 'Everything is up to date')
 })
 
 const heroSubtitle = computed(() => {
   const parts: string[] = []
   if (totalUpdateCount.value > 0) {
-    if (appUpdate.value) parts.push(`应用 v${appUpdate.value.latest}`)
-    if (kernelUpdate.value) parts.push(`内核 v${kernelUpdate.value.latest}`)
-    if (allUpdatablePlugins.value.length > 0) parts.push(`${allUpdatablePlugins.value.length} 个插件`)
+    if (appUpdate.value) parts.push(t(`应用 v${appUpdate.value.latest}`, `App v${appUpdate.value.latest}`))
+    if (kernelUpdate.value) parts.push(t(`内核 v${kernelUpdate.value.latest}`, `Kernel v${kernelUpdate.value.latest}`))
+    if (allUpdatablePlugins.value.length > 0) parts.push(t(`${allUpdatablePlugins.value.length} 个插件`, `Plugins (${allUpdatablePlugins.value.length})`))
   } else {
-    if (shellInfo.value?.version) parts.push(`应用 v${shellInfo.value.version}`)
-    if (kernelVersion.value) parts.push(`内核 v${kernelVersion.value}`)
-    if (pluginRows.value.length > 0) parts.push(`${pluginRows.value.length} 个出厂插件`)
+    if (shellInfo.value?.version) parts.push(t(`应用 v${shellInfo.value.version}`, `App v${shellInfo.value.version}`))
+    if (kernelVersion.value) parts.push(t(`内核 v${kernelVersion.value}`, `Kernel v${kernelVersion.value}`))
+    if (pluginRows.value.length > 0) parts.push(t(`${pluginRows.value.length} 个出厂插件`, `Built-in plugins (${pluginRows.value.length})`))
   }
   if (checkedAt.value && !checkingAll.value) {
-    parts.push(`检查于 ${formatTime(checkedAt.value)}`)
+    parts.push(t(`检查于 ${formatTime(checkedAt.value)}`, `Checked at ${formatTime(checkedAt.value)}`))
   }
-  return parts.join(' · ') || '并行检查应用、内核与出厂插件三条独立通道'
+  return parts.join(' · ') || t('并行检查应用、内核与出厂插件三条独立通道', 'Checking the app, kernel and built-in plugins')
 })
 
 const isInitialChecking = computed(
@@ -209,12 +223,13 @@ function revertKey(id: string): string {
 }
 
 function formatTime(value: number): string {
-  return new Date(value).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(value).toLocaleTimeString(language.value, { hour: '2-digit', minute: '2-digit' })
 }
 
 async function loadAutoCheckConfig(): Promise<void> {
   try {
-    const cfg = (await settings.get()) as { autoUpdateCheck?: boolean } | null
+    const cfg = (await settings.get()) as { autoUpdateCheck?: boolean; language?: string } | null
+    if (!languageReceived) setLanguage(cfg?.language)
     if (cfg && typeof cfg.autoUpdateCheck === 'boolean') {
       autoUpdateCheck.value = cfg.autoUpdateCheck
     }
@@ -229,7 +244,7 @@ async function toggleAutoCheck(event: Event): Promise<void> {
   savingAutoCheck.value = true
   try {
     await settings.patch({ autoUpdateCheck: checked })
-    notice.value = checked ? '已开启后台自动检查（每 12 小时）' : '已关闭后台自动检查，可随时手动检查'
+    notice.value = checked ? t('已开启后台自动检查（每 12 小时）', 'Automatic checks enabled every 12 hours') : t('已关闭后台自动检查，可随时手动检查', 'Automatic checks disabled. You can still check manually.')
   } catch (err) {
     autoUpdateCheck.value = !checked
     actionError.value = messageOf(err)
@@ -312,7 +327,7 @@ async function checkPlugins(syncAfter = false): Promise<void> {
       timeoutMs: 20000,
     })) as { ok?: boolean; error?: string; plugins?: PluginState[]; checkedAt?: number }
     if (!result?.ok) {
-      pluginsError.value = result?.error ?? '无法检查更新'
+      pluginsError.value = result?.error ?? t('无法检查更新', 'Unable to check for updates')
       pluginsState.value = 'error'
       return
     }
@@ -325,7 +340,7 @@ async function checkPlugins(syncAfter = false): Promise<void> {
       await syncKernelSummary()
     }
   } catch (err) {
-    pluginsError.value = messageOf(err) || '无法检查更新'
+    pluginsError.value = messageOf(err) || t('无法检查更新', 'Unable to check for updates')
     pluginsState.value = 'error'
   }
 }
@@ -341,7 +356,7 @@ async function checkKernel(syncAfter = false): Promise<void> {
     }
     if (!kernelVersion.value) {
       kernelState.value = 'error'
-      kernelError.value = '未获取到内核版本'
+      kernelError.value = t('未获取到内核版本', 'Kernel version unavailable')
       return
     }
     const result = (await exec.run({
@@ -351,7 +366,7 @@ async function checkKernel(syncAfter = false): Promise<void> {
     })) as { ok?: boolean; error?: string; update?: KernelUpdateItem | null }
     if (!result?.ok) {
       kernelUpdate.value = null
-      kernelError.value = result?.error ?? '内核通道检查失败'
+      kernelError.value = result?.error ?? t('内核通道检查失败', 'Unable to check for kernel updates')
       kernelState.value = 'error'
       return
     }
@@ -391,7 +406,7 @@ async function checkApp(syncAfter = false): Promise<void> {
     })) as { ok?: boolean; error?: string; update?: AppUpdateItem | null }
     if (!result?.ok) {
       appUpdate.value = null
-      appError.value = result?.error ?? '应用通道检查失败'
+      appError.value = result?.error ?? t('应用通道检查失败', 'Unable to check for app updates')
       appState.value = 'error'
       return
     }
@@ -443,7 +458,7 @@ async function performUpdateApp(): Promise<void> {
   busy.value = 'app'
   actionError.value = ''
   try {
-    notice.value = `正在下载应用 v${item.latest}…`
+    notice.value = t(`正在下载应用 v${item.latest}…`, `Downloading Chassis v${item.latest}…`)
     const downloaded = (await exec.run({
       command: 'update',
       args: {
@@ -454,14 +469,14 @@ async function performUpdateApp(): Promise<void> {
       timeoutMs: 180000,
     })) as { ok?: boolean; error?: string; appPath?: string; version?: string }
     if (!downloaded?.ok || !downloaded.appPath) {
-      actionError.value = downloaded?.error ?? '应用更新包下载失败'
+      actionError.value = downloaded?.error ?? t('应用更新包下载失败', 'App download failed')
       notice.value = ''
       return
     }
     const version = downloaded.version ?? item.latest
-    notice.value = `正在应用 v${version}，应用将在几秒后自动重启…`
+    notice.value = t(`正在应用 v${version}，应用将在几秒后自动重启…`, `Installing v${version}. Chassis will restart shortly…`)
     await settings.pluginAction('applyShellUpdate', { appPath: downloaded.appPath, version })
-    notice.value = `应用已更新到 v${version}，正在重启…`
+    notice.value = t(`应用已更新到 v${version}，正在重启…`, `Updated to v${version}. Restarting Chassis…`)
   } catch (err) {
     actionError.value = messageOf(err)
     notice.value = ''
@@ -476,25 +491,25 @@ async function updateKernel(): Promise<void> {
   busy.value = 'kernel'
   actionError.value = ''
   try {
-    notice.value = `正在下载内核 v${item.latest}…`
+    notice.value = t(`正在下载内核 v${item.latest}…`, `Downloading kernel v${item.latest}…`)
     const downloaded = (await exec.run({
       command: 'update',
       args: { mode: 'download-kernel', current: item.current, hotVersion: hotVersion.value },
       timeoutMs: 120000,
     })) as { ok?: boolean; error?: string; path?: string; uiPath?: string; version?: string }
     if (!downloaded?.ok || !downloaded.path) {
-      actionError.value = downloaded?.error ?? '内核更新包下载失败'
+      actionError.value = downloaded?.error ?? t('内核更新包下载失败', 'Kernel download failed')
       notice.value = ''
       return
     }
     const version = downloaded.version ?? item.latest
-    notice.value = `正在应用内核 v${version}（优雅重启内核，本页会自动重开）…`
+    notice.value = t(`正在应用内核 v${version}（优雅重启内核，本页会自动重开）…`, `Installing kernel v${version}. This page will reopen automatically…`)
     await settings.pluginAction('applyKernelUpdate', {
       path: downloaded.path,
       uiPath: downloaded.uiPath,
       version,
     })
-    notice.value = `内核已更新到 v${version}，正在重启…`
+    notice.value = t(`内核已更新到 v${version}，正在重启…`, `Updated to kernel v${version}. Restarting the kernel…`)
   } catch (err) {
     actionError.value = messageOf(err)
     notice.value = ''
@@ -508,20 +523,20 @@ async function updateOne(item: PluginState, refreshAfter = true): Promise<boolea
   busy.value = item.id
   actionError.value = ''
   try {
-    notice.value = `正在下载 ${item.title} v${item.latest}…`
+    notice.value = t(`正在下载 ${item.title} v${item.latest}…`, `Downloading ${pluginName(item.id, item.title)} v${item.latest}…`)
     const downloaded = (await exec.run({
       command: 'update',
       args: { mode: 'download', id: item.id },
       timeoutMs: 90000,
     })) as { ok?: boolean; error?: string; path?: string }
     if (!downloaded?.ok || !downloaded.path) {
-      actionError.value = downloaded?.error ?? `${item.title} 下载失败`
+      actionError.value = downloaded?.error ?? t(`${item.title} 下载失败`, `Unable to download ${pluginName(item.id, item.title)}`)
       notice.value = ''
       return false
     }
-    notice.value = `正在安装 ${item.title}…`
+    notice.value = t(`正在安装 ${item.title}…`, `Installing ${pluginName(item.id, item.title)}…`)
     await settings.pluginAction('installZip', { path: downloaded.path, overwrite: true })
-    notice.value = `${item.title} 已更新到 v${item.latest}`
+    notice.value = t(`${item.title} 已更新到 v${item.latest}`, `Updated ${pluginName(item.id, item.title)} to v${item.latest}`)
     if (refreshAfter) await checkPlugins(true)
     return true
   } catch (err) {
@@ -554,7 +569,7 @@ async function revert(item: { id: string; title: string }): Promise<void> {
   actionError.value = ''
   try {
     await settings.pluginAction('revertToBuiltin', { id: item.id })
-    notice.value = `${item.title} 已恢复出厂版本`
+    notice.value = t(`${item.title} 已恢复出厂版本`, `Restored the built-in version of ${pluginName(item.id, item.title)}`)
     await checkPlugins(true)
   } catch (err) {
     actionError.value = messageOf(err)
@@ -571,7 +586,10 @@ async function openSettings(): Promise<void> {
   }
 }
 
+onUnmounted(() => window.removeEventListener('message', onLanguage))
+
 onMounted(async () => {
+  window.addEventListener('message', onLanguage)
   await hostUi.setFooter([])
   await loadAutoCheckConfig()
   await checkAll()
@@ -584,7 +602,7 @@ onMounted(async () => {
       <PageHeader>
         <div class="flex min-w-0 items-center gap-2">
           <UiIcon name="package" :size="16" variant="duotone" class="text-accentink" />
-          <h1 class="text-body font-semibold">更新中心</h1>
+          <h1 class="text-body font-semibold">{{ t('更新中心', 'Updates') }}</h1>
         </div>
 
         <div class="ml-auto flex items-center gap-2">
@@ -596,7 +614,7 @@ onMounted(async () => {
             @click="updateAllHot"
           >
             <UiIcon name="download" :size="13" />
-            <span>更新全部 ({{ hotUpdateCount }})</span>
+            <span>{{ t('更新全部', 'Update all') }} ({{ hotUpdateCount }})</span>
           </button>
           <button
             type="button"
@@ -605,24 +623,24 @@ onMounted(async () => {
             @click="checkAll"
           >
             <UiIcon name="refresh" :size="13" :class="checkingAll ? 'animate-spin' : ''" />
-            <span>{{ checkingAll ? '检查中…' : '重新检查' }}</span>
+            <span>{{ checkingAll ? t('检查中…', 'Checking…') : t('重新检查', 'Check again') }}</span>
           </button>
           <button
             v-if="inHost"
             type="button"
             class="launcher-btn ghost"
-            title="返回设置"
+            :title="t('返回设置', 'Back to settings')"
             @click="openSettings"
           >
             <UiIcon name="settings" :size="14" />
-            <span>设置</span>
+            <span>{{ t('设置', 'Settings') }}</span>
           </button>
         </div>
       </PageHeader>
 
       <div class="launcher-scroll flex-1 px-5 py-4">
         <div class="mx-auto max-w-3xl space-y-5">
-          <p v-if="!inHost" class="text-ui text-muted">请在启动台中打开此页。</p>
+          <p v-if="!inHost" class="text-ui text-muted">{{ t('请在启动台中打开此页。', 'Open this page in Chassis.') }}</p>
 
           <template v-else>
             <!-- 顶部总览英雄卡 -->
@@ -664,9 +682,9 @@ onMounted(async () => {
 
               <label
                 class="store-switch shrink-0"
-                title="每 12 小时后台静默检查，发现新版仅提示，不自动下载或重启"
+                :title="t('每 12 小时后台静默检查，发现新版仅提示，不自动下载或重启', 'Check every 12 hours and notify me without downloading or restarting.')"
               >
-                <span class="text-caption text-muted">自动检查（12h）</span>
+                <span class="text-caption text-muted">{{ t('自动检查（12h）', 'Auto-check (12 h)') }}</span>
                 <input
                   type="checkbox"
                   :checked="autoUpdateCheck"
@@ -690,7 +708,7 @@ onMounted(async () => {
               <button
                 type="button"
                 class="launcher-btn ghost shrink-0"
-                aria-label="关闭提示"
+                :aria-label="t('关闭提示', 'Dismiss')"
                 @click="actionError = ''; notice = ''"
               >
                 <UiIcon name="x" :size="13" />
@@ -699,21 +717,21 @@ onMounted(async () => {
 
             <!-- 首次加载中（保留 design-shots 探针文案） -->
             <div v-if="isInitialChecking" class="rounded-xl border border-line bg-panelstrong px-4 py-10 text-center">
-              <p class="text-ui text-muted">正在检查更新…</p>
+              <p class="text-ui text-muted">{{ t('正在检查更新…', 'Checking for updates…') }}</p>
             </div>
 
             <!-- 全部通道均不可用 -->
             <div v-else-if="allChannelsFailed" class="rounded-xl border border-line bg-panelstrong px-4 py-8 text-center space-y-3">
-              <p class="text-ui text-danger">{{ pluginsError || '无法检查更新' }}</p>
-              <button type="button" class="launcher-btn" @click="checkAll">重试</button>
+              <p class="text-ui text-danger">{{ pluginsError || t('无法检查更新', 'Unable to check for updates') }}</p>
+              <button type="button" class="launcher-btn" @click="checkAll">{{ t('重试', 'Retry') }}</button>
             </div>
 
             <template v-else>
               <!-- 分组 1：底座与内核（双列 Bento 对称卡片，减少大面积留白） -->
               <section v-if="shellInfo || kernelVersion" class="space-y-2.5">
                 <div class="flex items-center justify-between px-1">
-                  <h2 class="text-caption font-semibold text-muted">底座与内核</h2>
-                  <span class="text-caption text-faint">应用更新会重启软件 · 内核支持平滑热更新</span>
+                  <h2 class="text-caption font-semibold text-muted">{{ t('底座与内核', 'App and kernel') }}</h2>
+                  <span class="text-caption text-faint">{{ t('应用更新会重启软件 · 内核支持平滑热更新', 'App updates restart Chassis. Kernel updates do not.') }}</span>
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -727,7 +745,7 @@ onMounted(async () => {
                       <div class="flex min-w-0 items-center gap-2.5">
                         <span class="store-card-icon launcher-brand-mark" aria-hidden="true" v-html="brandLogoMarkup" />
                         <div class="min-w-0">
-                          <div class="truncate text-body font-semibold text-fg">应用（Chassis）</div>
+                          <div class="truncate text-body font-semibold text-fg">{{ t('应用（Chassis）', 'Chassis') }}</div>
                           <div class="mt-0.5 flex items-baseline gap-1.5 text-caption text-muted tabular-nums">
                             <span>v{{ shellInfo.version }}</span>
                             <template v-if="appUpdate">
@@ -738,27 +756,27 @@ onMounted(async () => {
                         </div>
                       </div>
 
-                      <span v-if="appUpdate" class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
-                      <span v-else-if="!shellInfo.canSelfUpdate" class="launcher-chip shrink-0 text-caption">手动更新</span>
-                      <span v-else-if="appState === 'checking'" class="launcher-chip shrink-0 text-caption">检查中…</span>
-                      <span v-else-if="appState === 'error'" class="launcher-chip shrink-0 text-caption text-danger">检查失败</span>
-                      <span v-else class="launcher-chip shrink-0 text-caption">已是最新</span>
+                      <span v-if="appUpdate" class="launcher-chip shrink-0 text-caption text-accentink">{{ t('有新版本', 'Update available') }}</span>
+                      <span v-else-if="!shellInfo.canSelfUpdate" class="launcher-chip shrink-0 text-caption">{{ t('手动更新', 'Manual update') }}</span>
+                      <span v-else-if="appState === 'checking'" class="launcher-chip shrink-0 text-caption">{{ t('检查中…', 'Checking…') }}</span>
+                      <span v-else-if="appState === 'error'" class="launcher-chip shrink-0 text-caption text-danger">{{ t('检查失败', 'Check failed') }}</span>
+                      <span v-else class="launcher-chip shrink-0 text-caption">{{ t('已是最新', 'Up to date') }}</span>
                     </div>
 
                     <ChangelogNotes v-if="appUpdate?.notes" :notes="appUpdate.notes" />
 
                     <div class="flex items-center justify-between gap-2 pt-1">
                       <p v-if="!shellInfo.canSelfUpdate" class="text-caption text-muted">
-                        开发态或目录不可写，仅打包安装后支持自更新
+                        {{ t('开发态或目录不可写，仅打包安装后支持自更新', 'Automatic updates require a writable installation directory.') }}
                       </p>
                       <p v-else-if="appUpdate && !appUpdate.hotOk" class="text-caption text-danger">
-                        自更新机制过低（需 {{ appUpdate.minShellHotVersion ?? '—' }}），请手动换包
+                        {{ t(`自更新机制过低（需 ${appUpdate.minShellHotVersion ?? '—'}），请手动换包`, `Install manually. Requires updater ${appUpdate.minShellHotVersion ?? '—'}.`) }}
                       </p>
                       <p v-else-if="appState === 'error' && appError" class="truncate text-caption text-danger">
                         {{ appError }}
                       </p>
                       <p v-else class="text-caption text-faint">
-                        {{ appUpdate ? '替换后将自动重启应用' : '发现新版本会在底栏与托盘提示' }}
+                        {{ appUpdate ? t('替换后将自动重启应用', 'Chassis will restart after installation.') : t('发现新版本会在底栏与托盘提示', 'The status bar and tray will notify you of updates.') }}
                       </p>
 
                       <button
@@ -769,7 +787,7 @@ onMounted(async () => {
                         :disabled="!appUpdate.hotOk || !shellInfo.canSelfUpdate || !!busy"
                         @click="requestUpdateApp"
                       >
-                        {{ busy === 'app' ? '更新中…' : '更新应用' }}
+                        {{ busy === 'app' ? t('更新中…', 'Updating…') : t('更新应用', 'Update app') }}
                       </button>
                       <button
                         v-else-if="appState === 'error'"
@@ -778,7 +796,7 @@ onMounted(async () => {
                         :disabled="!!busy"
                         @click="checkApp(true)"
                       >
-                        重试
+                        {{ t('重试', 'Retry') }}
                       </button>
                     </div>
                   </div>
@@ -795,7 +813,7 @@ onMounted(async () => {
                           <UiIcon name="cpu" :size="15" variant="duotone" />
                         </span>
                         <div class="min-w-0">
-                          <div class="truncate text-body font-semibold text-fg">内核与主界面</div>
+                          <div class="truncate text-body font-semibold text-fg">{{ t('内核与主界面', 'Kernel and launcher') }}</div>
                           <div class="mt-0.5 flex items-baseline gap-1.5 text-caption text-muted tabular-nums">
                             <span>v{{ kernelVersion }}</span>
                             <template v-if="kernelUpdate">
@@ -806,23 +824,23 @@ onMounted(async () => {
                         </div>
                       </div>
 
-                      <span v-if="kernelUpdate" class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
-                      <span v-else-if="kernelState === 'checking'" class="launcher-chip shrink-0 text-caption">检查中…</span>
-                      <span v-else-if="kernelState === 'error'" class="launcher-chip shrink-0 text-caption text-danger">检查失败</span>
-                      <span v-else class="launcher-chip shrink-0 text-caption">已是最新</span>
+                      <span v-if="kernelUpdate" class="launcher-chip shrink-0 text-caption text-accentink">{{ t('有新版本', 'Update available') }}</span>
+                      <span v-else-if="kernelState === 'checking'" class="launcher-chip shrink-0 text-caption">{{ t('检查中…', 'Checking…') }}</span>
+                      <span v-else-if="kernelState === 'error'" class="launcher-chip shrink-0 text-caption text-danger">{{ t('检查失败', 'Check failed') }}</span>
+                      <span v-else class="launcher-chip shrink-0 text-caption">{{ t('已是最新', 'Up to date') }}</span>
                     </div>
 
                     <ChangelogNotes v-if="kernelUpdate?.notes" :notes="kernelUpdate.notes" />
 
                     <div class="flex items-center justify-between gap-2 pt-1">
                       <p v-if="kernelUpdate && !kernelUpdate.hotOk" class="text-caption text-danger">
-                        热更新机制过低（需 {{ kernelUpdate.minHotVersion ?? '—' }}），请先升级应用
+                        {{ t(`热更新机制过低（需 ${kernelUpdate.minHotVersion ?? '—'}），请先升级应用`, `Update Chassis first. Requires updater ${kernelUpdate.minHotVersion ?? '—'}.`) }}
                       </p>
                       <p v-else-if="kernelState === 'error' && kernelError" class="truncate text-caption text-danger">
                         {{ kernelError }}
                       </p>
                       <p v-else class="text-caption text-faint">
-                        {{ kernelUpdate ? '平滑热替换，失败自动回滚' : '独立热更新通道，无需重启应用' }}
+                        {{ kernelUpdate ? t('平滑热替换，失败自动回滚', 'Rolls back automatically if the update fails.') : t('独立热更新通道，无需重启应用', 'Updates without restarting Chassis.') }}
                       </p>
 
                       <button
@@ -833,7 +851,7 @@ onMounted(async () => {
                         :disabled="!kernelUpdate.hotOk || !!busy"
                         @click="updateKernel"
                       >
-                        {{ busy === 'kernel' ? '更新中…' : '更新内核' }}
+                        {{ busy === 'kernel' ? t('更新中…', 'Updating…') : t('更新内核', 'Update kernel') }}
                       </button>
                       <button
                         v-else-if="kernelState === 'error'"
@@ -842,7 +860,7 @@ onMounted(async () => {
                         :disabled="!!busy"
                         @click="checkKernel(true)"
                       >
-                        重试
+                        {{ t('重试', 'Retry') }}
                       </button>
                     </div>
                   </div>
@@ -854,13 +872,13 @@ onMounted(async () => {
                 <div class="flex items-center justify-between gap-3 px-1">
                   <div class="flex items-center gap-2">
                     <h2 class="text-caption font-semibold text-muted tabular-nums">
-                      插件 · 共 {{ pluginRows.length }} 个
+                      {{ t(`插件 · 共 ${pluginRows.length} 个`, `Plugins (${pluginRows.length})`) }}
                     </h2>
                     <span
                       v-if="allUpdatablePlugins.length"
                       class="launcher-chip text-caption text-accentink"
                     >
-                      {{ allUpdatablePlugins.length }} 个可更新
+                      {{ t(`${allUpdatablePlugins.length} 个可更新`, `${allUpdatablePlugins.length} available`) }}
                     </span>
                   </div>
 
@@ -870,8 +888,8 @@ onMounted(async () => {
                       <input
                         v-model="pluginQuery"
                         type="search"
-                        placeholder="筛选插件…"
-                        aria-label="筛选插件"
+                        :placeholder="t('筛选插件…', 'Filter plugins…')"
+                        :aria-label="t('筛选插件', 'Filter plugins')"
                       />
                     </label>
                     <button
@@ -881,7 +899,7 @@ onMounted(async () => {
                       :disabled="!!busy"
                       @click="checkPlugins(true)"
                     >
-                      重试检查
+                      {{ t('重试检查', 'Check again') }}
                     </button>
                   </div>
                 </div>
@@ -891,8 +909,8 @@ onMounted(async () => {
                   v-if="pluginsState === 'error' && !pluginRows.length"
                   class="flex items-center justify-between gap-3 rounded-xl border border-line bg-panelstrong px-4 py-3"
                 >
-                  <p class="text-ui text-danger">{{ pluginsError || '无法检查更新' }}</p>
-                  <button type="button" class="launcher-btn" @click="checkPlugins(true)">重试</button>
+                  <p class="text-ui text-danger">{{ pluginsError || t('无法检查更新', 'Unable to check for updates') }}</p>
+                  <button type="button" class="launcher-btn" @click="checkPlugins(true)">{{ t('重试', 'Retry') }}</button>
                 </div>
 
                 <template v-else-if="pluginRows.length">
@@ -909,8 +927,8 @@ onMounted(async () => {
                           </span>
                           <div class="min-w-0">
                             <div class="flex items-center gap-2">
-                              <span class="truncate text-body font-medium text-fg">{{ item.title }}</span>
-                              <span class="launcher-chip shrink-0 text-caption text-accentink">有新版本</span>
+                              <span class="truncate text-body font-medium text-fg">{{ pluginName(item.id, item.title) }}</span>
+                              <span class="launcher-chip shrink-0 text-caption text-accentink">{{ t('有新版本', 'Update available') }}</span>
                             </div>
                             <div class="mt-0.5 flex items-baseline gap-1.5 text-caption text-muted tabular-nums">
                               <span>v{{ item.current }}</span>
@@ -926,7 +944,7 @@ onMounted(async () => {
                             :disabled="!item.minKernelOk || !!busy"
                             @click="updateOne(item)"
                           >
-                            {{ busy === item.id ? '更新中…' : '更新' }}
+                            {{ busy === item.id ? t('更新中…', 'Updating…') : t('更新', 'Update') }}
                           </button>
                           <button
                             v-if="item.overridden"
@@ -935,13 +953,13 @@ onMounted(async () => {
                             :disabled="!!busy"
                             @click="revert(item)"
                           >
-                            {{ busy === revertKey(item.id) ? '处理中…' : '恢复出厂' }}
+                            {{ busy === revertKey(item.id) ? t('处理中…', 'Working…') : t('恢复出厂', 'Restore built-in') }}
                           </button>
                         </div>
                       </div>
                       <ChangelogNotes v-if="item.notes" :notes="item.notes" />
                       <p v-if="!item.minKernelOk" class="mt-2 text-caption text-danger">
-                        当前底座版本过低，请先升级内核或应用。
+                        {{ t('当前底座版本过低，请先升级内核或应用。', 'Update the kernel or app first.') }}
                       </p>
                     </div>
                   </div>
@@ -958,7 +976,7 @@ onMounted(async () => {
                       @click="showUpToDate = !showUpToDate"
                     >
                       <span class="text-caption font-medium text-muted tabular-nums">
-                        已是最新（{{ upToDatePlugins.length }}）
+                        {{ t('已是最新', 'Up to date') }} ({{ upToDatePlugins.length }})
                       </span>
                       <UiIcon
                         :name="showUpToDate ? 'chevron-up' : 'chevron-down'"
@@ -980,8 +998,8 @@ onMounted(async () => {
                           <span class="store-plugin-icon launcher-tile" :data-tone="iconTone(item.icon)">
                             <UiIcon :name="item.icon" :size="14" variant="duotone" />
                           </span>
-                          <span class="truncate text-ui font-medium text-fg">{{ item.title }}</span>
-                          <span v-if="item.overridden" class="launcher-chip shrink-0 text-caption">热更新</span>
+                          <span class="truncate text-ui font-medium text-fg">{{ pluginName(item.id, item.title) }}</span>
+                          <span v-if="item.overridden" class="launcher-chip shrink-0 text-caption">{{ t('热更新', 'Updated') }}</span>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           <span class="store-version-pill">v{{ item.current }}</span>
@@ -992,7 +1010,7 @@ onMounted(async () => {
                             :disabled="!!busy"
                             @click="revert(item)"
                           >
-                            {{ busy === revertKey(item.id) ? '处理中…' : '恢复' }}
+                            {{ busy === revertKey(item.id) ? t('处理中…', 'Working…') : t('恢复', 'Restore') }}
                           </button>
                         </div>
                       </div>
@@ -1003,7 +1021,7 @@ onMounted(async () => {
                     v-else-if="pluginQuery.trim() && !updatablePlugins.length"
                     class="rounded-xl border border-line bg-panelstrong px-4 py-6 text-center text-caption text-muted"
                   >
-                    没有匹配「{{ pluginQuery.trim() }}」的出厂插件
+                    {{ t(`没有匹配「${pluginQuery.trim()}」的出厂插件`, `No built-in plugins match “${pluginQuery.trim()}”`) }}
                   </div>
                 </template>
 
@@ -1011,8 +1029,8 @@ onMounted(async () => {
                   v-else
                   class="flex items-center justify-between gap-3 rounded-xl border border-line bg-panelstrong px-4 py-3"
                 >
-                  <p class="text-ui text-muted">没有可展示的出厂插件。</p>
-                  <button type="button" class="launcher-btn" @click="checkAll">重新检查</button>
+                  <p class="text-ui text-muted">{{ t('没有可展示的出厂插件。', 'No built-in plugins to show.') }}</p>
+                  <button type="button" class="launcher-btn" @click="checkAll">{{ t('重新检查', 'Check again') }}</button>
                 </div>
               </section>
             </template>
@@ -1024,20 +1042,21 @@ onMounted(async () => {
     <!-- 应用整包更新二次确认对话框 -->
     <UiDialog
       v-if="confirmAppUpdateOpen && appUpdate"
-      title="确认更新应用"
+      :title="t('确认更新应用', 'Update Chassis?')"
       :subtitle="`v${appUpdate.current} → v${appUpdate.latest}`"
       size="sm"
       @close="confirmAppUpdateOpen = false"
     >
       <p class="text-ui text-fg">
-        更新将下载新版应用安装包，并在替换完成后<strong>自动重启整个 Chassis</strong>（包含当前打开的插件页）。
+        <template v-if="language === 'en-US'">After downloading and installing the update, <strong>Chassis will restart</strong>, including all open plugin windows.</template>
+        <template v-else>更新将下载新版应用安装包，并在替换完成后<strong>自动重启整个 Chassis</strong>（包含当前打开的插件页）。</template>
       </p>
       <p class="mt-2 text-caption text-muted">
-        若新版本启动异常，启动守卫会自动回滚到当前版本。
+        {{ t('若新版本启动异常，启动守卫会自动回滚到当前版本。', 'If startup fails, Chassis will restore the current version.') }}
       </p>
       <template #footer>
-        <button type="button" class="launcher-btn" @click="confirmAppUpdateOpen = false">取消</button>
-        <button type="button" class="launcher-btn primary" @click="performUpdateApp">下载并重启</button>
+        <button type="button" class="launcher-btn" @click="confirmAppUpdateOpen = false">{{ t('取消', 'Cancel') }}</button>
+        <button type="button" class="launcher-btn primary" @click="performUpdateApp">{{ t('下载并重启', 'Download and restart') }}</button>
       </template>
     </UiDialog>
   </AppShell>

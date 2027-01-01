@@ -19,8 +19,10 @@ use crate::{
     Credentials, Translation,
 };
 
-/// 单次请求超时
-const TIMEOUT: Duration = Duration::from_secs(4);
+// ureq 2 的连接超时独立于总请求超时，默认 30 秒，超过了宿主的 9 秒预算。
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
+pub const TIMEOUT_MESSAGE: &str = "翻译服务响应超时，请检查网络后重试";
 const YOUDAO_URL: &str = "https://openapi.youdao.com/api";
 const BAIDU_URL: &str = "https://fanyi-api.baidu.com/api/trans/vip/translate";
 /// 大模型文本翻译（百度文档 §21）：模型由 `model_type` 选，`llm` 即大模型
@@ -121,16 +123,37 @@ fn baidu_llm(
 }
 
 fn post_form(url: &str, form: &[(&str, &str)]) -> Result<String, String> {
-    let request = ureq::post(url).timeout(TIMEOUT).set("User-Agent", "Chassis-translate/0.1");
+    let request = ureq::AgentBuilder::new()
+        .timeout_connect(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .timeout_read(REQUEST_TIMEOUT)
+        .timeout_write(REQUEST_TIMEOUT)
+        .redirects(0)
+        .build()
+        .post(url)
+        .set("User-Agent", "Chassis-translate/0.1");
     match request.send_form(form) {
-        Ok(response) => response.into_string().map_err(|err| format!("读取响应失败：{err}")),
+        Ok(response) => response.into_string().map_err(|err| network_error(&err)),
         // 非 2xx 时厂商也常在响应体里给错误码：先取正文，交给解析层报可操作的提示
         Err(ureq::Error::Status(code, response)) => match response.into_string() {
             Ok(body) if !body.trim().is_empty() => Ok(body),
             _ => Err(format!("HTTP {code}")),
         },
-        Err(err) => Err(format!("请求失败：{err}")),
+        Err(err) => Err(network_error(&err)),
     }
+}
+
+fn network_error(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut cause = Some(error);
+    while let Some(err) = cause {
+        if let Some(io) = err.downcast_ref::<std::io::Error>() {
+            if matches!(io.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) {
+                return TIMEOUT_MESSAGE.to_string();
+            }
+        }
+        cause = err.source();
+    }
+    format!("翻译请求失败：{error}")
 }
 
 /// 业务侧只要求「唯一且够随机」（不是密码学用途）：微秒时间 + 进程内自增

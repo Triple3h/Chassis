@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../lib/locale'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { api, type SystemStats } from '../lib/api'
 
@@ -137,7 +138,7 @@ const level = computed<StatsLevel>(() => {
 })
 
 /** 状态条本身只有两个数字，完整口径挂在 `aria-label` 上（原生 title 已让位给自绘面板） */
-const chipLabel = computed(() => `启动台占用：CPU ${cpuText.value}，内存 ${memText.value}`)
+const chipLabel = computed(() => t(`启动台占用：CPU ${cpuText.value}，内存 ${memText.value}`, `Launcher usage: CPU ${cpuText.value}, memory ${memText.value}`))
 
 /** 采样时刻（面板里给出"这几行数字有多新"） */
 const sampledAtText = computed(() => {
@@ -191,66 +192,66 @@ function formatBytes(bytes: number): string {
       <div v-if="open" class="stats-anchor" :class="{ up: placement === 'up' }" role="tooltip" @mousedown.stop>
         <div class="stats-panel">
           <div class="stats-head">
-            <span class="stats-title">启动台占用</span>
-            <span class="stats-time">采样 {{ sampledAtText }}</span>
+            <span class="stats-title">{{ t('启动台占用', 'Launcher usage') }}</span>
+            <span class="stats-time">{{ t('采样', 'Sampled') }} {{ sampledAtText }}</span>
           </div>
 
-          <div class="stats-caption">进程分解</div>
+          <div class="stats-caption">{{ t('进程分解', 'By process') }}</div>
           <table class="stats-table">
             <thead>
               <tr>
-                <th>进程</th>
+                <th>{{ t('进程', 'Process') }}</th>
                 <th class="col-num">CPU</th>
-                <th class="col-num">内存</th>
+                <th class="col-num">{{ t('内存', 'Memory') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>壳 launcher-shell</td>
+                <td>{{ t('壳 launcher-shell', 'Shell') }}</td>
                 <td class="col-num col-muted">—</td>
                 <td class="col-num">{{ formatBytes(stats.app.rssShell) }}</td>
               </tr>
               <tr>
-                <td>内核 launcher-kernel（含插件进程）</td>
+                <td>{{ t('内核 launcher-kernel（含插件进程）', 'Kernel and plugins') }}</td>
                 <td class="col-num col-muted">—</td>
                 <td class="col-num">{{ formatBytes(stats.app.rssKernel) }}</td>
               </tr>
               <tr class="stats-total">
-                <td>合计</td>
+                <td>{{ t('合计', 'Total') }}</td>
                 <td class="col-num">{{ cpuText }}</td>
                 <td class="col-num">{{ memText }}</td>
               </tr>
             </tbody>
           </table>
 
-          <div class="stats-caption">整机对照</div>
+          <div class="stats-caption">{{ t('整机对照', 'System usage') }}</div>
           <table class="stats-table">
             <thead>
               <tr>
-                <th>指标</th>
-                <th class="col-num">数值</th>
+                <th>{{ t('指标', 'Metric') }}</th>
+                <th class="col-num">{{ t('数值', 'Value') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>CPU 使用率</td>
+                <td>{{ t('CPU 使用率', 'CPU usage') }}</td>
                 <td class="col-num">{{ machineCpuText }}</td>
               </tr>
               <tr>
-                <td>内存（系统「已用」口径）</td>
+                <td>{{ t('内存（系统「已用」口径）', 'Memory in use') }}</td>
                 <td class="col-num">{{ machineMemText }}</td>
               </tr>
               <tr>
-                <td>平均负载 1 / 5 / 15 分钟</td>
+                <td>{{ t('平均负载 1 / 5 / 15 分钟', 'Load average (1, 5, 15 min)') }}</td>
                 <td class="col-num">{{ loadText }}</td>
               </tr>
             </tbody>
           </table>
 
           <ul class="stats-notes">
-            <li>分进程 CPU 未单独采样，合计 = 壳 + 内核两进程之和</li>
-            <li>CPU% = 累计 CPU 时间差分 ÷ 墙钟 ÷ {{ stats.app.cores }} 核（占整机，单核满载 {{ singleCoreText }}）</li>
-            <li>不含系统托管的 WebKit 渲染进程（界面绘制走系统共享进程）</li>
+            <li>{{ t('分进程 CPU 未单独采样，合计 = 壳 + 内核两进程之和', 'CPU is measured for shell and kernel together.') }}</li>
+            <li>{{ t(`CPU% = 累计 CPU 时间差分 ÷ 墙钟 ÷ ${stats.app.cores} 核（占整机，单核满载 ${singleCoreText}）`, `CPU usage is averaged across ${stats.app.cores} cores. One fully used core equals ${singleCoreText}.`) }}</li>
+            <li>{{ t('不含系统托管的 WebKit 渲染进程（界面绘制走系统共享进程）', 'Excludes shared WebKit rendering processes.') }}</li>
           </ul>
         </div>
       </div>

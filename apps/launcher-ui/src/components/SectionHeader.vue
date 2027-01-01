@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import IconGlyph from './IconGlyph.vue'
+import { t } from '../lib/locale'
+
+const labels = new Map([
+  ['用插件处理', 'Use with'],
+  ['常用', 'Pinned'],
+  ['最佳匹配', 'Best matches'],
+  ['最近使用', 'Recent'],
+  ['已安装插件', 'Installed plugins'],
+])
 
 /** 分区头（DESIGN §7.5）：标题 + 计数 + 一个 12px 箭头；整行可点。 */
 const props = defineProps<{ label: string; total: number; expanded: boolean; collapsible: boolean; height: number }>()
@@ -20,7 +29,7 @@ function toggle(): void {
     :disabled="!collapsible"
     @click="toggle"
   >
-    <span class="section-title">{{ label }}</span>
+    <span class="section-title">{{ t(label, labels.get(label) ?? label) }}</span>
     <span v-if="collapsible" class="section-count">{{ total }}</span>
     <IconGlyph
       v-if="collapsible"
