@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.33] - 2027-01-02
+
 ### Fixed
 
 - Windows 官网下载和 GitHub 应用发布说明优先推荐安装版 EXE，绿色 ZIP 仍可用于便携安装和自动更新。
