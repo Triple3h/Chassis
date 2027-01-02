@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -107,6 +108,29 @@ async function quit(base, data) {
   await sleep(1200)
 }
 
+// 只占用测试副本。stdin 关闭（包括测试进程意外退出）时 PowerShell 自动释放句柄。
+async function withInstallLock(current, lockIcon, check) {
+  const hold = lockIcon
+    ? "$file = [IO.File]::OpenRead((Join-Path $PWD 'icon.ico'))"
+    : ''
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "$ErrorActionPreference = 'Stop'; " + hold + "; [Console]::WriteLine('locked'); [void][Console]::ReadLine()",
+  ], { cwd: current, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
+  const done = once(child, 'exit')
+  try {
+    const [signal] = await Promise.race([
+      once(child.stdout, 'data', { signal: AbortSignal.timeout(8000) }),
+      done.then(([code]) => { throw new Error('目录占用进程提前退出：' + code) }),
+    ])
+    assert.equal(signal.toString().trim(), 'locked')
+    await check()
+    assert.equal(child.exitCode, null, '测试期间目录占用必须持续存在')
+  } finally {
+    child.stdin.end()
+    await done
+  }
+}
+
 // 入口不接受用户安装路径。所有可替换目录均在本次创建的空目录下。
 export async function runUpdateTest({ shell, kernel, ui, prepareOnly }) {
   fs.mkdirSync(lab, { recursive: true })
@@ -120,7 +144,8 @@ export async function runUpdateTest({ shell, kernel, ui, prepareOnly }) {
   const exe = path.join(current, 'Chassis.exe')
   const pending = path.join(data, 'hot/shell/pending.json')
   const swapLog = path.join(data, 'hot/shell/swap.log')
-  const mark = dir => path.join(dir, 'build-marker.txt')
+  const mark = dir => path.join(dir, 'resources/build-marker.txt')
+  const icon = dir => path.join(dir, 'icon.ico')
   const res = path.join(current, 'resources')
   fs.mkdirSync(path.join(res, 'kernel'), { recursive: true })
   fs.copyFileSync(shell, exe)
@@ -128,8 +153,11 @@ export async function runUpdateTest({ shell, kernel, ui, prepareOnly }) {
   fs.cpSync(ui, path.join(res, 'ui'), { recursive: true })
   fs.cpSync(path.join(root, 'plugins/internal-settings/dist'), path.join(res, 'builtin-plugins/internal-settings'), { recursive: true })
   fs.writeFileSync(mark(current), 'original')
+  fs.writeFileSync(icon(current), 'original')
   fs.cpSync(current, candidate, { recursive: true })
   fs.writeFileSync(mark(candidate), 'candidate')
+  fs.writeFileSync(icon(candidate), 'candidate')
+  for (const name of ['Uninstall.exe', 'user-note.txt']) fs.writeFileSync(path.join(current, name), 'keep')
   for (const dir of [current, candidate]) {
     for (const name of ['Chassis.exe', 'resources/kernel/launcher-kernel.exe', 'resources/ui/index.html', 'resources/builtin-plugins/internal-settings/package.json']) {
       assert(fs.statSync(path.join(dir, name)).size > 0, name + ' 缺失或为空')
@@ -145,35 +173,108 @@ export async function runUpdateTest({ shell, kernel, ui, prepareOnly }) {
 
   const instance = await startInstance(exe, data)
   let active = instance.base
-  try {
-    const call = await management(active, current)
-    const offset = read(shellLog(data)).length
-    const result = await call('applyShellUpdate', { appPath: candidate })
-    assert.equal(result.ok, true)
-    active = null
-    active = await ready(data, offset)
-    await management(active, current)
-    await until('等待整包替换完成', () => read(swapLog).includes('新实例已就绪'))
-    assert.equal(read(mark(current)), 'candidate')
-    assert.equal(read(mark(backup)), 'original')
-    assert(!fs.existsSync(pending), '内核就绪后应清理更新台账')
-    console.log('✓ 真实更新助手已备份、换包并重启，内核就绪')
+  function verifyComponents(dir, expected) {
+    assert.equal(read(mark(dir)), expected, '资源版本不符：' + dir)
+    assert.equal(read(icon(dir)), expected, '图标版本不符：' + dir)
+    assert(fs.statSync(path.join(dir, 'Chassis.exe')).size > 0)
+  }
 
+  async function restart(action, expected, logMessage) {
+    const before = read(shellLog(data)).length
+    const logOffset = read(swapLog).length
+    await action()
+    active = null
+    active = await ready(data, before)
+    const call = await management(active, current)
+    const info = await call('shellInfo')
+    assert.equal(info.version, probe.version)
+    if (expected === 'candidate') {
+      assert.equal(info.updateFailure, null)
+      const receipt = JSON.parse(read(path.join(data, 'hot/shell/ready.json')))
+      assert.equal(receipt.version, probe.version)
+      assert.equal(path.relative(receipt.target, current), '')
+      assert(receipt.pid > 0 && receipt.requestedAt > 0)
+    } else {
+      assert.match(info.updateFailure, /已撤销|已换回/)
+    }
+    const lines = () => read(swapLog).slice(logOffset)
+    await until('等待更新助手确认：' + logMessage, () => lines().includes(logMessage))
+    assert(!fs.existsSync(pending), '重启后仍有未确认的更新')
+    verifyComponents(current, expected)
+    for (const name of ['Uninstall.exe', 'user-note.txt']) assert.equal(read(path.join(current, name)), 'keep', name)
+    return lines()
+  }
+
+  async function replace(staged, expectFailure = false) {
+    const call = await management(active, current)
+    const messages = await restart(async () => {
+      const result = await call('applyShellUpdate', { appPath: staged, version: probe.version })
+      assert(result.ok && result.restarting)
+    }, expectFailure ? 'original' : 'candidate', expectFailure ? '已恢复 v' : '新实例已就绪')
+    if (!expectFailure) verifyComponents(backup, 'original')
+    return messages
+  }
+
+  async function rollback() {
     await quit(active, data)
     active = null
-    const before = read(shellLog(data)).length
-    const firstSwap = read(swapLog).length
     fs.writeFileSync(pending, JSON.stringify({
       fromVersion: probe.version, toVersion: probe.version, attempts: 1, requestedAt: Date.now(),
       target: current, backup,
     }), { flag: 'wx' })
-    launch(exe, instance.env)
-    active = await ready(data, before)
-    await management(active, current)
-    await until('等待回滚完成', () => read(swapLog).slice(firstSwap).includes('新实例已就绪'))
-    assert.equal(read(mark(current)), 'original')
-    assert(!fs.existsSync(backup) && !fs.existsSync(pending), '旧版恢复后应清理备份和台账')
-    console.log('✓ 启动保护已恢复原目录，旧版内核就绪')
+    await restart(() => launch(exe, instance.env), 'original', '新实例已就绪')
+  }
+
+  try {
+    const call = await management(active, current)
+    const wrong = probe.version === '9.9.9' ? '9.9.10' : '9.9.9'
+    await assert.rejects(call('applyShellUpdate', { appPath: candidate, version: wrong }), /版本|version/i)
+    assert(!fs.existsSync(pending) && !fs.existsSync(backup))
+    assert.equal((await call('shellInfo')).version, probe.version)
+    console.log('✓ 候选版本与预期不一致时拒绝更新，当前实例未退出')
+
+    const incomplete = path.join(session, 'candidate-incomplete')
+    fs.cpSync(candidate, incomplete, { recursive: true })
+    fs.renameSync(path.join(incomplete, 'resources/builtin-plugins'), path.join(incomplete, 'omitted'))
+    fs.mkdirSync(path.join(incomplete, 'resources/builtin-plugins'))
+    await assert.rejects(call('applyShellUpdate', { appPath: incomplete, version: probe.version }), /插件目录为空/)
+    assert(!fs.existsSync(pending))
+    console.log('✓ 拒绝仅内核就绪但插件目录为空的候选包')
+
+    const locked = path.join(session, 'candidate-locked')
+    const blocked = path.join(session, 'candidate-blocked')
+    fs.cpSync(candidate, locked, { recursive: true })
+    fs.cpSync(candidate, blocked, { recursive: true })
+    await replace(candidate)
+    await rollback()
+    console.log('✓ 整包替换、启动保护回滚、重启版本与用户文件均已核对')
+
+    await withInstallLock(current, false, async () => {
+      assert.match(await replace(locked), /组件替换/)
+      await rollback()
+    })
+    console.log('✓ 安装目录持续被占用，组件替换和启动保护回滚成功')
+
+    await withInstallLock(current, true, async () => {
+      assert.match(await replace(blocked, true), /组件替换/)
+    })
+    console.log('✓ 图标被锁导致中途失败，已撤销资源替换并重新启动旧版')
+
+    const broken = path.join(session, 'candidate-broken')
+    fs.mkdirSync(broken)
+    fs.cpSync(path.join(candidate, 'resources'), path.join(broken, 'resources'), { recursive: true })
+    fs.copyFileSync(icon(candidate), icon(broken))
+    execFileSync('rustc.exe', [
+      path.join(root, 'scripts/fixtures/windowsUpdateCandidate.rs'),
+      '--crate-name', 'update_fixture', '-o', path.join(broken, 'Chassis.exe'),
+    ], { cwd: session, env: { ...process.env, TEST_PACKAGE_VERSION: probe.version }, windowsHide: true })
+    const wrongVersion = path.join(broken, 'resources/wrong-version')
+    fs.writeFileSync(wrongVersion, 'invalid')
+    assert.match(await replace(broken, true), /安装版本校验失败/)
+    console.log('✓ 落位后版本不一致，已恢复原程序及资源')
+    fs.unlinkSync(wrongVersion)
+    assert.match(await replace(broken, true), /提前退出/)
+    console.log('✓ 候选通过自检但启动即退出，已恢复原版本，未误判其他同名进程')
   } finally {
     if (active) await quit(active, data)
     console.log('更新日志', swapLog)

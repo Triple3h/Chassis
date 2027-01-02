@@ -75,6 +75,7 @@ interface KernelUpdateItem {
 
 interface ShellInfo {
   available: boolean
+  updateFailure?: string | null
   version?: string
   hotVersion?: string
   platform?: string | null
@@ -86,6 +87,7 @@ interface ShellInfo {
 interface AppUpdateItem {
   current: string
   latest: string
+  asset: { sha256: string }
   notes?: string | null
   shellHotVersion?: string | null
   minShellHotVersion?: string | null
@@ -115,6 +117,7 @@ const kernelVersion = ref('')
 const hotVersion = ref('')
 const kernelUpdate = ref<KernelUpdateItem | null>(null)
 const shellInfo = ref<ShellInfo | null>(null)
+const lastUpdateFailure = ref('')
 const appUpdate = ref<AppUpdateItem | null>(null)
 
 const autoUpdateCheck = ref(true)
@@ -262,6 +265,7 @@ async function syncKernelSummary(): Promise<void> {
       ? {
           current: appUpdate.value.current,
           latest: appUpdate.value.latest,
+          sha256: appUpdate.value.asset.sha256,
           notes: appUpdate.value.notes ?? null,
           hotOk: appUpdate.value.hotOk,
         }
@@ -388,6 +392,7 @@ async function checkApp(syncAfter = false): Promise<void> {
   appError.value = ''
   try {
     const info = (await settings.pluginAction('shellInfo', {})) as ShellInfo | null
+    lastUpdateFailure.value = info?.updateFailure ?? ''
     shellInfo.value = info?.available ? info : null
     if (!shellInfo.value?.canSelfUpdate || !shellInfo.value.version) {
       appUpdate.value = null
@@ -402,7 +407,7 @@ async function checkApp(syncAfter = false): Promise<void> {
         current: shellInfo.value.version,
         shellHotVersion: shellInfo.value.hotVersion ?? '',
       },
-      timeoutMs: 20000,
+      timeoutMs: 30000,
     })) as { ok?: boolean; error?: string; update?: AppUpdateItem | null }
     if (!result?.ok) {
       appUpdate.value = null
@@ -464,19 +469,25 @@ async function performUpdateApp(): Promise<void> {
       args: {
         mode: 'download-app',
         current: item.current,
+        expectedVersion: item.latest,
+        expectedSha256: item.asset.sha256,
         shellHotVersion: shellInfo.value.hotVersion ?? '',
       },
       timeoutMs: 180000,
-    })) as { ok?: boolean; error?: string; appPath?: string; version?: string }
+    })) as { ok?: boolean; error?: string; appPath?: string; version?: string; sha256?: string }
     if (!downloaded?.ok || !downloaded.appPath) {
       actionError.value = downloaded?.error ?? t('应用更新包下载失败', 'App download failed')
       notice.value = ''
       return
     }
-    const version = downloaded.version ?? item.latest
+    if (downloaded.version !== item.latest || !downloaded.sha256 ||
+      downloaded.sha256.toLowerCase() !== item.asset.sha256.toLowerCase()) {
+      throw new Error(t('更新包与确认时的版本或摘要不一致，请重新检查更新。', 'The version or checksum changed. Check for updates again.'))
+    }
+    const version = downloaded.version
     notice.value = t(`正在应用 v${version}，应用将在几秒后自动重启…`, `Installing v${version}. Chassis will restart shortly…`)
-    await settings.pluginAction('applyShellUpdate', { appPath: downloaded.appPath, version })
-    notice.value = t(`应用已更新到 v${version}，正在重启…`, `Updated to v${version}. Restarting Chassis…`)
+    await settings.pluginAction('applyShellUpdate', { appPath: downloaded.appPath, version }, { timeoutMs: 35000 })
+    notice.value = t(`正在重启，启动后将验证 v${version}…`, `Restarting to verify v${version}…`)
   } catch (err) {
     actionError.value = messageOf(err)
     notice.value = ''
@@ -696,6 +707,10 @@ onMounted(async () => {
             </section>
 
             <!-- 顶部实时状态 / 错误提示条 -->
+            <div v-if="lastUpdateFailure" role="alert" class="rounded-lg bg-panelstrong px-4 py-2.5 text-ui text-danger">
+              <strong>{{ t('上次应用更新未完成', 'The previous app update did not complete') }}</strong>
+              <p class="mt-1 break-words">{{ lastUpdateFailure }}</p>
+            </div>
             <div
               v-if="actionError || notice"
               class="flex items-center justify-between gap-3 rounded-lg border border-line bg-panelstrong px-4 py-2.5 text-ui"
@@ -703,7 +718,7 @@ onMounted(async () => {
             >
               <div class="flex min-w-0 items-center gap-2">
                 <UiIcon :name="actionError ? 'alert' : 'info'" :size="15" class="shrink-0" />
-                <span class="truncate">{{ actionError || notice }}</span>
+                <span class="break-words">{{ actionError || notice }}</span>
               </div>
               <button
                 type="button"

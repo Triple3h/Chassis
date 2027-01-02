@@ -429,7 +429,7 @@ export interface SettingsApi {
   setAutostart(enabled: boolean): Promise<void>
   setHistoryLimit(limit: number): Promise<void>
   plugins(): Promise<unknown[]>
-  pluginAction(action: string, payload?: Record<string, unknown>): Promise<unknown>
+  pluginAction(action: string, payload?: Record<string, unknown>, options?: CallOptions): Promise<unknown>
   exportLogs(scope?: LogExportScope, options?: CallOptions): Promise<LogExportResult>
   audit(limit?: number): Promise<unknown[]>
   clearAudit(): Promise<void>

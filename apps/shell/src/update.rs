@@ -329,8 +329,7 @@ fn backup_path(target: &Path) -> PathBuf {
 ///  - `replace`：备份旧包 → 落新包 → 换失败立刻换回 → open；
 ///  - `restore`：删当前包 → 备份换回 → open（boot_guard 判定坏包时用）。
 ///
-/// 两条路都会在 `open` 之后等 8 秒查一次进程；没起来就（replace 模式下）回滚再 open ——
-/// 这是 boot_guard 之外的第一道自愈（新包连启动都做不到时，用户只会看到「闪一下」）。
+/// macOS 检查启动进程，Windows 校验本次启动的内核就绪回执。
 fn write_helper(data_root: &Path) -> Result<PathBuf, String> {
     write_helper_with(install_kind(), data_root)
 }
@@ -425,134 +424,51 @@ fi
 exit 1
 "#;
 
-/// Windows 版 helper（PowerShell 5.1：系统自带，仍是「脱离壳进程树等它退出再动手」同一套）。
-///
-/// 与 sh 版的差异都是平台决定的：
-///  - **整目录换位**：绿色版安装 = 一个目录（`Chassis.exe` + `resources/`），替换 = 目录换位
-///    （候选在同卷是 rename；在别的卷是复制 + 删除 —— 数据目录在 C:、安装目录在 D: 就是这么走的）；
-///  - 等进程退出用 `Get-Process -Id`（Windows 上运行中的 exe 与它所在目录都被锁，等是硬前提）；
-///  - 换位**必须重试**：Windows 上「壳进程没了」≠「目录能动了」—— 壳留下的残骸
-///    （继承了我们工作目录的 WebView2 子进程、杀毒扫描）还会压住目录几百毫秒到几秒，
-///    而 sh 那边 `mv` 根本不管有没有进程开着文件。见 `Move-WithRetry`；
-///  - 起新实例用 `Start-Process`（等价 macOS 的 `open`）。
-///
-/// 坑：参数名**不能叫 `pid`** —— PowerShell 的 `$PID` 是只读自动变量，声明同名参数会直接报错。
-const HELPER_PS1: &str = r#"# 壳自更新 helper（由启动台生成，不要手改）：等旧进程退出 → 替换安装目录 → 重新启动。
-# 用法: swap.ps1 <replace|restore> <pid> <target> <staged> <backup> <log>
-param([string]$mode, [int]$targetPid, [string]$target, [string]$staged, [string]$backup, [string]$log)
-$ErrorActionPreference = 'Stop'
+const HELPER_PS1: &str = include_str!("swap.ps1");
 
-function Write-Log([string]$message) {
-  $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-  # `-Encoding UTF8`：PS 5.1 的 Add-Content 默认按 ANSI 写，中文日志会变成乱码（排障时读不出来）
-  Add-Content -Path $log -Value "$stamp [shell-swap] $message" -Encoding UTF8 -ErrorAction SilentlyContinue
-}
-
-# 目录换位 / 落位，**轮询重试到 deadline**：Windows 上「壳进程没了」≠「目录能动了」——
-# 刚退出的壳留下的残骸还会继续压着安装目录（典型是继承了我们工作目录的 WebView2 子进程，
-# 以及杀毒软件扫描刚落地的文件），这一压往往就是几百毫秒到几秒。只试一次就判死 = 更新永远装不上。
-function Move-WithRetry([string]$from, [string]$to, [int]$seconds) {
-  $deadline = (Get-Date).AddSeconds($seconds)
-  $tries = 0
-  while ($true) {
-    try {
-      Move-Item -Path $from -Destination $to -ErrorAction Stop
-      if ($tries -gt 0) { Write-Log "移动成功（重试 $tries 次）：$from → $to" }
-      return $true
-    } catch {
-      $tries++
-      if ($tries -eq 1) { Write-Log "目录暂不可移动（$($_.Exception.Message)），重试至多 $seconds 秒：$from" }
-      if ((Get-Date) -gt $deadline) {
-        Write-Log "移动失败（已重试 $tries 次 / $seconds 秒）：$from → $to：$($_.Exception.Message)"
-        return $false
-      }
-      Start-Sleep -Milliseconds 500
-      # 候选与安装位置不在同一个卷时，Move-Item 是「复制 + 删源」：失败会留下半个目标目录。
-      # 重试前必须清掉它 —— 否则下一次 Move-Item 会把候选塞进它里面（“成功”了却是个半个安装）。
-      if (Test-Path $to) { Remove-Item -Recurse -Force $to -ErrorAction SilentlyContinue }
+fn check_windows_resources(dir: &Path) -> Result<(), String> {
+    let require = |file: &Path| {
+        if file.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+            Ok(())
+        } else {
+            Err(format!("候选包缺少有效文件 {}，请重新下载", file.display()))
+        }
+    };
+    let resources = dir.join("resources");
+    require(&resources.join("kernel/launcher-kernel.exe"))?;
+    require(&resources.join("ui/index.html"))?;
+    let plugins = resources.join("builtin-plugins");
+    let entries = std::fs::read_dir(&plugins).map_err(|err| format!("插件目录不可用：{err}"))?;
+    let mut count = 0;
+    for entry in entries {
+        let plugin = entry.map_err(|err| err.to_string())?.path();
+        if !plugin.is_dir() {
+            continue;
+        }
+        let manifest = std::fs::read(plugin.join("package.json")).map_err(|err| err.to_string())?;
+        let spec: Value = serde_json::from_slice(&manifest).map_err(|err| err.to_string())?;
+        let commands = spec["commands"].as_array().filter(|list| !list.is_empty()).ok_or("插件命令清单为空")?;
+        for command in commands {
+            let name = command["name"].as_str().ok_or("插件命令缺少名称")?;
+            let file = if command["mode"] == "view" { "index.html".into() } else { format!("{name}.exe") };
+            require(&plugin.join(file))?;
+        }
+        count += 1;
     }
-  }
-}
-
-# 回滚：把当前目录整体挪开（rename 可重试；直接递归删会被残留进程挡下）→ 备份换回原位。
-# 回滚这一整套两处共用：`restore` 模式（boot_guard 判坏包）与 ④（新实例起不来）。
-function Restore-Backup([string]$target, [string]$backup) {
-  $broken = "${target}.chassis-broken"
-  if (Test-Path $broken) { Remove-Item -Recurse -Force $broken -ErrorAction SilentlyContinue }
-  if (Test-Path $target) {
-    if (-not (Move-WithRetry $target $broken 30)) {
-      Write-Log "回滚失败：挪不开当前目录（$target）"
-      return $false
+    if count == 0 {
+        return Err("候选包插件目录为空，请重新下载".into());
     }
-  }
-  if (-not (Move-WithRetry $backup $target 30)) {
-    Write-Log "回滚失败：备份换不回来（$backup）"
-    return $false
-  }
-  if (Test-Path $broken) { Remove-Item -Recurse -Force $broken -ErrorAction SilentlyContinue }
-  return $true
+    Ok(())
 }
 
-# ① 等旧进程完全退出：运行中的 exe 与它所在目录都动不了
-$waited = 0
-while ($waited -lt 300) {
-  if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { break }
-  Start-Sleep -Milliseconds 200
-  $waited++
-}
-if ($waited -ge 300) {
-  Write-Log "等待旧进程退出超时（pid=$targetPid），放弃（本次不做任何替换）"
-  exit 1
-}
-Start-Sleep -Milliseconds 300
-
-$exe = Join-Path $target 'Chassis.exe'
-
-# ② 替换（失败一律回到「原目录还在原位」的状态，绝不留半个安装）
-if ($mode -eq 'replace') {
-  Write-Log "开始替换：$target（候选 $staged）"
-  if (Test-Path $backup) { Remove-Item -Recurse -Force $backup }
-  # ① 旧目录换位（同卷 rename）。挪不动 = 它还被占用：原样放着，什么都不用回滚
-  if (-not (Move-WithRetry $target $backup 30)) {
-    Write-Log "备份失败（旧目录仍被占用），放弃替换，启动当前版本"
-    if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $target }
-    exit 1
-  }
-  # ② 候选落位（候选在别的卷时是复制 + 删除，非原子）。失败可能留半个新目录：回滚会把它挪开
-  if (-not (Move-WithRetry $staged $target 30)) {
-    Write-Log "候选包落位失败，立即回滚"
-    if (-not (Restore-Backup $target $backup)) { exit 1 }
-    if (Test-Path $exe) { Start-Process -FilePath $exe -WorkingDirectory $target }
-    exit 1
-  }
-} else {
-  Write-Log "回滚：备份换回 $target"
-  if (-not (Restore-Backup $target $backup)) { exit 1 }
+pub fn last_failure(data_root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(shell_hot_dir(data_root).join("failure.txt")).ok()?;
+    Some(text.trim().chars().take(500).collect())
 }
 
-# ③ 起新实例（绿色版：直接跑目录里的 Chassis.exe）
-if (-not (Test-Path $exe)) {
-  Write-Log "目标目录里没有 Chassis.exe：$target"
-  exit 1
+fn ledger_matches(pending: &PendingUpdate, install: &Path) -> bool {
+    Path::new(&pending.target) == install && Path::new(&pending.backup) == backup_path(install)
 }
-Start-Process -FilePath $exe -WorkingDirectory $target
-Start-Sleep -Seconds 8
-if (Get-Process -Name 'Chassis' -ErrorAction SilentlyContinue) {
-  Write-Log "新实例已就绪：$target"
-  exit 0
-}
-
-# ④ 连启动都做不到：replace 模式下自动回滚（boot_guard 之外的兜底）
-Write-Log "新实例未在 8 秒内起来"
-if ($mode -eq 'replace' -and (Test-Path $backup)) {
-  Write-Log "自动回滚到备份"
-  if (Restore-Backup $target $backup) {
-    $restored = Join-Path $target 'Chassis.exe'
-    if (Test-Path $restored) { Start-Process -FilePath $restored -WorkingDirectory $target }
-  }
-}
-exit 1
-"#;
 
 /// 脱离壳进程树启动 helper（不等待、不接管输出；壳退出不会杀它）。
 fn spawn_helper(data_root: &Path, args: &[String]) -> Result<(), String> {
@@ -593,9 +509,32 @@ fn spawn_helper_with(kind: InstallKind, data_root: &Path, args: &[String]) -> Re
 /// 应用候选包：校验已在 `verify_staged` 完成，这里写台账 → 生成 helper → 交出去 → 延时退出。
 ///
 /// 返回后调用方要把 `{ ok, restarting: true }` 回给内核（壳会在 `EXIT_DELAY_MS` 后退出）。
-pub fn apply(app: &tauri::AppHandle, data_root: &Path, candidate: &Path) -> Result<Value, String> {
+pub fn apply(
+    app: &tauri::AppHandle,
+    data_root: &Path,
+    candidate: &Path,
+    expected: Option<&str>,
+) -> Result<Value, String> {
+    static APPLY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = APPLY.try_lock().map_err(|_| "已有更新正在准备")?;
+    if pending_file(data_root).exists() {
+        return Err("已有应用更新待确认，请先重启应用".into());
+    }
     let staged = verify_staged(candidate)?;
     let target = install_target().ok_or_else(|| "开发态（未打包）不支持应用自更新".to_string())?;
+    if let Some(wanted) = expected {
+        if wanted != staged.version {
+            return Err(format!("候选版本 {} 与预期版本 {wanted} 不符，请重新检查更新", staged.version));
+        }
+    }
+    if cfg!(windows) {
+        check_windows_resources(candidate)?;
+        let source = candidate.canonicalize().map_err(|err| err.to_string())?;
+        let dest = target.canonicalize().map_err(|err| err.to_string())?;
+        if source.starts_with(&dest) || dest.starts_with(&source) {
+            return Err("候选包与安装目录不能重叠".into());
+        }
+    }
     if target == staged.path {
         return Err("候选包与当前安装位置相同".to_string());
     }
@@ -613,8 +552,8 @@ pub fn apply(app: &tauri::AppHandle, data_root: &Path, candidate: &Path) -> Resu
         attempts: 0,
         requested_at: now_ms(),
     };
-    write_pending(data_root, &pending)?;
     write_helper(data_root)?;
+    write_pending(data_root, &pending)?;
 
     let args = vec![
         "replace".to_string(),
@@ -673,13 +612,17 @@ fn boot_guard_with(
 ) -> Option<BootOutcome> {
     // 只有打包态才参与：开发态（`target/debug/launcher-shell`）与真正的安装
     // **共用同一个数据目录** —— 让 dev 跑一遍就记账、甚至去回滚生产安装，是绝不该发生的事。
-    if install.is_none() {
-        return None;
-    }
+    let install = install?;
     let mut pending = read_pending(data_root)?;
+    if !ledger_matches(&pending, install) {
+        return Some(BootOutcome { detail: "更新台账不属于当前安装，跳过".into(), restart: false });
+    }
     // 台账只在「这次启动的正是待验证的新版本」时生效：版本对不上说明替换根本没发生
     // （helper 失败 / 人工换回 / 用户自己装了别的包），台账已经过期。
     if pending.to_version != version() {
+        #[cfg(windows)]
+        let _ = std::fs::write(shell_hot_dir(data_root).join("failure.txt"),
+            format!("预期安装 v{}，实际启动 v{}，请检查更新日志并重试。", pending.to_version, version()));
         let _ = std::fs::remove_file(pending_file(data_root));
         return Some(BootOutcome {
             detail: format!(
@@ -690,7 +633,7 @@ fn boot_guard_with(
             restart: false,
         });
     }
-    pending.attempts += 1;
+    pending.attempts = pending.attempts.saturating_add(1);
     let _ = write_pending(data_root, &pending);
 
     if pending.attempts >= 2 {
@@ -751,11 +694,23 @@ pub fn mark_boot_success(data_root: &Path) -> Option<String> {
 }
 
 fn mark_boot_success_in(data_root: &Path, install: Option<&Path>) -> Option<String> {
-    if install.is_none() {
+    let install = install?;
+    let pending = read_pending(data_root)?;
+    if !ledger_matches(&pending, install) || pending.to_version != version() || pending.attempts != 1 {
         return None;
     }
-    let pending = read_pending(data_root)?;
-    let _ = std::fs::remove_file(pending_file(data_root));
+    #[cfg(windows)]
+    {
+        let ack = shell_hot_dir(data_root).join("ready.json");
+        let tmp = ack.with_extension("tmp");
+        let receipt = json!({
+            "pid": std::process::id(), "target": install, "version": version(),
+            "requestedAt": pending.requested_at
+        });
+        std::fs::write(&tmp, receipt.to_string()).ok()?;
+        std::fs::rename(tmp, ack).ok()?;
+    }
+    std::fs::remove_file(pending_file(data_root)).ok()?;
     Some(format!("应用更新 v{} → v{} 已确认生效", pending.from_version, pending.to_version))
 }
 
@@ -854,9 +809,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// 假安装位置（单测跑在 `target/debug` 下，真 `install_target()` 是 None）。
-    const FAKE_BUNDLE: &str = "/Applications/Chassis.app";
-
     /// 当前版本的 pending（版本必须与 `version()` 一致，否则会被当成过期台账丢弃）。
     fn pending_now(dir: &Path) -> PendingUpdate {
         PendingUpdate {
@@ -888,7 +840,7 @@ mod tests {
         pending.to_version = "9.9.9".to_string();
         write_pending(&dir, &pending).unwrap();
 
-        let outcome = boot_guard_with(&dir, Some(Path::new(FAKE_BUNDLE)), &|_| Ok(())).expect("有过期台账");
+        let outcome = boot_guard_with(&dir, Some(&dir.join("Chassis.app")), &|_| Ok(())).expect("有过期台账");
         assert!(outcome.detail.contains("已丢弃"), "{}", outcome.detail);
         assert!(!outcome.restart);
         assert!(read_pending(&dir).is_none(), "过期台账要清掉（否则每次启动都判一次）");
@@ -898,7 +850,8 @@ mod tests {
     #[test]
     fn boot_guard_counts_attempts_then_rolls_back() {
         let dir = temp_dir("guard");
-        let bundle = Some(Path::new(FAKE_BUNDLE));
+        let target = dir.join("Chassis.app");
+        let bundle = Some(target.as_path());
         let spawned = std::cell::RefCell::new(Vec::<Vec<String>>::new());
         let spawn = |args: &[String]| {
             spawned.borrow_mut().push(args.to_vec());
@@ -927,8 +880,12 @@ mod tests {
         let last = spawned.borrow().last().cloned().expect("必须把回滚交给 helper");
         assert_eq!(last.first().map(String::as_str), Some("restore"), "回滚模式：{last:?}");
 
-        // 成功路径：清台账
+        // 只有启动守卫核对过的当前安装，才可在内核就绪后确认。
         write_pending(&dir, &pending_now(&dir)).unwrap();
+        assert!(mark_boot_success_in(&dir, bundle).is_none());
+        assert!(!boot_guard_with(&dir, bundle, &spawn).unwrap().restart);
+        assert!(mark_boot_success_in(&dir, Some(&dir.join("other"))).is_none());
+        assert!(read_pending(&dir).is_some());
         let done = mark_boot_success_in(&dir, bundle).expect("确认成功应有说明");
         assert!(done.contains("已确认生效"), "{done}");
         assert!(boot_guard_with(&dir, bundle, &spawn).is_none(), "台账清了就不再干预");
@@ -1010,17 +967,8 @@ mod tests {
         assert_eq!(ps1.file_name().unwrap(), "swap.ps1");
         let text = std::fs::read_to_string(&ps1).unwrap();
         assert!(text.starts_with('\u{feff}'), "PS 5.1 要 BOM 才按 UTF-8 读");
-        assert!(text.contains("Get-Process -Id $targetPid"), "等旧进程退出（$PID 是只读自动变量，参数名不能叫 pid）");
-        assert!(text.contains("Move-Item"), "替换 = 整目录换位");
-        assert!(text.contains("Start-Process"), "换完要起新实例");
-        // 2026-09-22 真机（Windows 11，数据目录 C:/安装目录 D:）：只等 300ms 就 Move-Item，
-        // 目录还被残留进程压着 ⇒ 一次失败就回滚，更新永远装不上（swap.log 里是「正在被另一进程使用」）。
-        assert!(text.contains("function Move-WithRetry"), "换位/回位要轮询重试，不能试一次就判死");
-        assert!(text.contains("Move-WithRetry $target $backup"), "换位走重试");
-        assert!(text.contains("Move-WithRetry $staged $target"), "落位走重试");
-        assert!(text.contains("Move-WithRetry $backup $target"), "回滚也要重试（回滚失败 = 用户卡在坏版本上）");
-        assert!(text.contains("Restore-Backup $target $backup"), "restore 模式与「新实例起不来」共用同一套回滚");
-        assert!(text.contains("-Encoding UTF8 -ErrorAction SilentlyContinue"), "swap.log 要 UTF-8（PS 5.1 默认 ANSI，中文全乱码）");
+        assert!(text.contains("Start-Process"));
+        assert!(text.contains("ready.json"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -17,16 +17,15 @@
 //! 安装会杀掉正在执行命令的子进程（热更新还会重启内核），view 跑在宿主 webview 里不受影响。
 
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use launcher_plugin_internal_store::{
     collect_app_update, collect_kernel_update, collect_plugins, current_arch, current_platform, download_name,
     extract_npm_zip, host_of, is_allowed_host, npm_index_url, parse_app_registry, parse_kernel_registry,
     parse_registry, pick_asset, proxy_urls, registry_from_npm_manifest, sha256_hex, unzip_app_bundle,
     unzip_kernel_bundle, AppRegistry, InstalledPlugin, KernelRegistry, RegistryAsset, APP_REGISTRY_URL,
-    KERNEL_REGISTRY_URL, MAX_DOWNLOAD_BYTES, REGISTRY_URL,
+    KERNEL_REGISTRY_URL, MAX_DOWNLOAD_BYTES, NPM_OFFICIAL_BASE, NPM_READ_BASE, REGISTRY_URL,
 };
 use launcher_plugin_sdk::{json, proxy, Context, Level, Result, Value};
 
@@ -35,12 +34,11 @@ const TIMEOUT_INDEX: Duration = Duration::from_secs(10);
 const TIMEOUT_ASSET: Duration = Duration::from_secs(60);
 /// npm 索引：境内镜像，失败要快（后面还有 GitHub 通道兜底）。
 const TIMEOUT_NPM_INDEX: Duration = Duration::from_secs(5);
-/// 直连尝试的连接阶段超时：被墙时 TCP 会一路挂到请求超时，给短一点让降级来得快
-/// （**有代理兜底才敢这么压**；没探测到代理时不动，免得「慢但能用」的网络被判死）。
+/// 单个连接不能耗尽当前下载源的全部预算。
 const TIMEOUT_DIRECT_CONNECT: Duration = Duration::from_secs(5);
 
-/// 本次执行内「直连已确定不通」：索引把直连试挂了，后面的附件就别再白等一遍。
-static DIRECT_BROKEN: AtomicBool = AtomicBool::new(false);
+/// 主界面等待 180 秒，最后 30 秒留给解压、结构校验和返回。
+const APP_NETWORK_BUDGET: Duration = Duration::from_secs(150);
 
 fn main() {
     launcher_plugin_sdk::run(dispatch);
@@ -90,28 +88,30 @@ fn get(ctx: &Context, url: &str, timeout: Duration) -> std::result::Result<ureq:
     if !is_allowed_host(url) {
         return Err(format!("更新源域名不在白名单：{}", host_of(url).unwrap_or_default()));
     }
+    // 系统 DNS 解析不受 ureq 超时限制。超时线程不碰文件，仅向调用方交还 HTTP 响应。
+    let deadline = Instant::now() + timeout;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (ctx, url) = (ctx.clone(), url.to_owned());
+    std::thread::spawn(move || {
+        let _ = tx.send(get_until(&ctx, &url, deadline));
+    });
+    rx.recv_timeout(timeout).map_err(|_| "更新源连接超时".to_string())?
+}
+
+fn get_until(ctx: &Context, url: &str, deadline: Instant) -> std::result::Result<ureq::Response, String> {
+    // 一台镜像 DNS 失败不能使其余域名永久跳过直连。代理与直连共享本次截止时间。
     let proxy = proxy_url();
-    let mut direct_error: Option<String> = None;
-    if !DIRECT_BROKEN.load(Ordering::Relaxed) {
-        let connect = proxy.map(|_| TIMEOUT_DIRECT_CONNECT);
-        match agent(ctx, None, connect, timeout).get(url).call() {
-            Ok(response) => return checked(response),
-            Err(ureq::Error::Status(code, _)) => return Err(format!("请求失败：HTTP {code}")),
-            Err(err) if should_fallback(&err) && proxy.is_some() => {
-                DIRECT_BROKEN.store(true, Ordering::Relaxed);
-                direct_error = Some(err.to_string());
-            }
-            Err(err) => return Err(format!("请求失败：{err}{}", failure_hint())),
+    let timeout = deadline.saturating_duration_since(Instant::now());
+    match agent(ctx, None, timeout).get(url).call() {
+        Ok(response) => return checked(response),
+        Err(ureq::Error::Status(code, _)) => return Err(format!("请求失败：HTTP {code}")),
+        Err(err) if should_fallback(&err) && proxy.is_some() => {
+            let _ = ctx.log("直连失败，改用系统代理重试", None, Level::Warn);
         }
+        Err(err) => return Err(format!("请求失败：{err}{}", failure_hint())),
     }
-    let Some(proxy) = proxy else {
-        let detail = direct_error.map(|err| format!("：{err}")).unwrap_or_default();
-        return Err(format!("请求失败{detail}{}", failure_hint()));
-    };
-    if let Some(err) = &direct_error {
-        let _ = ctx.log(&format!("直连失败，改用代理 {proxy} 重试：{err}"), None, Level::Warn);
-    }
-    match agent(ctx, Some(proxy), None, timeout).get(url).call() {
+    let timeout = deadline.checked_duration_since(Instant::now()).ok_or("更新源连接超时")?;
+    match agent(ctx, proxy, timeout).get(url).call() {
         Ok(response) => checked(response),
         Err(ureq::Error::Status(code, _)) => Err(format!("请求失败：HTTP {code}")),
         Err(err) => Err(format!("请求失败：{err}{}", failure_hint())),
@@ -129,12 +129,10 @@ fn checked(response: ureq::Response) -> std::result::Result<ureq::Response, Stri
     }
 }
 
-/// 出网 Agent：`proxy` 为 `None` 即直连；`connect` 只压连接阶段，读 / 写仍吃整体 `timeout`。
-fn agent(ctx: &Context, proxy: Option<&str>, connect: Option<Duration>, timeout: Duration) -> ureq::Agent {
-    let mut builder = ureq::AgentBuilder::new().timeout(timeout);
-    if let Some(connect) = connect {
-        builder = builder.timeout_connect(connect);
-    }
+fn agent(ctx: &Context, proxy: Option<&str>, timeout: Duration) -> ureq::Agent {
+    let mut builder = ureq::AgentBuilder::new()
+        .timeout_connect(TIMEOUT_DIRECT_CONNECT.min(timeout))
+        .timeout(timeout);
     if let Some(url) = proxy {
         match ureq::Proxy::new(url) {
             Ok(proxy) => builder = builder.proxy(proxy),
@@ -337,6 +335,7 @@ fn check_app(ctx: &Context, args: &Value) -> Result<()> {
 }
 
 fn download_app(ctx: &Context, args: &Value) -> Result<()> {
+    let deadline = Instant::now() + APP_NETWORK_BUDGET;
     let current = args.get("current").and_then(Value::as_str).unwrap_or_default().to_string();
     let hot = args.get("shellHotVersion").and_then(Value::as_str).map(str::to_string);
     let registry = match fetch_app_index(ctx) {
@@ -356,18 +355,23 @@ fn download_app(ctx: &Context, args: &Value) -> Result<()> {
         }));
     }
 
+    if let Err(message) = check_selection(args, &update.latest, &update.asset.sha256) {
+        return ctx.done(json!({ "ok": false, "stage": "verify", "error": message }));
+    }
+    if !update.hot_ok {
+        return ctx.done(json!({ "ok": false, "stage": "version", "error": "当前应用不支持此次自动更新，请使用安装包更新。" }));
+    }
     let directory = ctx.data_path().join("downloads").join("app");
     if let Err(err) = std::fs::create_dir_all(&directory) {
         return ctx.done(json!({ "ok": false, "stage": "io", "error": format!("无法创建下载目录：{err}") }));
     }
     let path = directory.join(format!("Chassis-{}-{}-{}.zip", update.latest, current_platform(), current_arch()));
 
-    let (bytes, digest) = match fetch_verified(ctx, &update.asset, &path) {
+    let (bytes, digest) = match fetch_verified_until(ctx, &update.asset, &path, deadline) {
         Ok(value) => value,
-        Err(message) => {
-            let _ = std::fs::remove_file(&path);
+        Err((stage, message)) => {
             ctx.log(&format!("下载应用更新包失败：{message}"), None, Level::Warn)?;
-            return ctx.done(json!({ "ok": false, "stage": "download", "error": message }));
+            return ctx.done(json!({ "ok": false, "stage": stage, "error": message }));
         }
     };
 
@@ -391,6 +395,16 @@ fn download_app(ctx: &Context, args: &Value) -> Result<()> {
     }
 }
 
+fn check_selection(args: &Value, version: &str, digest: &str) -> std::result::Result<(), &'static str> {
+    if args.get("expectedVersion").is_some_and(|v| v.as_str() != Some(version)) {
+        return Err("应用版本已变化，请重新检查更新。");
+    }
+    if args.get("expectedSha256").is_some_and(|v| !v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(digest))) {
+        return Err("应用更新包摘要已变化，请重新检查更新。");
+    }
+    Ok(())
+}
+
 fn fetch_app_index(ctx: &Context) -> std::result::Result<AppRegistry, String> {
     fetch_with_npm(ctx, "app", "应用", APP_REGISTRY_URL, parse_app_registry)
 }
@@ -406,9 +420,19 @@ fn fetch_index(ctx: &Context) -> std::result::Result<launcher_plugin_internal_st
 /// npm 索引包（npmmirror 上的 package manifest）→ **验签后**的 registry 原文。
 fn fetch_npm_registry_text(ctx: &Context, channel: &str) -> std::result::Result<String, String> {
     let url = npm_index_url(channel);
-    let response = get(ctx, &url, TIMEOUT_NPM_INDEX)?;
-    let raw = response.into_string().map_err(|err| format!("读取 npm 索引失败：{err}"))?;
-    registry_from_npm_manifest(&raw)
+    let fetch = |url: &str| {
+        let timeout = if channel == "app" { Duration::from_secs(4) } else { TIMEOUT_NPM_INDEX };
+        let response = get(ctx, url, timeout)?;
+        let raw = response.into_string().map_err(|err| format!("读取 npm 索引失败：{err}"))?;
+        registry_from_npm_manifest(&raw)
+    };
+    match fetch(&url) {
+        Err(err) if channel == "app" => {
+            let _ = ctx.log(&format!("npm 镜像索引不可用，重试官方源：{err}"), None, Level::Info);
+            fetch(&format!("{NPM_OFFICIAL_BASE}/@triple3h%2fchassis-index-app/latest"))
+        }
+        result => result,
+    }
 }
 
 /// **npm 优先，失败回落自有通道**（加速代理 → GitHub）。npm 失败只记 Info：
@@ -423,7 +447,7 @@ fn fetch_with_npm<T>(
     match fetch_npm_registry_text(ctx, channel) {
         Ok(text) => match parse(&text) {
             Ok(registry) => {
-                let _ = ctx.log(&format!("{label}索引来自 npm（registry.npmmirror.com，已验签）"), None, Level::Info);
+                let _ = ctx.log(&format!("{label}索引来自 npm（已验签）"), None, Level::Info);
                 return Ok(registry);
             }
             Err(err) => {
@@ -500,6 +524,13 @@ fn download_candidates(asset: &RegistryAsset) -> Vec<DownloadCandidate> {
         .into_iter()
         .map(|url| DownloadCandidate { url, tgz: primary_tgz })
         .collect();
+    if primary_tgz {
+        if let Some(suffix) = asset.url.strip_prefix(NPM_READ_BASE) {
+            if suffix.starts_with("/@triple3h/chassis-app-") && suffix.ends_with(".tgz") {
+                list.push(DownloadCandidate { url: format!("{NPM_OFFICIAL_BASE}{suffix}"), tgz: true });
+            }
+        }
+    }
     for mirror in &asset.mirrors {
         for url in asset_candidates(mirror) {
             list.push(DownloadCandidate { url, tgz: false });
@@ -519,59 +550,78 @@ fn fetch_verified(
     asset: &RegistryAsset,
     path: &std::path::Path,
 ) -> std::result::Result<(u64, String), String> {
+    fetch_verified_until(ctx, asset, path, Instant::now() + TIMEOUT_ASSET).map_err(|(_, msg)| msg)
+}
+
+type DownloadError = (&'static str, String);
+
+fn fetch_verified_until(
+    ctx: &Context,
+    asset: &RegistryAsset,
+    path: &std::path::Path,
+    deadline: Instant,
+) -> std::result::Result<(u64, String), DownloadError> {
+    let (bytes, digest, host) = try_sources(asset, path, deadline, |url, file, timeout| {
+        fetch_asset(ctx, url, file, timeout)
+    })?;
+    let _ = ctx.log(&format!("更新包来自 {host}，SHA-256 已验证"), None, Level::Info);
+    Ok((bytes, digest))
+}
+
+fn try_sources(
+    asset: &RegistryAsset,
+    path: &std::path::Path,
+    deadline: Instant,
+    mut fetch: impl FnMut(&str, &std::path::Path, Duration) -> std::result::Result<(), String>,
+) -> std::result::Result<(u64, String, String), DownloadError> {
     let expected = asset.sha256.trim();
-    if expected.is_empty() {
-        // 索引没给摘要 ⇒ 无从校验，宁可不装（fail-closed；不该出现，出现就是索引坏了）
-        return Err("索引里没有 sha256，拒绝下载（无法校验来源）".to_string());
+    if expected.len() != 64 || !expected.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(("verify", "更新索引缺少有效的 SHA-256 摘要，已停止下载。".into()));
     }
-    let mut failures: Vec<String> = Vec::new();
-    for candidate in download_candidates(asset) {
+    let mut failures = Vec::new();
+    let mut invalid = false;
+    let candidates = download_candidates(asset);
+    for (index, candidate) in candidates.iter().enumerate() {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            failures.push("已达到下载等待上限".to_string());
+            break;
+        };
+        let timeout = TIMEOUT_ASSET.min(remaining / (candidates.len() - index) as u32);
         let host = host_of(&candidate.url).unwrap_or_default();
         let temp = if candidate.tgz { path.with_extension("tgz") } else { path.to_path_buf() };
-        let result = (|| -> std::result::Result<(u64, String), String> {
-            fetch_asset(ctx, &candidate.url, &temp)?;
+        let result = fetch(&candidate.url, &temp, timeout).and_then(|()| {
             if candidate.tgz {
                 let entry = asset.entry.as_deref().ok_or("npm 资产缺少 entry（包内 zip 名）")?;
-                let bytes = extract_npm_zip(&temp, entry, path, MAX_DOWNLOAD_BYTES)?;
-                let content = std::fs::read(path).map_err(|err| format!("读取 zip 失败：{err}"))?;
-                let digest = sha256_hex(&content);
-                if digest.eq_ignore_ascii_case(expected) {
-                    return Ok((bytes, digest));
-                }
-                return Err(format!("校验失败（索引 {expected} / 实际 {digest}）"));
+                extract_npm_zip(&temp, entry, path, MAX_DOWNLOAD_BYTES)?;
             }
-            let content = std::fs::read(&temp).map_err(|err| format!("读取文件失败：{err}"))?;
+            let content = std::fs::read(path).map_err(|err| format!("读取文件失败：{err}"))?;
             let digest = sha256_hex(&content);
-            if digest.eq_ignore_ascii_case(expected) {
-                Ok((content.len() as u64, digest))
-            } else {
-                Err(format!("校验失败（索引 {expected} / 实际 {digest}）"))
+            if !digest.eq_ignore_ascii_case(expected) {
+                invalid = true;
+                return Err("SHA-256 校验失败".to_string());
             }
-        })();
+            Ok((content.len() as u64, digest))
+        });
+        if candidate.tgz {
+            let _ = std::fs::remove_file(&temp);
+        }
         match result {
-            Ok((bytes, digest)) => {
-                if candidate.tgz {
-                    let _ = std::fs::remove_file(&temp);
-                }
-                let note = if failures.is_empty() {
-                    (format!("更新包来自 {host}"), Level::Info)
-                } else {
-                    (format!("前面的源不可用，更新包改用 {host}"), Level::Warn)
-                };
-                let _ = ctx.log(&note.0, None, note.1);
-                return Ok((bytes, digest));
-            }
+            Ok((bytes, digest)) => return Ok((bytes, digest, host)),
             Err(err) => failures.push(format!("{host} {err}")),
         }
-        let _ = std::fs::remove_file(&temp);
         let _ = std::fs::remove_file(path);
     }
-    Err(failures.join("；"))
+    let detail = failures.join("；");
+    if invalid {
+        Err(("verify", format!("更新包校验异常，已阻止安装。请重新检查更新。{detail}")))
+    } else {
+        Err(("download", format!("下载失败，请检查网络、代理和磁盘空间后重试。{detail}")))
+    }
 }
 
 /// 流式落盘 + 大小上限：索引里的 `bytes` 只是参考值，实际以读到的字节数为准。
-fn fetch_asset(ctx: &Context, url: &str, path: &std::path::Path) -> std::result::Result<u64, String> {
-    let response = get(ctx, url, TIMEOUT_ASSET)?;
+fn fetch_asset(ctx: &Context, url: &str, path: &std::path::Path, timeout: Duration) -> std::result::Result<(), String> {
+    let response = get(ctx, url, timeout)?;
     let mut reader = response.into_reader();
     let mut file = std::fs::File::create(path).map_err(|err| format!("无法写入文件：{err}"))?;
     let mut total: u64 = 0;
@@ -588,7 +638,7 @@ fn fetch_asset(ctx: &Context, url: &str, path: &std::path::Path) -> std::result:
         file.write_all(&buffer[..read]).map_err(|err| format!("写入失败：{err}"))?;
     }
     drop(file);
-    Ok(total)
+    Ok(())
 }
 
 fn now_ms() -> u64 {
@@ -640,8 +690,10 @@ mod tests {
         let candidates = download_candidates(&asset);
         assert_eq!(candidates[0].url, asset.url);
         assert!(candidates[0].tgz, "npm 首个候选必须按 tarball 解包");
+        assert_eq!(candidates[1].url, asset.url.replace(NPM_READ_BASE, NPM_OFFICIAL_BASE));
+        assert!(candidates[1].tgz);
         assert!(
-            candidates[1..].iter().all(|candidate| !candidate.tgz),
+            candidates[2..].iter().all(|candidate| !candidate.tgz),
             "mirrors 里的 GitHub 都是 zip"
         );
         assert!(
@@ -652,6 +704,60 @@ mod tests {
             candidates.iter().all(|candidate| !candidate.url.contains("gitee.com")),
             "Gitee 渠道已移除"
         );
+    }
+
+    #[test]
+    fn mirror_404_uses_verified_official_npm_tarball() {
+        let path = std::env::temp_dir().join(format!("official-app-{}.zip", std::process::id()));
+        let content = b"verified archive";
+        let asset: RegistryAsset = serde_json::from_value(json!({
+            "url": "https://registry.npmmirror.com/@triple3h/chassis-app-windows-x64/-/chassis-app-windows-x64-1.2.3.tgz",
+            "entry": "Chassis-1.2.3-win-x64.zip", "format": "tgz", "sha256": sha256_hex(content)
+        })).unwrap();
+        let mut calls = 0;
+        let (_, digest, host) = try_sources(&asset, &path, Instant::now() + Duration::from_secs(9), |url, temp, timeout| {
+            calls += 1;
+            assert!(timeout <= Duration::from_secs(9));
+            if url == asset.url {
+                return Err("HTTP 404".into());
+            }
+            assert_eq!(url, asset.url.replace(NPM_READ_BASE, NPM_OFFICIAL_BASE));
+            let file = std::fs::File::create(temp).unwrap();
+            let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(file, flate2::Compression::fast()));
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_cksum();
+            builder.append_data(&mut header, "package/Chassis-1.2.3-win-x64.zip", &content[..]).unwrap();
+            builder.into_inner().unwrap().finish().unwrap();
+            Ok(())
+        }).unwrap();
+        assert_eq!(calls, 2);
+        assert_eq!(host, "registry.npmjs.org");
+        assert_eq!(digest, asset.sha256);
+        assert_eq!(std::fs::read(&path).unwrap(), content);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_mismatched_selection_corrupt_payload_and_expired_budget() {
+        let path = std::env::temp_dir().join(format!("corrupt-app-{}.zip", std::process::id()));
+        let asset: RegistryAsset = serde_json::from_value(json!({
+            "url": "https://github.com/triple3h/Chassis/releases/download/app-latest/a.zip",
+            "sha256": sha256_hex(b"good")
+        })).unwrap();
+        let selected = json!({"expectedVersion":"1.2.3","expectedSha256":asset.sha256});
+        assert!(check_selection(&selected, "1.2.3", &asset.sha256).is_ok());
+        assert!(check_selection(&selected, "1.2.4", &asset.sha256).is_err());
+        assert!(check_selection(&selected, "1.2.3", &sha256_hex(b"other")).is_err());
+        let result = try_sources(&asset, &path, Instant::now() + TIMEOUT_ASSET, |_, temp, _| {
+            std::fs::write(temp, b"bad").unwrap();
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err().0, "verify");
+        assert!(!path.exists());
+        let expired = Instant::now() - Duration::from_secs(1);
+        let result = try_sources(&asset, &path, expired, |_, _, _| panic!("超过总预算后不得继续重试"));
+        assert_eq!(result.unwrap_err().0, "download");
     }
 
     /// 降级只认「连不上」：HTTP 状态码说明直连已经通了，换代理重试没有意义。

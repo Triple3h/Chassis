@@ -1658,8 +1658,17 @@ kbd {
 
 .dl-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.dl-actions .btn-meta:empty {
+  display: none;
+}
+
+.dl-actions .btn-meta {
+  white-space: nowrap;
 }
 
 .dl-size {
