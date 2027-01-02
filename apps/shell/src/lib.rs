@@ -157,6 +157,17 @@ pub fn run() {
             std::thread::spawn(move || match ready_sidecar.wait_ready(Duration::from_secs(30)) {
                 Ok(port) => {
                     logging::log(&format!("[shell] 内核就绪：UI 端口 {port}"));
+                    #[cfg(windows)]
+                    if let Some(reason) = update::last_failure(&ready_data_root) {
+                        use tauri_plugin_notification::NotificationExt;
+                        let notice = update::shell_hot_dir(&ready_data_root).join("failure-notified.txt");
+                        if ready_handle.config().identifier != "app.launcher.desktop.update-lab"
+                            && std::fs::read_to_string(&notice).ok().as_deref() != Some(reason.as_str())
+                            && ready_handle.notification().builder().title("上次应用更新未完成").body(&reason).show().is_ok()
+                        {
+                            let _ = std::fs::write(notice, reason);
+                        }
+                    }
                     // 走到这里才算「本次启动成功」：自更新的待验证台账可以清了（不再回滚）
                     if let Some(note) = update::mark_boot_success(&ready_data_root) {
                         logging::log(&format!("[shell] {note}"));

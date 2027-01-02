@@ -27,7 +27,7 @@ test('shellInfo：问壳要版本与可更新性，转给 UI', async () => {
 })
 
 test('applyShellUpdate：候选 .app 交给壳，并留审计', async () => {
-  const res = await h.pluginAction('applyShellUpdate', { appPath: '/tmp/staged/Chassis.app' })
+  const res = await h.pluginAction('applyShellUpdate', { appPath: '/tmp/staged/Chassis.app', version: '0.2.0' })
   assertEqual(res.ok, true, `交壳应成功：${JSON.stringify(res)}`)
   assertEqual(res.restarting, true, '壳会重启整个应用（回执之后）')
 
@@ -35,6 +35,7 @@ test('applyShellUpdate：候选 .app 交给壳，并留审计', async () => {
   const call = [...shell.calls].reverse().find((item) => item.method === 'shell.applyUpdate')
   assert(!!call, '必须发到壳')
   assertEqual(call!.params.appPath, '/tmp/staged/Chassis.app', '参数 = 候选包路径')
+  assertEqual(call!.params.version, '0.2.0', '将用户确认的版本传给壳自检')
 
   const records = await h.audit(80)
   const hit = records.find((item) => item.method === 'ctx.settings.applyShellUpdate')

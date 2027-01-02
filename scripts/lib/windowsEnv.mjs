@@ -24,6 +24,16 @@ function findTool(name) {
   return read('where.exe', [name]).split(/\r?\n/)[0]
 }
 
+export function findMakensis() {
+  const dirs = [
+    ...String(process.env.PATH ?? '').split(path.delimiter).filter(Boolean),
+    ...[process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]
+      .filter(Boolean).map(dir => path.join(dir, 'NSIS')),
+    path.join(root, '.dev-data', 'nsis'),
+  ]
+  return dirs.map(dir => path.join(dir, 'makensis.exe')).find(existsSync)
+}
+
 function prepend(...dirs) {
   process.env.PATH = [...dirs.filter(Boolean), process.env.PATH].join(path.delimiter)
 }
@@ -72,7 +82,7 @@ export function configure() {
   const triple = 'x86_64-pc-windows-msvc'
   const programs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean)
   const runtime = programs.map(p => latest(path.join(p, 'Microsoft', 'EdgeWebView', 'Application'), 'msedgewebview2.exe')).find(Boolean)
-  const nsis = findTool('makensis.exe') || programs.map(p => path.join(p, 'NSIS', 'makensis.exe')).find(existsSync)
+  const nsis = findMakensis()
   const checks = [
     ['Node ≥ 22', Number(process.versions.node.split('.')[0]) >= 22 && process.version],
     ['pnpm', findTool('pnpm.cmd')],

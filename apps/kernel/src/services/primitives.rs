@@ -279,12 +279,12 @@ impl Primitives {
     ///
     /// `plugin_id` 只可能是 internal 插件：注入闸门（plugin-spec §3.4）让 `ctx.settings` 只对
     /// `internal-` 插件开放，而这条动作只能由视图层经 `pluginAction` 发起。
-    pub async fn shell_apply_update(&self, plugin_id: &str, app_path: &str) -> Result<Value> {
+    pub async fn shell_apply_update(&self, plugin_id: &str, app_path: &str, expected: Option<&str>) -> Result<Value> {
         audited(&self.audit, plugin_id, "ui", "ctx.settings.applyShellUpdate", "shell.update", Some(json!({ "appPath": app_path })), async {
             assert_path(app_path)?;
             let res = self
                 .link
-                .request_with_timeout("shell.applyUpdate", Some(json!({ "appPath": app_path })), SHELL_UPDATE_TIMEOUT)
+                .request_with_timeout("shell.applyUpdate", Some(json!({ "appPath": app_path, "version": expected })), SHELL_UPDATE_TIMEOUT)
                 .await?;
             if res.get("ok").and_then(Value::as_bool) == Some(false) {
                 let reason = res.get("reason").and_then(Value::as_str).unwrap_or("壳拒绝了这次更新");

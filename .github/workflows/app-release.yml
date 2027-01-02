@@ -154,6 +154,7 @@ jobs:
         run: node scripts/changelog.mjs notes --channel app --github-output notes
 
       - name: 汇总生成 app-registry.json
+        id: registry
         env:
           NOTES: ${{ inputs.notes || steps.changelog.outputs.notes }}
           MIN_HOT: ${{ inputs.min_shell_hot_version }}
@@ -162,6 +163,7 @@ jobs:
           [ -n "$NOTES" ] && args+=(--notes "$NOTES")
           [ -n "$MIN_HOT" ] && args+=(--min-shell-hot-version "$MIN_HOT")
           node scripts/gen-app-registry.mjs "${args[@]}"
+          node -p "'installer=Chassis-' + require('./version.json').app + '-win-x64-setup.exe'" >> "$GITHUB_OUTPUT"
           rm -f app/release/app-shard-*.json
           ls -la app/release
 
@@ -175,12 +177,13 @@ jobs:
           # 不抢仓库的 Latest 徽标（保持 App 的 v* Release）
           make_latest: false
           body: |
-            应用（壳）自更新通道（客户端内置的固定源，一般不需要手动下载）。
+            **[下载 Windows x64 安装包（EXE）](${{ github.server_url }}/${{ github.repository }}/releases/download/app-latest/${{ steps.registry.outputs.installer }})**
 
+            首次安装或手动升级推荐使用安装包。升级前请保存工作并退出 Chassis。安装包按用户安装，静默安装可加 `/S`。
+
+            - `Chassis-<版本>-win-x64.zip`：Windows 绿色版，完整解压后运行 `Chassis.exe`，保留旁边的 `resources/`。应用内更新也使用此包。
             - `app-registry.json`：索引（schema 1，含各平台产物的 sha256 与最低壳自更新机制版本）
             - `Chassis-<版本>-macos-<架构>.zip`：完整 `.app`（解压结构 = `Chassis.app/Contents/…`）
-            - `Chassis-<版本>-win-<架构>.zip`：Windows 绿色版（解压结构 = `Chassis.exe` + `resources/`）
-            - `Chassis-<版本>-win-<架构>-setup.exe`：Windows 安装器（每用户安装，覆盖更新旧版本；静默安装加 `/S`）
 
             安装由 `internal-store` 的「更新应用」发起：下载 → sha256 校验 → 解压 →
             `pluginAction('applyShellUpdate')` → 壳校验候选包（`--hot-probe`）→ 备份 → 独立 helper 替换 →

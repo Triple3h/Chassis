@@ -609,15 +609,17 @@ active → crashed（页面崩溃 / 脚本连续失败）→ 可重试
 | 版本门槛 | 索引带 `minHotVersion`：客户端热更新机制低于它 ⇒ 界面提示但不给「更新」按钮 |
 | 打包版 | 内核从 `.app` 复制成**数据目录里的外置副本**后启动（壳负责，App 版本变化时重投），替换不触碰代码签名 |
 
+管理面调用 `settings.pluginAction(action, payload, {timeoutMs})` 可为耗时操作指定等待时长。关于页与更新中心传递检查时的版本和摘要，更新耗时包含下载、校验和壳接收更新请求。
+
 **应用（壳）自更新（`applyShellUpdate`，2026-09-19 起）**：壳（应用本体）的更新与内核同构，但替换对象是整个 `.app`：
 
 | 环节 | 规格 |
 |---|---|
 | 来源 | 固定 tag **`app-latest`** 的 Release：`app-registry.json` + `Chassis-<版本>-macos-<架构>.zip`（与 App 的 `v*` / `plugins-latest` / `kernel-latest` 四方独立） |
 | 包结构 | zip 根 = `Chassis.app/Contents/…`（整包；解压侧校验壳二进制与 `Info.plist`） |
-| 下载/校验/解压 | `internal-store` 的逻辑层命令（`check-app` / `download-app`）：sha256 + 防路径穿越 + 恢复可执行位 |
-| 应用 | view 调 `ctx.settings.pluginAction('applyShellUpdate', { appPath })`（仅 `internal-` 前缀可用）：壳跑 `--hot-probe` 自检 → 写台账 → 交独立 helper 替换 `.app` → **整个应用重启**（内核随之重启；连续两次启动未就绪自动回滚） |
-| 检查与提示 | 内核守护只跑「检查」一段（启动 90s 后 / 每 6h，`config.autoUpdateCheck` 控制）：新版本进托盘菜单与「关于」页提示；下载 / 替换 / 重启由用户确认后触发（`pluginAction('applyAppUpdate')`）。界面用 `pluginAction('shellInfo')` 拿壳版本与 `canSelfUpdate` |
+| 下载/校验/解压 | `internal-store` 的逻辑层命令（`check-app` / `download-app`）：可携带检查结果的 `expectedVersion`、`expectedSha256`，索引变化须重新检查；SHA-256 校验、防路径穿越和恢复可执行位 |
+| 应用 | view 调 `ctx.settings.pluginAction('applyShellUpdate', { appPath, version })`（仅 `internal-` 前缀可用）：壳跑 `--hot-probe` 自检 → 写台账 → 交独立 helper 替换 `.app` → **整个应用重启**（内核随之重启；连续两次启动未就绪自动回滚） |
+| 检查与提示 | 内核守护只跑「检查」一段（启动 90s 后 / 每 6h，`config.autoUpdateCheck` 控制）：新版本进托盘菜单与「关于」页提示；下载 / 替换 / 重启由用户确认后触发（`pluginAction('applyAppUpdate')`）。界面用 `pluginAction('shellInfo')` 拿壳版本、`canSelfUpdate` 和可选的 `updateFailure`（Windows 最近一次安装或回滚失败说明，成功更新后清除） |
 | 平台 | **macOS 与 Windows 都支持**：macOS = 候选 `X.app`、Windows = 绿色版目录（`Chassis.exe` + `resources/`），替换都由独立 helper 在进程完全退出后执行（`swap.sh` / `swap.ps1`）；形态与校验口径见 `docs/shell-hot-update.md` §1 |
 | 版本门槛 | 索引带 `minShellHotVersion`：壳自更新机制低于它 ⇒ 界面提示但不给「更新」按钮 |
 

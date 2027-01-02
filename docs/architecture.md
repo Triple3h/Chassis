@@ -194,6 +194,8 @@ active → degraded（脚本连续失败 3 次）
 
 ---
 
+Windows 应用更新的 `shell.applyUpdate` 可附目标 `version`，必须与候选自报版本一致。独立助手在 `hot/shell/` 记录 failure.txt、swap.log 和绑定本次启动的就绪回执。失败不视为成功，更新中心通过 `shellInfo.updateFailure` 展示原因。详见 shell-hot-update.md。
+
 ## 7. 数据布局（`dataRoot`）
 
 ```
@@ -348,7 +350,7 @@ node scripts/smoke-first-batch.mjs   # 四个 Vue 插件端到端（HTTP 驱动�
 |---|---|---|
 | 插件 | `install_prepared` 自己换（rename + 备份 + 失败回滚） | 同上（win-x64 产物已在 `plugins-latest`） |
 | 内核 | 内核**自己**换（运行中的映像允许被替换） | 内核**只写台账**（`hot/bin/pending.json`），由壳在「内核已退出、尚未拉起」的窗口里换（`apps/shell/src/kernel_swap.rs`） |
-| 应用（壳） | `swap.sh`：整个 `.app` rename | `swap.ps1`：整个绿色版目录 rename（`Chassis.exe` + `resources/`） |
+| 应用（壳） | `swap.sh`：整个 `.app` rename | `swap.ps1`：同卷暂存、整目录换位，目录占用时逐项替换并逆序撤销 |
 
 壳在 `app.info.kernelSwap` 声明能换核 ⇒ 内核写台账；老壳不报 ⇒ **退回内核自换并明确报错**（绝不写一份没人执行的台账）。
 `hot/status` 用 `swapOwner` 把这个选择外化，UI 与测试只读状态、不做平台判断。
@@ -360,7 +362,7 @@ node scripts/smoke-first-batch.mjs   # 四个 Vue 插件端到端（HTTP 驱动�
 **调用点不写 `#[cfg]`**；跨进程分工用台账（数据化）表达，便于在 macOS 上构造 Windows 台账做测试；
 重试策略参数化（`util::fsx::RENAME_POLICY`）且只重试瞬时错误（Windows 共享 / 锁冲突，unix `EBUSY` / `ETXTBSY`）。
 
-**还欠的（Windows 真机验收）**：`swap.ps1` 与内核「重启间隙替换」实跑（含回滚、断电 / 强杀）；
+**还欠的（Windows 真机验收）**：`swap.ps1` 断电 / 强杀恢复与内核「重启间隙替换」实跑；
 插件 `install_prepared` 实机（句柄释放滞后、杀软实时扫描、孙进程握锁 ⇒ **Job Object 进程树收口未做**）；
 下载包剥离 MOTW（`Zone.Identifier`）；arm64 与企业管控（AppLocker / WDAC / 受控文件夹访问）列为「不保证」场景，
 探测到安装位不可写则降级为「提示手动更新」；Authenticode（替换不涉签名身份，暂不接）与 NSIS 安装器（装 `Program Files` 才需要）。

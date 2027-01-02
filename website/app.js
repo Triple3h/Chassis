@@ -1,7 +1,6 @@
 const REPO = 'Triple3h/Chassis'
-const FALLBACK_VERSION = 'v0.1.25'
-const RELEASES_PAGE = `https://github.com/${REPO}/releases`
-const RELEASES_LIST_API = `https://api.github.com/repos/${REPO}/releases?per_page=15`
+const RELEASE_PAGE = `https://github.com/${REPO}/releases/tag/app-latest`
+const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/tags/app-latest`
 let cachedReleaseInfo = null
 
 function svg(body) {
@@ -106,9 +105,9 @@ const I18N = {
     'dl.macReq': 'macOS 11+ · Apple Silicon (arm64)',
     'dl.macDesc': '原生 Tauri 2 + Rust 构建。解压后将 Chassis.app 拖入「应用程序」即可使用；后续支持内置三通道自更新。',
     'dl.macBtn': '下载 macOS 版',
-    'dl.winReq': 'Windows 10 / 11 · x64 安装版 / 绿色版',
-    'dl.winDesc': '安装版运行即可，已装旧版本会自动覆盖更新、数据保留；绿色版解压即用（覆盖旧版请先退出并整体替换 resources）。静态链接 CRT，零运行时依赖（Windows 10 若缺 WebView2 启动时会自动引导安装）。',
-    'dl.winBtn': '下载安装版（.exe）',
+    'dl.winReq': 'Windows 10 / 11 · x64',
+    'dl.winDesc': '首次安装或手动升级，推荐下载 EXE。保存工作并退出 Chassis 后运行安装包，原有配置会保留。需要免安装时，下载绿色版并完整解压。',
+    'dl.winBtn': '下载安装包（.exe）',
     'dl.winZipBtn': '下载绿色版（.zip）',
     'dl.guideTitle': '首次运行与系统权限提示',
     'dl.allReleases': '查看全部历史版本 →',
@@ -200,8 +199,8 @@ const I18N = {
     'dl.macReq': 'macOS 11+ · Apple Silicon (arm64)',
     'dl.macDesc': 'Native Tauri 2 + Rust build. Unzip and drag Chassis.app into Applications; supports 3-channel self-updates.',
     'dl.macBtn': 'Download for macOS',
-    'dl.winReq': 'Windows 10 / 11 · x64 Installer / Portable',
-    'dl.winDesc': 'Run the installer to upgrade an existing install in place (user data kept), or unzip the portable build (quit the app and replace the whole folder incl. resources to upgrade). Statically linked CRT, zero runtime dependencies.',
+    'dl.winReq': 'Windows 10 / 11 · x64',
+    'dl.winDesc': 'We recommend the EXE for first installs and manual upgrades. Save your work and quit Chassis before running it. Your settings will be preserved. For portable use, extract the entire ZIP.',
     'dl.winBtn': 'Download installer (.exe)',
     'dl.winZipBtn': 'Download portable (.zip)',
     'dl.guideTitle': 'First Run & System Permissions',
@@ -959,36 +958,28 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function extractReleaseInfo(releases) {
-  const appReleases = (Array.isArray(releases) ? releases : []).filter((rel) => {
-    const assets = Array.isArray(rel.assets) ? rel.assets : []
-    return assets.some((a) => /^Chassis-.*\.(?:zip|dmg|exe)$/i.test(a.name))
-  })
-  if (appReleases.length === 0) return null
-
-  const enriched = appReleases.map((rel) => {
-    const assets = Array.isArray(rel.assets) ? rel.assets : []
-    const macAsset = assets.find((a) => /macos.*\.zip$/i.test(a.name)) || null
-    const winAsset = assets.find((a) => /win.*-setup\.exe$/i.test(a.name)) || null
-    const winZipAsset = assets.find((a) => /win(?!.*-setup).*\.zip$/i.test(a.name)) || null
-    const timestamps = [macAsset?.updated_at, winAsset?.updated_at, winZipAsset?.updated_at, rel.published_at]
-      .filter(Boolean)
-      .map((iso) => Date.parse(iso))
-      .filter((ms) => Number.isFinite(ms))
-    const latestMs = timestamps.length > 0 ? Math.max(...timestamps) : 0
-    const updatedDate = latestMs > 0 ? new Date(latestMs).toISOString().slice(0, 10) : ''
-
-    const tagMatch = String(rel.tag_name || '').match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)
-    const assetName = macAsset?.name || winAsset?.name || winZipAsset?.name || ''
-    const assetMatch = assetName.match(/^Chassis-(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)[0-9A-Za-z.]*)?)-(?:macos|win|linux)/i)
-    const verRaw = tagMatch?.[1] || assetMatch?.[1] || ''
-    const version = verRaw ? `v${verRaw}` : rel.tag_name || FALLBACK_VERSION
-
-    return { version, updatedDate, latestMs, macAsset, winAsset, winZipAsset }
-  })
-
-  enriched.sort((a, b) => b.latestMs - a.latestMs)
-  return enriched[0]
+function extractReleaseInfo(release) {
+  if (release?.tag_name !== 'app-latest' || release.draft || release.prerelease) return null
+  // 发布过程中可能同时存在多个版本，按版本号选择，禁止把旧安装包与新 ZIP 混在一起。
+  const assets = new Map()
+  const versions = new Set()
+  for (const asset of release.assets || []) {
+    const match = /^Chassis-(\d+\.\d+\.\d+)-(win-x64-setup\.exe|win-x64\.zip|macos-arm64\.zip)$/.exec(asset.name)
+    if (!match || asset.state !== 'uploaded' || !asset.browser_download_url || !asset.size) continue
+    assets.set(asset.name, asset)
+    versions.add(match[1])
+  }
+  const latest = [...versions].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
+  if (!latest) return null
+  const prefix = 'Chassis-' + latest + '-'
+  const winAsset = assets.get(prefix + 'win-x64-setup.exe')
+  const winZipAsset = assets.get(prefix + 'win-x64.zip')
+  const macAsset = assets.get(prefix + 'macos-arm64.zip')
+  const updatedDate = [winAsset, winZipAsset, macAsset]
+    .map((a) => a?.updated_at?.slice(0, 10) || '')
+    .sort()
+    .pop()
+  return { version: 'v' + latest, updatedDate, macAsset, winAsset, winZipAsset }
 }
 
 function applyReleaseUI(info, detected) {
@@ -1003,47 +994,32 @@ function applyReleaseUI(info, detected) {
   const winBadge = document.getElementById('win-badge')
   const heroPrimary = document.getElementById('hero-primary-download')
 
-  if (!info) {
-    if (navVersion) navVersion.textContent = FALLBACK_VERSION
-    if (metaText) {
-      metaText.textContent =
-        state.lang === 'en'
-          ? `GitHub Releases (${FALLBACK_VERSION}+) — click below to open the latest release page.`
-          : `已链接至 GitHub Releases（${FALLBACK_VERSION}+），点击下方按钮前往下载。`
-    }
-    if (macLink) macLink.href = `${RELEASES_PAGE}/tag/app-latest`
-    if (winLink) winLink.href = `${RELEASES_PAGE}/tag/app-latest`
-    if (winZipLink) winZipLink.href = `${RELEASES_PAGE}/tag/app-latest`
+  const { version, updatedDate, macAsset, winAsset, winZipAsset } = info || {}
+  if (macLink) macLink.href = macAsset?.browser_download_url || RELEASE_PAGE
+  if (winLink) winLink.href = winAsset?.browser_download_url || RELEASE_PAGE
+  if (winZipLink) winZipLink.href = winZipAsset?.browser_download_url || RELEASE_PAGE
+  if (heroPrimary) {
+    const asset = detected === 'windows' ? winAsset : detected === 'macos' ? macAsset : null
+    heroPrimary.href = asset?.browser_download_url || '#download'
+  }
+  if (winSize) winSize.textContent = formatSize(winAsset?.size)
+  if (macSize) macSize.textContent = formatSize(macAsset?.size)
+  if (winBadge) winBadge.textContent = winAsset?.name || 'Chassis-win-x64-setup.exe'
+  if (macBadge) macBadge.textContent = macAsset?.name || 'Chassis-macos-arm64.zip'
+
+  if (!winAsset) {
+    if (navVersion) navVersion.textContent = version || 'Chassis'
+    if (metaText) metaText.textContent = state.lang === 'en'
+      ? 'For Windows, choose the x64 setup.exe on the release page.'
+      : 'Windows 用户请在发布页选择文件名以 win-x64-setup.exe 结尾的安装包。'
     return
   }
-
-  const { version, updatedDate, macAsset, winAsset, winZipAsset } = info
   if (navVersion) navVersion.textContent = version
   if (metaText) {
     metaText.textContent =
       state.lang === 'en'
         ? `Latest release ${version}${updatedDate ? ` · Updated ${updatedDate}` : ''} via GitHub Releases.`
         : `当前最新版本 ${version}${updatedDate ? ` · 更新于 ${updatedDate}` : ''}（直链来自 GitHub Releases）。`
-  }
-
-  if (macAsset && macLink) {
-    macLink.href = macAsset.browser_download_url
-    if (macBadge) macBadge.textContent = macAsset.name
-    if (macSize) macSize.textContent = formatSize(macAsset.size)
-  }
-  if (winAsset && winLink) {
-    winLink.href = winAsset.browser_download_url
-    if (winBadge) winBadge.textContent = winAsset.name
-    if (winSize) winSize.textContent = formatSize(winAsset.size)
-  }
-  if (winZipAsset && winZipLink) winZipLink.href = winZipAsset.browser_download_url
-
-  if (heroPrimary) {
-    if (detected === 'macos' && macAsset) {
-      heroPrimary.href = macAsset.browser_download_url
-    } else if (detected === 'windows' && winAsset) {
-      heroPrimary.href = winAsset.browser_download_url
-    }
   }
 }
 
@@ -1055,7 +1031,7 @@ async function hydrateLatestRelease() {
     if (heroOs) heroOs.textContent = 'macOS arm64'
   } else if (detected === 'windows') {
     document.getElementById('card-windows')?.classList.add('is-detected')
-    if (heroOs) heroOs.textContent = 'Windows x64'
+    if (heroOs) heroOs.textContent = 'Windows x64 · EXE'
   }
 
   if (cachedReleaseInfo) {
@@ -1064,12 +1040,11 @@ async function hydrateLatestRelease() {
   }
 
   try {
-    const res = await fetch(RELEASES_LIST_API, {
+    const res = await fetch(RELEASE_API, {
       headers: { Accept: 'application/vnd.github+json' },
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const releases = await res.json()
-    cachedReleaseInfo = extractReleaseInfo(releases)
+    cachedReleaseInfo = extractReleaseInfo(await res.json())
     applyReleaseUI(cachedReleaseInfo, detected)
   } catch {
     applyReleaseUI(null, detected)

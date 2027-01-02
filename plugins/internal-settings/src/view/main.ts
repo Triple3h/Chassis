@@ -1545,7 +1545,7 @@ function renderAbout(): string {
 /** 「检查更新」：手动触发一次内核检查（结果同时刷新托盘菜单的提示）。 */
 async function checkAppUpdate(): Promise<void> {
   toast(t('正在检查更新…'))
-  const status = (await guard(() => settings.pluginAction('checkAppUpdate', {}), null)) as AppUpdateHint | null
+  const status = (await guard(() => settings.pluginAction('checkAppUpdate', {}, { timeoutMs: 35000 }), null)) as AppUpdateHint | null
   if (status) aboutUpdate = status
   updateSummary = (await guard(() => settings.pluginAction('updateSummary', {}), null)) as UpdateSummaryLike | null
   toast(status?.available ? `${t('发现新版本 v')}${status.latest}` : t('已是最新版本'))
@@ -1556,7 +1556,10 @@ async function checkAppUpdate(): Promise<void> {
 async function applyAppUpdate(): Promise<void> {
   if (!window.confirm(t('更新会重启整个应用（含内核），现在执行？'))) return
   toast(t('正在下载更新…完成后应用会自动重启'))
-  const result = (await guard(() => settings.pluginAction('applyAppUpdate', {}), null)) as
+  const selected = aboutUpdate?.available ? aboutUpdate : updateSummary?.app
+  const result = (await guard(() => settings.pluginAction('applyAppUpdate', {
+    expectedVersion: selected?.latest, expectedSha256: selected?.sha256 ?? undefined,
+  }, { timeoutMs: 220000 }), null)) as
     | { ok?: boolean }
     | null
   if (result) {
@@ -1583,6 +1586,7 @@ let aboutInfo = {
 let lastExport: { path: string; summary: string } | null = null
 
 interface AppUpdateHint {
+  sha256?: string
   available: boolean
   busy?: boolean
   current?: string
@@ -1598,7 +1602,7 @@ interface UpdateSummaryLike {
   busy: boolean
   totalCount: number
   signature: string
-  app: { current?: string; latest?: string; notes?: string | null; hotOk?: boolean; checkedAt?: number } | null
+  app: { current?: string; latest?: string; sha256?: string; notes?: string | null; hotOk?: boolean; checkedAt?: number } | null
   kernel: { current?: string; latest?: string; notes?: string | null; hotOk?: boolean } | null
   plugins: Array<{ id: string; title?: string; current?: string; latest?: string; minKernelOk?: boolean }>
 }

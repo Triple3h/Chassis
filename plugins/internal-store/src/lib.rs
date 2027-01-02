@@ -45,8 +45,9 @@ pub const PRIMARY_BASE: &str = "https://github.com/triple3h/Chassis";
 pub const PROXY_BASES: [&str; 2] = ["https://ghfast.top", "https://gh-proxy.com"];
 
 /// npm 通道（客户端读取源）：npmmirror 是 npmjs 的只读镜像。
-/// 发布走 npmjs，读取只认这里；产物与索引都由 `scripts/publish-npm.mjs` 发布。
+/// 镜像未同步时，允许从 npm 官方站读取相同的签名索引及 tarball。
 pub const NPM_READ_BASE: &str = "https://registry.npmmirror.com";
+pub const NPM_OFFICIAL_BASE: &str = "https://registry.npmjs.org";
 
 /// 三条通道各一个索引包，客户端只读它的 `latest` 版本清单。
 pub fn npm_index_url(channel: &str) -> String {
@@ -669,6 +670,9 @@ pub fn current_arch() -> &'static str {
 /// 传输面白名单：更新源是固定仓库（GitHub）、npm 镜像与加速代理，附件会 302 到各自的 CDN。
 /// 命令**不接受 URL 入参**，这条只是最后一道兜底（防止索引被换成别的域）。
 pub fn is_allowed_host(url: &str) -> bool {
+    if !url.starts_with("https://") {
+        return false;
+    }
     let Some(host) = host_of(url) else {
         return false;
     };
@@ -678,6 +682,7 @@ pub fn is_allowed_host(url: &str) -> bool {
         // npm 通道：tarball 会 302 到 `cdn.npmmirror.com`，两个主机都要精确放行。
         // **精确匹配**：绝不写成「`.npmmirror.com` 结尾」那种。
         || host == "registry.npmmirror.com"
+        || host == "registry.npmjs.org"
         || host == "cdn.npmmirror.com"
         // 加速代理（只用于附件下载；索引不走它们 —— 见 `PROXY_BASES`）。
         // **精确匹配**：绝不写成「`.top` 结尾」那种 —— 那是把整个 TLD 放进来当更新源。
@@ -839,6 +844,9 @@ mod tests {
         assert!(is_allowed_host("https://gh-proxy.com/https://github.com/o/r/releases/download/x/y.zip"));
         // npm 通道：注册表与 tarball 的 CDN 主机
         assert!(is_allowed_host("https://registry.npmmirror.com/@triple3h/chassis-index-app/latest"));
+        assert!(is_allowed_host("https://registry.npmjs.org/@triple3h%2fchassis-index-app/latest"));
+        assert!(!is_allowed_host("http://registry.npmjs.org/x"));
+        assert!(!is_allowed_host("https://registry.npmjs.org.evil.example.com/x"));
         assert!(is_allowed_host("https://cdn.npmmirror.com/packages/%40types/node/26.6.6/node-26.6.6.tgz"));
         assert!(!is_allowed_host("https://registry.npmmirror.com.evil.example.com/x"), "后缀伪装不得放行");
         assert!(!is_allowed_host("https://evil-registry.npmmirror.com/x"), "同 TLD 的别的域不得放行");

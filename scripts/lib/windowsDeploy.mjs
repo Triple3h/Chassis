@@ -136,7 +136,7 @@ export async function deploy({ migrate }) {
     else fs.copyFileSync(state, saved)
   }
   try {
-    const result = await call('applyShellUpdate', { appPath: staged })
+    const result = await call('applyShellUpdate', { appPath: staged, version })
     assert(result.ok && result.restarting, '壳未接受整包更新')
   } catch (err) {
     if (!fs.existsSync(state) && fs.existsSync(saved) && !fs.existsSync(path.join(data, 'hot/shell/pending.json'))) {
@@ -147,7 +147,8 @@ export async function deploy({ migrate }) {
   console.log('等待系统更新助手重启，旧程序备份', backup)
   const active = await ready(data, offset)
   const updated = await management(active, install)
-  assert((await updated('shellInfo')).version === version && fs.existsSync(backup) && !fs.existsSync(staged),
+  const infoAfter = await updated('shellInfo')
+  assert(infoAfter.version === version && fs.existsSync(backup) && !infoAfter.updateFailure,
     '未确认安装目录已替换。请查看 hot/shell/swap.log，若目录被占用，请从托盘退出旧版后重新运行部署命令。')
   assert.equal(readJson(state).sourceAppVersion, version)
   for (const [a, b] of [

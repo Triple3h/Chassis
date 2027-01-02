@@ -7,6 +7,8 @@
 
 **一个插件化的跨平台启动台**：全局热键唤出，输入即搜，结果以图标网格呈现，支持「已固定」与「最近使用」，原生支持 macOS 11+ 与 Windows 10+。
 
+**[下载 Windows x64 安装包（EXE）](https://github.com/Triple3h/Chassis/releases/tag/app-latest)**。在发布页选择以 `-win-x64-setup.exe` 结尾的文件，首次安装或手动升级均适用。升级前先保存工作并退出 Chassis。免安装用户可选同版本的 ZIP，完整解压后运行，保留旁边的 `resources` 目录。
+
 底座采用**零能力内核**设计：内核只提供插件运行时、搜索调度与协议，具体能力（扫描应用、搜文件、打开网址、算验证码等）全部归属插件。壳、内核与逻辑层插件均以 Rust 编译，**应用运行时零 Node 依赖**。
 
 | 设计约束 | 含义 |
@@ -44,7 +46,7 @@ pnpm dev          # 浏览器联调内核 + UI（数据落 .dev-data/，不起�
 pnpm shell:dev    # 启动真实 macOS 壳本地调试
 pnpm build        # Release 构建内核 + UI + 全部 18 个出厂插件
 pnpm app:local    # macOS 打包并签名 → dist-app/Chassis.app
-pnpm app:win      # Windows 打包绿色版 → dist-app/Chassis-<version>-win-<arch>.zip
+pnpm app:win      # Windows 生成 dist-app/Chassis-<version>-win-<arch>-setup.exe 及配套 ZIP
 pnpm win:doctor   # Windows x64 编译环境诊断
 pnpm win:dev      # 隔离的 Windows 调试版，可加 --local 快速调试本地启动
 pnpm win:logs     # 调试版日志
@@ -52,6 +54,8 @@ pnpm win:build    # 本地打包，不发布
 pnpm win:deploy   # 构建并更新本机安装版，可加 --migrate-local 合并调试版手工启动项
 pnpm win:update-test # 隔离目录中的整包替换、重启和回滚
 ```
+
+Windows 本地构建 EXE 安装包需要 NSIS（`makensis.exe`）。未安装 NSIS 时，本地只生成绿色版和 ZIP；发布构建必须生成安装包。应用内更新仍使用 ZIP。
 
 Windows 可以直接双击 [winDev.cmd](scripts/winDev.cmd) 或 [winUpdateTest.cmd](scripts/winUpdateTest.cmd)。前者启动独立调试版，后者仅在新建的测试目录里验证替换和回滚。详见[开发与验收](docs/architecture.md#windows-本地开发与验收)。
 

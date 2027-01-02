@@ -1512,7 +1512,7 @@ impl Kernel {
             return self.check_app_update().await;
         }
         if action == "applyAppUpdate" {
-            return self.apply_app_update().await;
+            return self.apply_app_update(payload).await;
         }
         let result = self.admin.run(action, payload).await;
         // 启用 / 禁用 / 安装 / 卸载都会改变「谁在订阅剪贴板」
@@ -1603,6 +1603,7 @@ impl Kernel {
                 "platform": info.get("platform").cloned().unwrap_or(Value::Null),
                 "arch": info.get("arch").cloned().unwrap_or(Value::Null),
                 "bundlePath": info.get("bundlePath").cloned().unwrap_or(Value::Null),
+                "updateFailure": info.get("updateFailure").and_then(Value::as_str),
                 "canSelfUpdate": info.get("canSelfUpdate").and_then(Value::as_bool).unwrap_or(false),
             }),
             None => json!({ "available": false }),
@@ -1620,7 +1621,8 @@ impl Kernel {
             .get("appPath")
             .and_then(Value::as_str)
             .ok_or_else(|| KernelError::bad_args("appPath 必填（候选安装目录的本地路径：macOS .app / Windows 绿色版目录）"))?;
-        let result = self.primitives.shell_apply_update("internal-store", app_path).await?;
+        let expected = payload.get("version").and_then(Value::as_str);
+        let result = self.primitives.shell_apply_update("internal-store", app_path, expected).await?;
         self.log("info", &format!("应用自更新已交壳执行：{app_path}（即将重启应用）"));
         Ok(result)
     }
@@ -1805,6 +1807,7 @@ impl Kernel {
             json!({
                 "current": update.get("current").cloned().unwrap_or(Value::Null),
                 "latest": update.get("latest").cloned().unwrap_or(Value::Null),
+                "sha256": update.pointer("/asset/sha256").and_then(Value::as_str),
                 "notes": update.get("notes").cloned().unwrap_or(Value::Null),
                 "hotOk": update.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
                 "checkedAt": crate::util::now_ms(),
@@ -1922,6 +1925,7 @@ impl Kernel {
             json!({
                 "current": update.get("current").cloned().unwrap_or(Value::Null),
                 "latest": update.get("latest").cloned().unwrap_or(Value::Null),
+                "sha256": update.pointer("/asset/sha256").and_then(Value::as_str),
                 "notes": update.get("notes").cloned().unwrap_or(Value::Null),
                 "hotOk": update.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
                 "checkedAt": crate::util::now_ms(),
@@ -1983,6 +1987,7 @@ impl Kernel {
                     Some(json!({
                         "current": app_val.get("current").cloned().unwrap_or(Value::Null),
                         "latest": app_val.get("latest").cloned().unwrap_or(Value::Null),
+                        "sha256": app_val.get("sha256").and_then(Value::as_str),
                         "notes": app_val.get("notes").cloned().unwrap_or(Value::Null),
                         "hotOk": app_val.get("hotOk").cloned().unwrap_or(Value::Bool(true)),
                         "checkedAt": crate::util::now_ms(),
@@ -2070,12 +2075,12 @@ impl Kernel {
     /// 执行中先把托盘菜单标成
     /// 「正在更新…」；失败复位 busy 并恢复提示（下载 / 校验失败发生在落盘之前，
     /// 替换失败由壳侧回滚兜底 —— 任何失败都保持旧版本原样）。
-    pub async fn apply_app_update(self: &Arc<Self>) -> Result<Value> {
+    async fn apply_app_update(self: &Arc<Self>, selection: &Value) -> Result<Value> {
         if self.app_update_busy.swap(true, Ordering::SeqCst) {
             return Err(KernelError::bad_args("应用更新已在进行中"));
         }
         self.refresh_tray().await;
-        let result = self.run_app_update().await;
+        let result = self.run_app_update(selection).await;
         if let Err(err) = &result {
             self.app_update_busy.store(false, Ordering::SeqCst);
             self.refresh_tray().await;
@@ -2085,7 +2090,7 @@ impl Kernel {
     }
 
     /// 下载 + 交壳（`apply_app_update` 的主体；成功路径上壳会退出重启，本进程随之结束）。
-    async fn run_app_update(self: &Arc<Self>) -> Result<Value> {
+    async fn run_app_update(self: &Arc<Self>, selection: &Value) -> Result<Value> {
         let Some(info) = self.primitives.shell_info().await else {
             return Err(KernelError::new("UPDATE_FAILED", "壳未连接：无法自更新"));
         };
@@ -2098,13 +2103,19 @@ impl Kernel {
             return Err(KernelError::new("UPDATE_FAILED", "拿不到壳版本"));
         }
 
+        let mut args = json!({ "mode": "download-app", "current": current, "shellHotVersion": hot });
+        for key in ["expectedVersion", "expectedSha256"] {
+            if let Some(value) = selection.get(key) {
+                args[key] = value.clone();
+            }
+        }
         self.log("info", "应用更新（用户确认）：开始下载…");
         let downloaded = self
             .exec
             .run(
                 APP_UPDATE_STORE_PLUGIN,
                 "update",
-                Some(json!({ "mode": "download-app", "current": current, "shellHotVersion": hot })),
+                Some(args),
                 Some(APP_UPDATE_DOWNLOAD_TIMEOUT_MS),
             )
             .await?;
@@ -2116,8 +2127,16 @@ impl Kernel {
             return Err(KernelError::new("UPDATE_FAILED", "下载结果缺少 appPath"));
         };
         let latest = downloaded.get("version").and_then(Value::as_str).unwrap_or_default().to_string();
+        if latest.is_empty() || selection.get("expectedVersion").is_some_and(|v| v.as_str() != Some(&latest)) {
+            return Err(KernelError::new("UPDATE_FAILED", "下载版本与确认版本不一致，请重新检查更新"));
+        }
+        if let Some(expected) = selection.get("expectedSha256").and_then(Value::as_str) {
+            if !downloaded.get("sha256").and_then(Value::as_str).is_some_and(|hash| hash.eq_ignore_ascii_case(expected)) {
+                return Err(KernelError::new("UPDATE_FAILED", "下载摘要与确认摘要不一致，请重新检查更新"));
+            }
+        }
         self.log("info", &format!("应用更新就绪：正在重启换上 v{latest}"));
-        self.apply_shell_update(&json!({ "appPath": app_path })).await
+        self.apply_shell_update(&json!({ "appPath": app_path, "version": latest })).await
     }
 
     // ── 剪贴板监听（plugin-spec §8.1）───────────────────────────

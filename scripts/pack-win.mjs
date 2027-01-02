@@ -18,6 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
+import { findMakensis } from './lib/windowsEnv.mjs'
 import { assembleResources } from './lib/resources.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -118,39 +119,31 @@ line(`✓ 静态 CRT 校验通过（${crtExes.length} 个 .exe 均不依赖 VC++
 const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
 const version = appVersion()
 const zipPath = path.join(repoRoot, 'dist-app', `${APP_NAME}-${version}-win-${arch}.zip`)
-fs.rmSync(zipPath, { force: true })
+const pendingZip = zipPath.replace(/\.zip$/, `.${process.pid}.partial.zip`)
 const compress = spawnSync(
   'powershell',
   [
     '-NoProfile',
     '-NonInteractive',
     '-Command',
-    `Compress-Archive -Path '${path.join(outDir, '*')}' -DestinationPath '${zipPath}' -Force`,
+    "$ErrorActionPreference = 'Stop'; Compress-Archive -Path (Join-Path $env:CHASSIS_PACK_SOURCE '*') -DestinationPath $env:CHASSIS_PACK_ZIP -Force",
   ],
-  { stdio: 'inherit' },
+  { stdio: 'inherit', env: { ...process.env, CHASSIS_PACK_SOURCE: outDir, CHASSIS_PACK_ZIP: pendingZip } },
 )
 if (compress.status !== 0) fail('Compress-Archive 失败')
+fs.renameSync(pendingZip, zipPath)
 
 // 4) 安装器（NSIS）：对外分发的主形态，覆盖安装旧版本；zip 保留给壳自更新通道
 const setupPath = path.join(repoRoot, 'dist-app', `${APP_NAME}-${version}-win-${arch}-setup.exe`)
-buildInstaller(setupPath)
+const hasInstaller = buildInstaller(setupPath)
 
 line('')
-line(`✓ 绿色版：${path.relative(repoRoot, outDir)}`)
+if (hasInstaller) line(`✓ 推荐安装包：${path.relative(repoRoot, setupPath)}`)
+line(`  绿色版：${path.relative(repoRoot, outDir)}`)
 line(`  自更新包：${path.relative(repoRoot, zipPath)}`)
-line(`  使用：解压 zip 后双击 ${APP_NAME}.exe（需要 WebView2，系统通常已自带）`)
+line(`  绿色版需完整解压，保留 resources 目录后双击 ${APP_NAME}.exe（需要 WebView2）`)
 line(`  数据目录：%APPDATA%\\${APP_NAME}`)
 line('  权限：截取选中文本用 UI Automation（无需授权）；hosts 写入走 UAC 授权框')
-
-function findMakensis() {
-  const candidates = [
-    ...String(process.env.PATH ?? '').split(path.delimiter).map((dir) => path.join(dir, 'makensis.exe')),
-    ...['ProgramFiles(x86)', 'ProgramFiles'].map((key) =>
-      path.join(process.env[key] ?? '', 'NSIS', 'makensis.exe'),
-    ),
-  ]
-  return candidates.find((file) => file && fs.existsSync(file)) ?? null
-}
 
 function buildInstaller(outFile) {
   const makensis = findMakensis()
@@ -158,28 +151,30 @@ function buildInstaller(outFile) {
     // CI 必须产出安装器；本地缺 NSIS 只提示（choco install nsis）
     if (process.env.CI) fail('找不到 makensis（NSIS）：CI 上先 choco install nsis -y')
     line('! 未找到 NSIS（makensis），跳过安装器；安装后重跑：choco install nsis -y')
-    return
+    return false
   }
   const [core] = version.split('-')
   const quad = `${core}.0`.split('.').slice(0, 4).join('.')
-  fs.rmSync(outFile, { force: true })
+  const pendingExe = outFile.replace(/\.exe$/, `.${process.pid}.partial.exe`)
   const iconFile = path.join(outDir, 'icon.ico')
   run(
     makensis,
     [
       '/V2',
+      '/INPUTCHARSET', 'UTF8',
       `/DVERSION=${version}`,
       `/DVERSION_QUAD=${quad}`,
       `/DARCH=${arch}`,
       `/DSRC_DIR=${outDir}`,
-      `/DOUT_FILE=${outFile}`,
+      `/DOUT_FILE=${pendingExe}`,
       `/DICON_FILE=${iconFile}`,
       path.join(repoRoot, 'scripts', 'installer.nsi'),
     ],
     repoRoot,
   )
-  if (!fs.existsSync(outFile)) fail('makensis 未产出安装器')
-  line(`✓ 安装器：${path.relative(repoRoot, outFile)}`)
+  if (!fs.statSync(pendingExe, { throwIfNoEntry: false })?.size) fail('makensis 未产出安装器')
+  fs.renameSync(pendingExe, outFile)
+  return true
 }
 
 /**

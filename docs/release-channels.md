@@ -1,5 +1,8 @@
 # 发布通道与版本策略
 
+Windows 对外下载优先展示同版本的安装 EXE，便携 ZIP 作为次要选项。应用自动更新仍使用带摘要的 ZIP。
+本机 `pnpm win:build` 可使用已安装的 NSIS，或将校验过的便携工具完整解压到 `.dev-data/nsis/`（根目录含 `makensis.exe`）。`pnpm win:doctor` 会打印实际使用的路径。
+
 > 读者：发版操作者与维护 CI 的人。机制的**内部实现**不在这里：
 > 应用自更新见 [`shell-hot-update.md`](shell-hot-update.md)，内核热更新见 [`kernel-hot-update.md`](kernel-hot-update.md)，
 > 插件更新契约见 [`plugin-spec.md`](plugin-spec.md) §6.4 与附录 C（含三段分工的理由）。
